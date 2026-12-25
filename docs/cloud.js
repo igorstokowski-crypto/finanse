@@ -56,7 +56,7 @@
     gate.hidden = false;
     gate.innerHTML = `<div class="panel"><h1>Finanse</h1><p class="mut">Zaloguj się tym samym kontem Google na telefonie i komputerze, a dane będą wszędzie takie same.</p>${err ? `<p class="bad">${esc(err)}</p>` : ''}<button type="button" class="pri" data-g="in">Zaloguj przez Google</button><button type="button" class="gh" data-g="local">Używaj tylko na tym urządzeniu</button></div>`;
   }
-  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Zezwól na nie i spróbuj ponownie.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
+  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Kliknij jeszcze raz. Jeśli to nie pomoże, zezwól na wyskakujące okna: ikona po prawej stronie paska adresu.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
   async function signIn() {
     try { localStorage.removeItem('fin-local'); await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
     catch (e) { if (!/popup-closed|cancelled/.test(e.code)) login(ERR[e.code] || 'Logowanie się nie udało. Spróbuj ponownie.'); }
@@ -71,7 +71,9 @@
     await fs.enablePersistence({ synchronizeTabs: true }).catch(() => { });
     auth.onAuthStateChanged(async u => {
       if (out) return; if (on) { if (!u || u.uid !== user?.uid) location.reload(); return; }
-      if (!u) { if (localStorage.getItem('fin-local')) { on = true; return choose(localDb()); } return login(); }
+      if (!u) { if (localStorage.getItem('fin-local')) { on = true; return choose(localDb()); } // okno Google szykujemy wcześniej, bo otwarte z opóźnieniem bywa blokowane
+        const z = auth._delegate; try { z?._popupRedirectResolver?._initialize?.(z)?.catch?.(() => { }); } catch (e) { }
+        return login(); }
       localStorage.removeItem('fin-local'); on = true; user = u; gate.hidden = true; const db = cloudDb(); await upload(db).catch(() => { }); choose(db);
     });
   }
