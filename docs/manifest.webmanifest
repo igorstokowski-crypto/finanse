@@ -1,4 +1,4 @@
-{"name":"Finanse","short_name":"Finanse","lang":"pl","id":"./","start_url":"./","scope":"./","display":"standalone","background_color":"#0b1f1c","theme_color":"#0b1f1c",
+{"name":"Finanse","short_name":"Finanse","lang":"pl","id":"./","start_url":"./","scope":"./","display":"standalone","background_color":"#c2cedd","theme_color":"#c2cedd",
 "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-mask.png","sizes":"512x512","type":"image/png","purpose":"maskable"}],
 "shortcuts":[{"name":"Dodaj wydatek","url":"./?dodaj=1","icons":[{"src":"icon-192.png","sizes":"192x192"}]}],
 "share_target":{"action":"./udostepnij","method":"POST","enctype":"multipart/form-data","params":{"files":[{"name":"pliki","accept":["image/*","application/pdf","application/json","text/plain","text/csv",".json",".csv",".pdf"]}]}}}
