@@ -16,7 +16,7 @@ const Engine = (() => {
   const sum = (a, f = x => x) => a.reduce((t, x) => t + (+f(x) || 0), 0);
 
   const DEFAULTS = {
-    settings: { start: '', end: '', round: 100, infl: 0, raise: 0, cashRate: 0, retRate: 0, cushion: 0, fromActual: false, theme: 'szmaragd', accent: '', tiles: null, panels: null, tabs: null, home: 'start', warnAt: 90, remZus: true, remInv: true, rcCat: '', rcLearn: true, cmpOnce: 0, cmpMon: null, cmpDep: null, cmpFee: 0, cmpYrs: 5, ikzeFirm: false, fs: '', den: '', hide: [], name: 'Finanse' },
+    settings: { start: '', end: '', round: 100, infl: 0, raise: 0, cashRate: 0, retRate: 0, cushion: 0, fromActual: false, theme: 'szmaragd', skin: 'mini', accent: '', tiles: null, panels: null, tabs: null, home: 'start', warnAt: 90, remZus: true, remInv: true, rcCat: '', rcLearn: true, cmpOnce: 0, cmpMon: null, cmpDep: null, cmpFee: 0, cmpYrs: 5, ikzeFirm: false, fs: '', den: '', hide: [], name: 'Finanse' },
     accounts: [], receivables: [], groups: [], streams: [], loans: [], supplements: [],
     retirement: { accounts: [], limits: {} }, actuals: {}, history: {}, goals: [], scenarios: [],
     tx: {}, todo: { tasks: [], done: {} }, rules: [], contracts: [], inc: {}, incm: {}, banks: {}, subs: [], same: {}, jars: [], oki: { accounts: [], rates: { 2027: .85 }, lim: 100000, limS: 25000, ret: 6, yrs: 10, amt: 0, mon: 0, kind: 'inv' },

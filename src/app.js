@@ -156,7 +156,18 @@ function draw(id) {
 // ---------- widoki ----------
 const VIEWS = { start: 'Start', wydatki: 'Wydatki', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
 const view = () => { const h = location.hash.slice(1); return VIEWS[h] ? h : VIEWS[S.settings.home] ? S.settings.home : 'start'; };
-const TABS = () => { const t = (S.settings.tabs || []).filter((k, i, a) => VIEWS[k] && k !== 'wiecej' && a.indexOf(k) === i); return t.length === 4 ? t : ['start', 'wydatki', 'plan', 'budzet']; };
+// cztery główne ekrany; pokrewne widoki są zakładkami wewnątrz
+const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['firma', 'suplementy', 'ustawienia']] };
+const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => k === v || !S.settings.hide.includes(k);
+const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
+const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
+function subnav(v) {
+  const g = navOf(v), L = g === 'wiecej' ? [] : NAV[g][1].filter(shown(v)); if (L.length < 2 && g !== 'wydatki') return '';
+  const one = (k, t, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${t}</a>`;
+  if (g !== 'wydatki') return `<nav class="sub" aria-label="${NAV[g][0]}">${L.map(k => one(k, SUBN[k] || VIEWS[k], k === v)).join('')}</nav>`;
+  const on = SUM[ui.sum] ? ui.sum : 'miesiac';
+  return `<nav class="sub" aria-label="Wydatki">${one('wydatki', 'Wpisy', v === 'wydatki')}${L.includes('podsumowanie') ? [['miesiac', 'Podsumowanie'], ['oplaty', 'Stałe opłaty'], ['ceny', 'Ceny']].map(([k, t]) => `<button type="button" data-a="sumtab" data-v="${k}"${v === 'podsumowanie' && on === k ? ' aria-current="page"' : ''}>${t}</button>`).join('') : ''}</nav>`;
+}
 const RANGES = [['24', '2 lata'], ['60', '5 lat'], ['120', '10 lat'], ['all', 'Całość']];
 const cut = a => { const r = ui.range || '60'; return r === 'all' ? a : a.slice(0, +r + 1); };
 const TILES = {
@@ -175,8 +186,8 @@ const TILES = {
   ret: ['Emerytalne razem', c => [zl(c.ret), S.retirement.accounts.map(a => a.name).join(' + ')]]
 };
 const lim = (c, k) => { const y = M.year(c.start), L = Engine.limit(S, y, k), w = c.limSum[y + k] || 0; return [L == null ? '—' : zl(L - w), `wpłacone w planie ${y}: ${n0(w)}`, L != null && w > L]; };
-const PANELS = { saldo: 'Saldo i wykres', miesiac: 'Do zrobienia i wydatki', skarb: 'Skarbonki', liczby: 'Liczby', dalej: 'Najbliższe miesiące i cele' };
-const panels = () => S.settings.panels || Object.keys(PANELS);
+const PANELS = { saldo: 'Wolne pieniądze', miesiac: 'Do zrobienia i ostatnie wydatki', skarb: 'Skarbonki', wykres: 'Wykres salda', liczby: 'Liczby', dalej: 'Najbliższe miesiące i cele' };
+const panels = () => S.settings.panels || ['saldo', 'miesiac', 'skarb', 'wykres'];
 const tiles = () => S.settings.tiles || Object.keys(TILES).filter(k => k !== 'net' && (k !== 'jars' || S.jars.length));
 
 const V = {
@@ -189,10 +200,13 @@ const V = {
     const neg = c.rows.find(r => r.bal < 0), cu = +S.settings.cushion || 0, low = !neg && cu && c.rows.find(r => r.bal < cu);
     const late = today() > c.start, m1 = c.rows[1] ? c.rows[c.rows[0].m < today() ? Math.min(c.rows.length - 1, M.diff(c.start, today())) : 0] : c.rows[0];
     const P = {
-      saldo: () => `<section class="panel hero"><div class="head"><div><p class="mut">Obecnie, od ręki${S.jars.length ? ', bez skarbonek' : ''}</p><p class="big">${zl(c.now)}</p></div>${seg('range', RANGES, ui.range || '60')}</div>
+      saldo: () => { const q = spentNow(today()), over = q.s > q.p + .5; return `<section class="panel hero"><div><p class="mut">${S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze'}</p><p class="big">${zl(c.now)}</p></div>
+        <div class="bars">${bar(`Wydane w ${ML[M.mon(today()) - 1]}: ${n0(q.s)} z ${n0(q.p)}`, over ? `<span class="bad">${n0(q.s - q.p)} ponad plan</span>` : `zostało ${n0(q.p - q.s)}`, q.p ? q.s / q.p * 100 : 0, over ? 'var(--bad)' : 'var(--acc)', 'data-a="go" data-v="wydatki"')}</div>
+        <div class="row">${rcBtns()}${bkBtn()}</div></section>`; },
+      wykres: () => `<section class="panel"><div class="head"><h2>Saldo w planie</h2>${seg('range', RANGES, ui.range || '60')}</div>
       ${chart('saldo', { label: 'Saldo miesiąc po miesiącu', xs, series: [{ name: 'saldo w planie', v: plan, c: 'var(--acc)', area: true }, ...(real.some(v => v != null) ? [{ name: 'faktyczne saldo', v: real, c: 'var(--c2)', dots: true }] : [])], marks, h: null, click: m => c.byM[m] && open({ t: 'month', m }) })}
       <p class="sm mut">Saldo z planu. Kliknij w wykres, żeby otworzyć miesiąc.</p></section>`,
-      miesiac: () => `<div class="two">${todoPanel(today())}${spendPanel(today(), 6)}</div>`,
+      miesiac: () => `<div class="two">${todoPanel(today(), 4)}${lastPanel()}</div>`,
       skarb: () => S.jars.length ? `<section class="panel"><div class="head"><h2>Skarbonki</h2>${act('go', 'Wszystkie', { 'data-v': 'skarbonki' })}</div><div class="bars">${S.jars.map(j => { const b = jarBal(j); return bar(esc(j.name), n0(b) + (+j.goal ? ' z ' + n0(j.goal) : ''), +j.goal ? b / j.goal * 100 : b > 0 ? 100 : 0, b < 0 ? 'var(--bad)' : `var(--${jc(j)})`, `data-a="jar" data-v="${esc(j.id)}"`); }).join('')}</div></section>` : '',
       liczby: () => `<section class="figs">${tiles().filter(k => TILES[k]).map(k => { const [v, s, b] = TILES[k][1](c); return fig(TILES[k][0].replace('wybranego roku', 'roku'), v, esc(s), b); }).join('')}</section>`,
       dalej: () => `<div class="two"><section class="panel"><h2>Najbliższe miesiące</h2><table><thead><tr><th>Miesiąc</th><th>Zostaje</th><th>Saldo</th></tr></thead><tbody>${c.rows.slice(M.diff(c.start, m1.m)).slice(0, 6).map(r => `<tr data-a="month" data-v="${r.m}"><td>${act('month', cap(mn(r.m)), { 'data-v': r.m }, 'ln')}</td><td class="${r.net < 0 ? 'bad' : ''}">${sg(r.net)}</td><td><b>${n0(r.bal)}</b></td></tr>`).join('')}</tbody></table></section><section class="panel"><div class="head"><h2>Cele</h2>${act('add', 'Dodaj cel', { 'data-v': 'goal' })}</div>${S.goals.length ? `<div class="list">${S.goals.map(g => { const hit = c.now >= g.amt ? c.start : c.rows.find(r => r.bal >= g.amt)?.m; return `<div class="li"><div class="acc3 row" style="display:grid">${txt(`goals.#${g.id}.name`)}${inp(`goals.#${g.id}.amt`, { l: 'Kwota celu' })}${X(`goals.#${g.id}`, 'cel')}</div><div class="bars">${bar(c.now >= g.amt ? 'Masz już tyle' : hit ? 'W planie: ' + mn(hit) : 'Poza zasięgiem planu', g.amt > 0 ? Math.min(100, Math.round(c.now / g.amt * 100)) + '%' : '', g.amt > 0 ? c.now / g.amt * 100 : 0, 'var(--acc)')}</div></div>`; }).join('')}</div>` : '<p class="mut">Np. auto za 60 000. Zobaczysz, w którym miesiącu saldo do tego dojdzie.</p>'}</section></div>`
@@ -204,17 +218,16 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
 
   wydatki(c) {
     const now = today(), ms0 = Object.keys(S.tx).filter(m => S.tx[m].length).sort()[0] || now, lo = [ms0, now, S.settings.start].sort()[0], m = ui.wm && ui.wm >= lo && ui.wm <= M.add(now, 1) ? ui.wm : now;
-    const t = txs(m), out = sum(t, x => x.amt), days = [...new Set(t.map(x => x.d))].sort().reverse(), tip = tips();
-    return `<div class="head"><h1>${cap(mn(m))}: wydane ${zl(out)}</h1><div class="row">${act('wm', '‹', { 'data-v': M.add(m, -1), 'aria-label': 'Poprzedni miesiąc', disabled: m <= lo }, 'ic')}${act('wm', '›', { 'data-v': M.add(m, 1), 'aria-label': 'Następny miesiąc', disabled: m > now }, 'ic')}${act('go', 'Podsumowanie', { 'data-v': 'podsumowanie' })}</div></div>
+    const t = txs(m), out = sum(t, x => x.amt), days = [...new Set(t.map(x => x.d))].sort().reverse(), dshow = ui.txAll ? days : days.filter((d, i) => i < 3 || t.filter(x => x.d > d).length < 14), tip = tips();
+    return `<div class="head"><h1>${cap(mn(m))}: wydane ${zl(out)}</h1><div class="row">${act('wm', '‹', { 'data-v': M.add(m, -1), 'aria-label': 'Poprzedni miesiąc', disabled: m <= lo }, 'ic')}${act('wm', '›', { 'data-v': M.add(m, 1), 'aria-label': 'Następny miesiąc', disabled: m > now }, 'ic')}</div></div>
     <div class="row">${rcBtns()}${bkBtn()}</div>
     ${tip.length ? `<section class="panel tips"><h2>Plan rozjeżdża się z wydatkami</h2><div class="list">${tip.map(q => `<div class="li"><span>${esc(q.i.name)}: średnio <b>${n0(q.avg)}</b>, w planie ${n0(q.plan)}<small class="mut" style="display:block">z ${q.n} ${plur(q.n, 'miesiąca', 'miesięcy', 'miesięcy')}</small></span>${act('tip', 'Wpisz ' + n0(q.avg) + ' do planu', { 'data-v': q.i.id, 'data-i': q.avg })}</div>`).join('')}</div><p class="sm mut">Zmiana działa od następnego miesiąca.</p></section>` : ''}
-    <div class="two"><div class="rows">${spendPanel(m)}${shopPanel(m)}</div><div class="rows">${owePanel()}${todoPanel(m)}
-    <section class="panel"><div class="head"><h2>Wpisy</h2>${act('tx', 'Dodaj', { 'data-m': m })}</div>${days.length ? `<div class="txs">${days.map(d => `<h3>${dg(d)}</h3><div class="list">${t.filter(x => x.d === d).reverse().map(x => `<button type="button" class="li" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}"><span>${esc(catName(x.cat))}${x.shop || x.note ? `<small>${esc([x.shop, x.note, x.it ? x.it.length + ' poz.' : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</small>` : ''}</span><b class="nw">${nf2.format(x.amt)} zł</b></button>`).join('')}</div>`).join('')}</div>` : '<p class="mut">Nic jeszcze nie zapisane. Wpisy nie ruszają stanu kont, ten wpisujesz przy zamykaniu miesiąca.</p>'}</section></div></div>`;
+    <div class="two"><section class="panel">${days.length ? `<div class="txs">${dshow.map(d => `<h3>${dg(d)}</h3><div class="list">${t.filter(x => x.d === d).reverse().map(x => txRow(x, m)).join('')}</div>`).join('')}</div>${dshow.length < days.length || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż wszystkie (${t.length})`)}</div>` : ''}` : `<p class="mut">Nic jeszcze nie zapisane w tym miesiącu.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section>
+    <div class="rows">${spendPanel(m)}${owePanel()}${todoPanel(m)}</div></div>`;
   },
 
   podsumowanie(c) {
-    const T = { miesiac: 'Miesiąc', oplaty: 'Stałe opłaty', ceny: 'Ceny' }, on = T[ui.sum] ? ui.sum : 'miesiac';
-    return SUM[on](c, seg('sumtab', Object.entries(T), on));
+    return SUM[SUM[ui.sum] ? ui.sum : 'miesiac'](c, '');
   },
 
   plan(c) {
@@ -283,14 +296,13 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
   },
 
   majatek(c) {
-    const pos = S.accounts.map(a => [a, Engine.accAmt(S, a)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), mx = pos[0]?.[1] || 1, kinds = [...new Set(['Zwroty', 'Zmienna wartość', ...S.receivables.map(r => r.kind)])];
-    return `<div class="head"><h1>Majątek</h1><div class="row">${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div></div>
-    <section class="figs">${fig('Obecnie', zl(c.now), 'od ręki')}${fig('Ile mam gotówki', zl(c.all), 'wszystkie konta')}${S.jars.length ? fig('W skarbonkach', zl(jarSum()), 'część gotówki') : ''}${fig('Emerytalne', zl(c.ret), S.retirement.accounts.length + ' konta')}${c.oki ? fig('OKI', zl(c.oki), '') : ''}${fig('Wszystko razem', zl(c.all + c.ret + c.oki), c.loans.length ? 'bez kredytu' : '')}</section>
-    <div class="two"><section class="panel"><div class="head"><h2>Konta</h2>${act('add', 'Dodaj konto', { 'data-v': 'account' })}</div><p class="sm mut">Przełącznik: czy konto liczy się do „Obecnie”. W kwotę możesz wpisać działanie, np. 72000+500.</p>
+    const kinds = [...new Set(['Zwroty', 'Zmienna wartość', ...S.receivables.map(r => r.kind)])];
+    return `<div class="head"><h1>Majątek: ${zl(c.all + c.ret + c.oki)}</h1><div class="row">${act('mjed', ui.ed ? 'Gotowe' : 'Edytuj listę', { 'aria-pressed': String(!!ui.ed) })}${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div></div>
+    <section class="figs">${fig('Obecnie', zl(c.now), 'od ręki')}${fig('Ile mam gotówki', zl(c.all), 'wszystkie konta')}${S.jars.length ? fig('W skarbonkach', zl(jarSum()), 'część gotówki') : ''}${fig('Emerytalne', zl(c.ret), S.retirement.accounts.length + ' konta')}${c.oki ? fig('OKI', zl(c.oki), '') : ''}</section>
+    <div class="two mj${ui.ed ? ' ed' : ''}"><section class="panel"><div class="head"><h2>Konta</h2>${act('add', 'Dodaj konto', { 'data-v': 'account' }, 'gh')}</div><p class="sm mut">Przełącznik: czy konto liczy się do „Obecnie”. W kwotę możesz wpisać działanie, np. 72000+500.</p>
       <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return `<div class="li acc">${txt(p + '.name')}${a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name })}${sw(p + '.now', 'Licz do Obecnie')}${UP(p, i)}${X(p, a.name)}</div>`; }).join('')}</div></section>
-    <div style="display:grid;gap:22px"><section class="panel"><h2>Gdzie leży</h2><div class="bars">${pos.map(([a, v]) => bar(esc(a.name), n0(v), v / mx * 100, a.now ? 'var(--c1)' : 'var(--c4)')).join('')}</div></section>
-    <section class="panel"><h2>Końce lokat</h2><div class="list">${S.accounts.filter(a => a.until).map(a => `<div class="li" style="grid-template-columns:minmax(0,1fr) 150px 44px"><span>${esc(a.name)}</span>${DATE('lok-' + a.id, a.until, 'Koniec lokaty ' + esc(a.name), { 'data-d': `accounts.#${a.id}.until` })}${act('nountil', '✕', { 'data-v': a.id, 'aria-label': 'Usuń termin' }, 'gh ic')}</div>`).join('')}</div><select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj termin lokaty">${opt('', 'Dodaj termin dla konta…', '')}${S.accounts.filter(a => !a.until && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select><p class="sm mut">W tym miesiącu lokata trafi na listę do zrobienia.</p></section>
-    <section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' })}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return `<div class="li acc3">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + a.name })}${UP(p, i)}${X(p, a.name)}</div>`; }).join('')}</div></section></div></div>
+    <div style="display:grid;gap:22px"><section class="panel"><h2>Końce lokat</h2><div class="list">${S.accounts.filter(a => a.until).map(a => `<div class="li" style="grid-template-columns:minmax(0,1fr) 150px 44px"><span>${esc(a.name)}</span>${DATE('lok-' + a.id, a.until, 'Koniec lokaty ' + esc(a.name), { 'data-d': `accounts.#${a.id}.until` })}${act('nountil', '✕', { 'data-v': a.id, 'aria-label': 'Usuń termin' }, 'gh ic')}</div>`).join('')}</div><select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj termin lokaty">${opt('', 'Dodaj termin dla konta…', '')}${S.accounts.filter(a => !a.until && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select><p class="sm mut">W tym miesiącu lokata trafi na listę do zrobienia.</p></section>
+    <section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' }, 'gh')}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return `<div class="li acc3">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + a.name })}${UP(p, i)}${X(p, a.name)}</div>`; }).join('')}</div></section></div></div>
     <section class="panel"><div class="head"><h2>Do odebrania</h2><b>${zl(c.recv)}</b></div><p class="sm mut">„Wróciło” usuwa wpis i dorzuca kwotę do konta, które wskażesz.</p><div class="two">${kinds.map(k => `<div><div class="row sp"><h3>${esc(k)}</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': k }, 'gh')}</div><div class="list">${S.receivables.filter(r => r.kind === k).map(r => { const p = `receivables.#${r.id}`; return `<div class="li rec">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Wróciło', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}</div>`; }).join('') || '<p class="mut">Nic tu nie czeka.</p>'}</div></div>`).join('')}</div></section>`;
   },
 
@@ -346,14 +358,13 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
 
   ustawienia() {
     const s = S.settings, t = tiles(), p = 'settings.';
-    const skins = [['szmaragd', 'Szmaragd', '#10302b', '#dff2b4'], ['grafit', 'Grafit', '#1d1d21', '#e9e4d4'], ['sliwka', 'Śliwka', '#291a2e', '#f6c9da'], ['morski', 'Morski', '#122a38', '#bfe6f2']];
+    const skins = [['mini', 'Prosty', '#1a1b1e', '#9db8ff'], ['szmaragd', 'Szmaragd', '#10302b', '#dff2b4'], ['grafit', 'Grafit', '#1d1d21', '#e9e4d4'], ['sliwka', 'Śliwka', '#291a2e', '#f6c9da'], ['morski', 'Morski', '#122a38', '#bfe6f2']];
     const T = { wyglad: 'Wygląd', start: 'Start', plan: 'Plan', wydatki: 'Wydatki i paragony', przyp: 'Przypomnienia', dane: 'Dane' }, on = T[ui.st] ? ui.st : 'wyglad', vs = Object.entries(VIEWS).filter(q => q[0] !== 'wiecej');
     const order = (all, cur, a, name) => `<div class="list">${cur.filter(k => all[k]).map((k, i) => `<div class="li" style="grid-template-columns:44px minmax(0,1fr) 44px"><input type="checkbox" checked data-a="${a}" data-v="${k}" id="${a}-${k}" aria-label="${name(k)}"><span>${name(k)}</span>${act(a + 'up', '↑', { 'data-v': k, 'aria-label': 'Wyżej', disabled: !i }, 'gh ic')}</div>`).join('')}${Object.keys(all).filter(k => !cur.includes(k)).map(k => `<div class="li" style="grid-template-columns:44px minmax(0,1fr)"><input type="checkbox" data-a="${a}" data-v="${k}" id="${a}-${k}" aria-label="${name(k)}"><span class="mut">${name(k)}</span></div>`).join('')}</div>`;
     const B = {
-      wyglad: () => `<section class="panel"><div class="form">${F('Nazwa aplikacji', txt(p + 'name'))}${F('Otwieraj na', sel(p + 'home', vs, 'Widok startowy'))}</div><h3>Motyw</h3><div class="chips skins">${skins.map(([k, n, a, b]) => `<button type="button" data-a="skin" data-v="${k}" aria-pressed="${s.theme === k}"><i style="background:${a};--c:${b}"></i>${n}</button>`).join('')}</div><div class="row">${F('Własny kolor akcentu', `<input type="color" id="acc" data-b="settings.accent" data-t="text" value="${esc(s.accent || (skins.find(q => q[0] === s.theme) || skins[0])[3])}" aria-label="Kolor akcentu">`)}${s.accent ? act('accent0', 'Wróć do koloru motywu', {}, 'gh') : ''}</div></section>
+      wyglad: () => `<section class="panel"><div class="form">${F('Nazwa aplikacji', txt(p + 'name'))}${F('Otwieraj na', sel(p + 'home', vs, 'Widok startowy'))}</div><h3>Motyw</h3><div class="chips skins">${skins.map(([k, n, a, b]) => `<button type="button" data-a="skin" data-v="${k}" aria-pressed="${s.skin === k}"><i style="background:${a};--c:${b}"></i>${n}</button>`).join('')}</div><div class="row">${F('Własny kolor akcentu', `<input type="color" id="acc" data-b="settings.accent" data-t="text" value="${esc(s.accent || (skins.find(q => q[0] === s.skin) || skins[0])[3])}" aria-label="Kolor akcentu">`)}${s.accent ? act('accent0', 'Wróć do koloru motywu', {}, 'gh') : ''}</div></section>
         <section class="panel"><h2>Czytelność</h2><div class="form">${F('Wielkość tekstu', sel(p + 'fs', [['m', 'mniejszy'], ['', 'normalny'], ['d', 'większy']], 'Wielkość tekstu'))}${F('Odstępy', sel(p + 'den', [['', 'normalne'], ['z', 'ciasne']], 'Odstępy'))}</div></section>
-        <section class="panel"><h2>Widoczne zakładki</h2><p class="sm mut">Ukryta zakładka znika z menu, dane zostają.</p><div class="chips">${vs.filter(q => q[0] !== 'ustawienia').map(([k, n]) => act('vhide', n, { 'data-v': k, 'aria-pressed': String(!s.hide.includes(k)) })).join('')}</div></section>
-        <section class="panel"><h2>Dolny pasek na telefonie</h2><div class="form">${TABS().map((k, i) => F('Przycisk ' + (i + 1), `<select id="tab-${i}" data-tab="${i}" data-v="${k}" aria-label="Przycisk ${i + 1}">${vs.map(([v, t]) => opt(v, t, k)).join('')}</select>`)).join('')}</div><p class="sm mut">Reszta jest pod „Więcej”.</p></section>`,
+        <section class="panel"><h2>Widoczne zakładki</h2><p class="sm mut">Ukryta zakładka znika z menu, dane zostają.</p><div class="chips">${vs.filter(q => q[0] !== 'ustawienia' && !NAV[q[0]]).map(([k, n]) => act('vhide', n, { 'data-v': k, 'aria-pressed': String(!s.hide.includes(k)) })).join('')}</div></section>`,
       start: () => `<div class="two"><section class="panel"><h2>Sekcje na Starcie</h2>${order(PANELS, panels(), 'panel', k => PANELS[k])}</section><section class="panel"><h2>Liczby</h2>${order(TILES, t, 'tile', k => TILES[k][0])}${F('Wybrany rok', inp(p + 'tileYear', { v: +s.tileYear || 2030, l: 'Wybrany rok' }))}</section></div>`,
       plan: () => `<div class="two"><section class="panel"><h2>Plan</h2><div class="form">${F('Pierwszy miesiąc', mf(p + 'start', 'Pierwszy miesiąc'))}${F('Ostatni miesiąc', mf(p + 'end', 'Ostatni miesiąc'))}${F('Zaokrąglanie salda', sel(p + 'round', [[100, 'do setek w dół'], [10, 'do dziesiątek w dół'], [0, 'bez zaokrąglania']], 'Zaokrąglanie'))}${F('Poduszka – ostrzegaj poniżej', inp(p + 'cushion'))}</div><label class="sw">${sw(p + 'fromActual', 'Licz od faktycznego salda')}Po wpisaniu faktycznego salda licz dalej od niego</label></section>
         <section class="panel"><h2>Założenia na lata</h2><p class="sm mut">Zero oznacza brak wpływu, jak w Twoim arkuszu.</p><div class="form">${F('Podwyżka co rok (%)', inp(p + 'raise'))}${F('Wydatki rosną co rok (%)', inp(p + 'infl'))}${F('Odsetki od gotówki (% rocznie)', inp(p + 'cashRate'))}${F('Zysk kont emerytalnych (% rocznie)', inp(p + 'retRate'))}</div></section></div>`,
@@ -364,7 +375,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     };
     return `<h1>Ustawienia</h1>${seg('stab', Object.entries(T), on)}${B[on]()}`;
   },
-  wiecej: () => `<h1>Więcej</h1><section class="panel more">${Object.keys(VIEWS).filter(k => k !== 'wiecej' && !TABS().includes(k) && !S.settings.hide.includes(k)).map(k => `<a href="#${k}">${VIEWS[k]}</a>`).join('')}</section>`
+  wiecej: () => `<h1>Więcej</h1><section class="panel more">${NAV.wiecej[1].filter(shown('')).map(k => `<a href="#${k}">${ico(k)}${VIEWS[k]}</a>`).join('')}</section>`
 };
 
 // ---------- wydatki i lista miesiąca ----------
@@ -381,13 +392,19 @@ const catName = id => id ? item(id)?.name || 'Usunięta pozycja' : 'Poza planem'
 // „codzienne” wydatki zapisuje się na bieżąco, reszta to rachunki do odhaczenia
 const daily = i => !i.loan && i.type === 'out' && !(i.x.todo ?? !(i.x.link === 'supl' || /^(jedzenie|inne)/i.test(i.x.name)));
 
+function spentNow(m) { const r = planRow(m); return { p: sum(calc().items.filter(i => i.type !== 'in' && !i.jar), i => r.v[i.id]), s: sum(txs(m).filter(x => !(isJar(x.cat) && item(x.cat))), x => x.amt) }; }
+function txRow(x, m, day) { return `<button type="button" class="li" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}"><span>${esc(x.shop || x.note || catName(x.cat))}<small>${esc([day ? dg(x.d) : '', x.shop || x.note ? catName(x.cat) : '', x.shop ? x.note : '', x.it ? x.it.length + ' poz.' : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
+function lastPanel() {
+  const L = [today(), M.add(today(), -1)].flatMap(m => txs(m).map(x => [x, m])).sort((a, b) => a[0].d < b[0].d ? 1 : -1).slice(0, 5);
+  return `<section class="panel"><div class="head"><h2>Ostatnie wydatki</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="list txs">${L.map(([x, m]) => txRow(x, m, true)).join('')}</div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
+}
 function spendPanel(m, max) {
   const r = planRow(m), now = today(), known = new Set(calc().items.map(i => i.id));
   const rows = calc().items.filter(i => i.type !== 'in' && !i.jar).map(i => ({ i, p: r.v[i.id] || 0, s: spent(m, i.id) })).filter(q => q.p > 0 || q.s).sort((a, b) => daily(b.i) - daily(a.i) || (b.s > 0) - (a.s > 0) || b.p - a.p);
   const off = sum(txs(m).filter(x => !known.has(x.cat)), x => x.amt), left = m === now ? dim(m) - new Date().getDate() + 1 : 0, tp = sum(rows, q => q.p), jr = sum(txs(m).filter(x => isJar(x.cat) && known.has(x.cat)), x => x.amt), ts = sum(txs(m), x => x.amt) - jr;
   const say = ({ i, p, s }) => s > p + .5 ? `<span class="bad">${n0(s - p)} ponad plan</span>` : `zostało ${n0(p - s)}${left > 1 && daily(i) && !i.x.link && p - s >= left ? `, po ${n0(Math.floor((p - s) / left))} dziennie` : ''}`;
-  const shown = max ? rows.slice(0, max) : rows;
-  return `<section class="panel"><div class="head"><h2>Wydane w ${ml(m)}</h2><span class="mut nw">${n0(ts)} z ${zl(tp)}</span></div><div class="bars">${shown.map(q => bar(`${esc(q.i.name)}: <span class="nw">${n0(q.s)} z ${n0(q.p)}</span>`, say(q), q.p ? q.s / q.p * 100 : 100, q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', `data-a="tx" data-c="${esc(q.i.id)}" data-m="${m}"`)).join('')}${off ? bar('Poza planem', n0(off), 100, 'var(--c4)') : ''}${jr ? bar('Ze skarbonek (poza budżetem)', n0(jr), 100, 'var(--c2)') : ''}</div>${!shown.length && !off ? '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>' : ''}${max ? `<div>${act('go', 'Wszystkie wydatki', { 'data-v': 'wydatki' })}</div>` : ''}</section>`;
+  const use = rows.filter(q => q.s || daily(q.i)), rest = rows.length - use.length, shown = max ? rows.slice(0, max) : ui.spAll || !use.length ? rows : use;
+  return `<section class="panel"><div class="head"><h2>Według planu</h2><span class="mut nw">${n0(ts)} z ${zl(tp)}</span></div><div class="bars">${shown.map(q => bar(`${esc(q.i.name)}: <span class="nw">${n0(q.s)} z ${n0(q.p)}</span>`, say(q), q.p ? q.s / q.p * 100 : 100, q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', `data-a="tx" data-c="${esc(q.i.id)}" data-m="${m}"`)).join('')}${off ? bar('Poza planem', n0(off), 100, 'var(--c4)') : ''}${jr ? bar('Ze skarbonek (poza budżetem)', n0(jr), 100, 'var(--c2)') : ''}</div>${!shown.length && !off ? '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>' : ''}${!max && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}${max ? `<div>${act('go', 'Wszystkie wydatki', { 'data-v': 'wydatki' })}</div>` : ''}</section>`;
 }
 
 // ---------- skarbonki ----------
@@ -443,9 +460,9 @@ function todos(m) {
   if (M.mon(m) === 12) for (const k of ['ikze', 'ike']) { const l = Engine.limit(S, y, k), w = calc().limSum[y + k] || 0; if (l > w && S.streams.some(x => x.lim === k)) L.push({ k: 'lim:' + k, n: `${k.toUpperCase()}: limit na ${y} przepada po 31 grudnia`, s: 'zostało ' + zl(l - w), ok: done.includes('lim:' + k), day: 31 }); }
   return L.sort((a, b) => a.day - b.day);
 }
-function todoPanel(m) {
-  const L = todos(m), left = L.filter(q => !q.ok).length;
-  return `<section class="panel todo"><div class="head"><h2>Do zrobienia w ${ml(m)}</h2>${act('add', 'Dodaj', { 'data-v': 'task', 'data-g': m })}</div>${L.length ? `<p class="sm mut">${left ? `Zostało ${left} z ${L.length}. Odhaczenie rachunku zapisuje go w wydatkach.` : 'Wszystko zrobione.'}</p><div class="list">${L.map(q => `<div class="li${q.ok ? ' ok' : ''}"><input type="checkbox" id="td-${m}-${esc(q.k)}" data-a="todo" data-v="${esc(q.k)}" data-m="${m}"${q.ok ? ' checked' : ''} aria-label="${esc(q.n)}">${act('todoopen', `${esc(q.n)}${q.s ? `<small>${esc(q.s)}</small>` : ''}`, { 'data-v': q.k, 'data-m': m }, 'ln')}<span class="nw">${q.amt ? n0(q.amt) : ''}</span></div>`).join('')}</div>` : '<p class="mut">Pusto. Rachunki z planu pojawią się tu same, a przypomnienia dodasz ręcznie.</p>'}</section>`;
+function todoPanel(m, max) {
+  const A0 = todos(m), left = A0.filter(q => !q.ok).length, L = max && !ui.tdAll ? A0.filter(q => !q.ok).sort((a, b) => !a.day - !b.day || a.day - b.day).slice(0, max) : A0, more = A0.length - L.length;
+  return `<section class="panel todo"><div class="head"><h2>${m === today() ? 'Do zrobienia' : `Do zrobienia w ${ml(m)}`}</h2>${act('add', 'Dodaj', { 'data-v': 'task', 'data-g': m }, 'gh')}</div>${A0.length ? `<p class="sm mut">${left ? `Zostało ${left} z ${A0.length}. Odhaczenie rachunku zapisuje go w wydatkach.` : 'Wszystko zrobione.'}</p><div class="list">${L.map(q => `<div class="li${q.ok ? ' ok' : ''}"><input type="checkbox" id="td-${m}-${esc(q.k)}" data-a="todo" data-v="${esc(q.k)}" data-m="${m}"${q.ok ? ' checked' : ''} aria-label="${esc(q.n)}">${act('todoopen', `${esc(q.n)}${q.s ? `<small>${esc(q.s)}</small>` : ''}`, { 'data-v': q.k, 'data-m': m }, 'ln')}<span class="nw">${q.amt ? n0(q.amt) : ''}</span></div>`).join('') || '<p class="mut">Wszystko zrobione.</p>'}</div>${max && (more || ui.tdAll) ? `<div>${act('tdall', ui.tdAll ? 'Pokaż mniej' : 'Pokaż wszystkie', {}, 'gh')}</div>` : ''}` : '<p class="mut">Pusto. Rachunki z planu pojawią się tu same, a przypomnienia dodasz ręcznie.</p>'}</section>`;
 }
 
 // Średnia z pełnych miesięcy, w których wydatki były zapisywane.
@@ -485,7 +502,7 @@ const SUM = {
     const ms6 = Array.from({ length: 6 }, (_, i) => M.add(m, i - 5)).filter(q => txs(q).length), top = Math.max(1, ...ms6.map(q => sum(txs(q), x => x.amt))), miss = [...missing(m), ...(p.length ? missing(pm) : [])], cmp = cur ? `do ${lim} ${GEN[M.mon(pm) - 1]}` : `w ${ml(pm)}`;
     return `<div class="head"><h1>Wydane w ${ml(m)}: ${zl(out)}</h1>${nav}</div>${tabs}
     ${!t.length ? `<section class="panel"><p class="mut">Nie ma jeszcze wydatków z tego miesiąca.</p><div class="row">${rcBtns()}${bkBtn()}</div></section>` : ''}
-    <section class="figs">${fig('Weszło', zl(inn), src)}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > 0 ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(bud > plan ? 'Ponad plan' : 'Do planu brakuje', zl(Math.abs(plan - bud)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : ''), bud > plan)}</section>
+    <section class="figs">${inn ? fig('Weszło', zl(inn), src) : ''}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${!inn ? '' : fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > 0 ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(bud > plan ? 'Ponad plan' : 'Do planu brakuje', zl(Math.abs(plan - bud)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : ''), bud > plan)}</section>
     ${miss.length ? `<div class="note"><span><b>Dane mogą być niepełne.</b> ${miss.map(esc).join('. ')}.</span></div>` : ''}
     <div class="two"><div class="rows">${over.length ? `<section class="panel"><h2>Ponad plan</h2><div class="bars">${over.map(([k, a, b]) => bar(`${esc(catName(k))}: <span class="nw">${n0(a)} z ${n0(b)}</span>`, `<span class="bad">+${n0(a - b)}</span>`, 100, 'var(--bad)')).join('')}</div></section>` : ''}
       ${ch.length ? `<section class="panel"><h2>Co się zmieniło</h2><p class="sm mut">Porównanie: ${esc(cmp)}.</p><div class="bars">${ch.map(([k, v]) => bar(esc(catName(k)), sg(v), Math.abs(v) / mx * 100, v > 0 ? 'var(--c4)' : 'var(--acc)')).join('')}</div></section>` : ''}
@@ -530,7 +547,7 @@ function owePanel() {
 const shares = (a, d) => [[1, 'Cała moja'], [2, 'Po pół'], [3, '1/3'], [4, '1/4']].map(([k, t]) => act(a, t, { ...d, 'data-k': k })).join('');
 
 // ---------- wyciągi z banku ----------
-const bkBtn = () => '<label class="btn">Wyciąg z banku<input type="file" id="bk-file" data-bkf="1" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>';
+const bkBtn = () => '<label class="btn">Wyciąg<input type="file" id="bk-file" data-bkf="1" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>';
 const dd = (a, b) => Math.abs(pd(a) - pd(b)) / 864e5;
 async function bkRead(files) {
   const B = { files: [], ops: [], fx: 0, open: null, busy: true }, seen = new Set(S.rules.filter(q => q.n[0] === '#').map(q => q.n.slice(1)));
@@ -568,7 +585,7 @@ function bkTargets(o) {
 const bkMy = o => o.my == null ? o.amt : o.my;
 
 // ---------- paragony ----------
-const rcBtns = () => `${ai && aiImg || FIN ? '<label class="btn">Zdjęcie paragonu<input type="file" id="rc-img" data-rc="1" accept="image/*" multiple></label>' : ''}<label class="btn">E-paragon<input type="file" id="rc-file" data-rc="1" accept=".pdf,.json,.txt,application/pdf,application/json,text/plain,image/*" multiple></label>`;
+const rcBtns = () => '<label class="btn">Paragon<input type="file" id="rc-file" data-rc="1" accept="image/*,.pdf,.json,.txt,application/pdf,application/json,text/plain" multiple></label>';
 const rcCats = () => calc().items.filter(i => i.type === 'out' && !i.loan).map(i => ({ id: i.id, name: i.name }));
 const rcDef = () => { const c = rcCats(); return c.find(x => x.id === S.settings.rcCat)?.id ?? c.find(x => /jedzen|spoż/i.test(x.name))?.id ?? c[0]?.id ?? ''; };
 const rcKey = r => [r.d, r.total, r.shop.toLowerCase()].join('|');
@@ -775,24 +792,27 @@ function morph(a, b) {
 function fill(el, html) { const t = el.cloneNode(false); t.innerHTML = html; morph(el, t); }
 let hidden = false; try { hidden = localStorage.getItem('fin-hide') === '1'; } catch (e) {}
 function top() {
-  fill($('top'), ready && !empty ? `<span class="st" role="status">${status()}</span>${act('tx', 'Dodaj wydatek', {}, 'pri')}${act('hide', hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', {}, 'gh')}${act('undo', '↶', { 'aria-label': 'Cofnij', title: 'Cofnij (Ctrl+Z)', disabled: !past.length }, 'gh ic')}${act('redo', '↷', { 'aria-label': 'Ponów', title: 'Ponów (Ctrl+Shift+Z)', disabled: !next.length }, 'gh ic')}` : '');
+  const eye = hidden ? 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M4 4l16 16' : 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M12 10v4M10 12h4', st = status();
+  fill($('top'), ready && !empty ? `<span class="st" role="status">${st === 'Zapisane' ? '<span class="vh">Zapisane</span>' : st}</span>${past.length ? act('undo', '↶', { 'aria-label': 'Cofnij', title: 'Cofnij (Ctrl+Z)' }, 'gh ic') : ''}${next.length ? act('redo', '↷', { 'aria-label': 'Ponów', title: 'Ponów (Ctrl+Shift+Z)' }, 'gh ic') : ''}${act('hide', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${eye}"/></svg>`, { 'aria-label': hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', title: hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', 'aria-pressed': String(hidden) }, 'gh ic')}${act('help', '?', { 'aria-label': 'Podpowiedzi', title: 'Podpowiedzi', 'aria-pressed': String(help) }, 'gh ic')}${act('tx', 'Dodaj wydatek', {}, 'pri')}` : '');
 }
 function render() {
   if (!ready) return;
-  document.body.dataset.skin = S.settings.theme || 'szmaragd'; document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
+  document.body.dataset.skin = S.settings.skin || 'mini'; document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
   const ac = S.settings.accent; document.body.style.cssText = /^#[0-9a-f]{6}$/i.test(ac) ? `--acc:${ac};--on:#10201d` : '';
   document.body.classList.toggle('hid', hidden);
-  const v = view(), link = k => `<a href="#${k}"${k === v || (k === 'wiecej' && !TABS().includes(v)) ? ' aria-current="page"' : ''}>${VIEWS[k]}</a>`;
-  fill($('side'), `<div class="brand">${esc(S.settings.name || 'Finanse')}</div>${Object.keys(VIEWS).filter(k => k !== 'wiecej' && (k === v || !S.settings.hide.includes(k))).map(link).join('')}`);
-  fill($('tabs'), [...TABS(), 'wiecej'].map(link).join(''));
+  document.body.classList.toggle('help', help);
+  const v = view(), g = navOf(v), link = (k, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${ico(k)}<span>${VIEWS[k]}</span></a>`;
+  fill($('side'), `<div class="brand">${esc(S.settings.name || 'Finanse')}</div>${['start', 'wydatki', 'plan', 'majatek'].map(k => link(k, k === g)).join('')}<div class="gap"></div>${NAV.wiecej[1].filter(shown(v)).map(k => link(k, k === v)).join('')}`);
+  fill($('tabs'), Object.keys(NAV).map(k => link(k, k === g)).join(''));
   top(); charts = {}; $('fab').hidden = empty || !['start', 'wydatki', 'plan'].includes(v);
   if (empty) { fill($('main'), `<section class="panel" style="margin-top:8vh"><h1>Pusto tu jeszcze</h1><p class="mut">Zacznij od zera albo wczytaj kopię zapisaną w Ustawieniach.</p><div class="row">${act('fresh', 'Zacznij od zera', {}, 'pri')}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}</section>`); return; }
   const c = calc();
-  fill($('main'), V[v](c));
+  fill($('main'), subnav(v) + V[v](c));
   const d = $('dlg'), h = ui.dlg && D[ui.dlg.t] ? D[ui.dlg.t](ui.dlg, c) : '';
   if (h) { fill(d, `<div class="dl">${h}</div>`); if (!d.open) d.showModal(); } else { ui.dlg = null; if (d.open) d.close(); }
   for (const id in charts) draw(id);
 }
+let help = false; try { help = !!localStorage.getItem('fin-help'); } catch (e) { /* bez pamięci */ }
 let tt; const TOAST = $('toast');
 function toast(t, un) {
   const el = TOAST; el.innerHTML = `<span>${esc(t)}</span>${un ? act('undo', 'Cofnij') : ''}`;
@@ -853,7 +873,11 @@ const A = {
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
   rcdel: d => { ui.rc = ui.rc.filter(q => q.id !== d.v); delete RF[d.v]; render(); },
   rcagain: d => { const q = ui.rc.find(z => z.id === d.v); q.st = RF[d.v] ? 'wait' : 'err'; if (!RF[d.v]) q.msg = 'Strona się odświeżyła. Wybierz plik jeszcze raz.'; render(); rcRead(); },
-  sumtab: d => { ui.sum = d.v; render(); },
+  txall: () => { ui.txAll = !ui.txAll; render(); },
+  mjed: () => { ui.ed = !ui.ed; render(); },
+  sumtab: d => { ui.sum = d.v; if (view() === 'podsumowanie') render(); else A.go({ v: 'podsumowanie' }); },
+  help: () => { help = !help; try { localStorage.setItem('fin-help', help ? '1' : ''); } catch (e) { } render(); },
+  spall: () => { ui.spAll = !ui.spAll; render(); }, tdall: () => { ui.tdAll = !ui.tdAll; render(); },
   sumgo: d => { ui.sum = d.v ? 'miesiac' : 'oplaty'; if (d.v) ui.wm = d.v; A.go({ v: 'podsumowanie' }); },
   prow: d => { ui.prow = ui.prow === d.v ? null : d.v; render(); },
   suboff: d => edit(s => { s.subs.push({ id: uid(), key: d.v, off: true }); }, 'Ukryte.'),
@@ -1009,7 +1033,7 @@ const A = {
   closeMonth: () => { ui.dlg = null; const c = calc(), m = c.start; edit(s => { const lim = {}; for (const x of S.streams) if (x.lim) lim[x.lim] = (lim[x.lim] || 0) + (txs(m).some(q => q.cat === x.id) ? spent(m, x.id) : c.rows[0].v[x.id]);
     s.history[m] = { now: c.nowEnd, all: c.all, ret: c.ret, plan: c.rows[0].bal, lim }; s.settings.base ||= c.base; s.actuals[m] = c.nowEnd; s.settings.start = M.add(m, 1); if (s.settings.end <= s.settings.start) s.settings.end = M.add(s.settings.start, 12); }, cap(mn(m)) + ' zamknięty.'); },
   sup: d => edit(s => { const x = s.supplements.find(q => q.id === d.v); x.off = !x.off; }),
-  skin: d => edit(s => { s.settings.theme = d.v; }),
+  skin: d => edit(s => { s.settings.skin = d.v; s.settings.accent = ''; }),
   tile: d => edit(s => { const t = tiles(); s.settings.tiles = t.includes(d.v) ? t.filter(k => k !== d.v) : [...t, d.v]; }),
   tileup: d => edit(s => { const t = [...tiles()], i = t.indexOf(d.v); if (i > 0) t.splice(i - 1, 0, ...t.splice(i, 1)); s.settings.tiles = t; }),
   simreset: () => { ui.sim = {}; render(); }, simload: d => { ui.sim = clone(S.scenarios.find(z => z.id === d.v).sim); render(); },
@@ -1046,7 +1070,6 @@ document.addEventListener('change', e => {
   if (d.rq) { const q = ui.rc.find(z => z.id === d.rq); if (d.i != null) { q.lines[+d.i].c = t.value; t.dataset.v = t.value; } else if (t.value) { q[d.k] = t.value; t._done = true; } return render(); }
   if (d.flink) return edit(s => { for (const x of s.streams) { if (x.link === 'b2b') x.link = ''; if (x.id === t.value) x.link = 'b2b'; } }, t.value ? 'Plan korzysta teraz z umów.' : 'Wróciły kwoty wpisane ręcznie.');
   if (d.simcut) { ui.sim.cut = t.value; if (t.value && !ui.sim.cutM) ui.sim.cutM = M.add(today(), 3); return render(); }
-  if (d.tab) return edit(s => { const a = TABS(), i = +d.tab, j = a.indexOf(t.value); if (j >= 0) a[j] = a[i]; a[i] = t.value; s.settings.tabs = a; });
   if (d.tx === 'split') { ui.tx.split = t.checked; return render(); }
   if (d.bkf) { const fs = [...t.files].slice(0, 12); t.value = ''; if (fs.length) bkRead(fs); return; }
   if (d.bkg) { for (const o of ui.bk.ops) if (o.key === d.bkg && o.kind === 'out') { o.c = t.value; o.hand = 1; } return render(); }

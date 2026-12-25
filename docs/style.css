@@ -1,6 +1,7 @@
 :root,:root[data-theme]{color-scheme:dark;
   --bg:#0a211e;--panel:#10302b;--raise:#184039;--line:#25504a;--ink:#f1f7ee;--mut:#a3bfb6;--acc:#dff2b4;--on:#0d2a25;--bad:#ff8a76;
   --c1:#00a888;--c2:#e76624;--c3:#9887ef;--c4:#d28e05}
+body[data-skin=mini]{--bg:#111214;--panel:#1a1b1e;--raise:#24262a;--line:#2c2e33;--ink:#f1f1ef;--mut:#9b9ea6;--acc:#9db8ff;--on:#10182b;--bad:#ff8f7d;--c1:#6f93f0;--c2:#e39a6b;--c3:#8b90a0;--c4:#d9a94a}
 body[data-skin=grafit]{--bg:#141416;--panel:#1d1d21;--raise:#2a2a30;--line:#3a3a42;--ink:#f3f3f5;--mut:#a9a9b4;--acc:#e9e4d4;--on:#1d1d21}
 body[data-skin=sliwka]{--bg:#1c1120;--panel:#291a2e;--raise:#3a2641;--line:#4d3556;--ink:#f8f0f8;--mut:#bfa8c4;--acc:#f6c9da;--on:#2b1730}
 body[data-skin=morski]{--bg:#0b1d28;--panel:#122a38;--raise:#1b3a4b;--line:#2b4d60;--ink:#eef6fa;--mut:#9fb9c6;--acc:#bfe6f2;--on:#0d2430}
@@ -144,7 +145,7 @@ input.amt{font:700 calc(34px*var(--fs,1)) "Inter Tight",Inter,sans-serif;min-hei
   #top .pri{display:none}
   body{display:block}
   #side{display:none}main{padding-bottom:104px}
-  #tabs{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px max(6px,env(safe-area-inset-bottom,0px));z-index:10}
+  #tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset:auto 0 0;background:var(--panel);border-top:1px solid var(--line);padding:6px 6px max(6px,env(safe-area-inset-bottom,0px));z-index:10}
   #tabs a{display:grid;place-items:center;min-height:48px;border-radius:9px;color:var(--mut);text-decoration:none;font-size:calc(14px*var(--fs,1));font-weight:500}
   #tabs a[aria-current]{background:var(--acc);color:var(--on)}
   #toast{bottom:150px}main{padding-bottom:160px}
@@ -192,3 +193,43 @@ body[data-den=z] main{gap:14px}body[data-den=z] .panel{padding:14px 16px;gap:10p
 .oki .li{grid-template-columns:minmax(0,1.2fr) minmax(0,1.4fr) minmax(90px,.8fr) 44px}
 @media(max-width:620px){.oki .li{grid-template-columns:minmax(0,1fr) 110px 44px}.oki .li select{grid-column:1/-1;grid-row:2}}
 .pl{margin:0;padding-left:20px;display:grid;gap:8px}
+
+/* prosty układ: bez ramek, dużo miejsca, jedna duża liczba na ekran */
+svg[viewBox="0 0 24 24"]{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+svg path[d^="M5 12h.01"]{stroke-width:3}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+h1,h2,h3,.big{font-weight:600;letter-spacing:-.015em}
+h1{font-size:clamp(26px,3vw,34px)}h2{font-size:calc(18px*var(--fs,1))}h3{font-size:calc(15px*var(--fs,1));color:var(--mut)}
+body{grid-template-columns:208px minmax(0,1fr)}
+#side{background:none;border-right:1px solid var(--line);padding:26px 14px}#side .brand{font-weight:600;font-size:calc(18px*var(--fs,1));padding-bottom:22px}
+#side a{gap:12px;border-radius:10px}#side a[aria-current]{background:var(--raise);color:var(--ink)}#side a[aria-current] svg{color:var(--acc)}#side .gap{flex:1}
+main{max-width:1080px;gap:40px;padding-top:14px;padding-bottom:90px}
+main .panel{background:none;padding:0;border-radius:0;gap:14px}
+.two{gap:40px 64px}.rows{gap:40px}
+main .panel .seg,.seg{background:var(--panel)}.seg button[aria-pressed=true]{background:var(--raise);color:var(--ink)}
+main .chips button,main .rc,main .stage div,main .pr .sub{background:var(--panel)}main .chips button[aria-pressed=true]{background:var(--acc);color:var(--on)}
+.sub:is(nav){display:flex;gap:26px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;margin-bottom:-8px}
+nav.sub>*{background:none;border-radius:0;padding:0;min-height:46px;display:flex;align-items:center;color:var(--mut);text-decoration:none;font-weight:500;white-space:nowrap;flex:none;border-bottom:2px solid transparent}
+nav.sub>*:hover{color:var(--ink)}nav.sub>[aria-current]{color:var(--ink);border-color:var(--acc)}
+.hero{gap:22px}.hero .big{font-size:clamp(46px,6.4vw,68px);margin-top:4px}.hero .bars{max-width:560px}
+.bars{gap:15px}.bars i{height:4px;background:var(--raise)}
+.figs{gap:22px 40px;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}.figs>div{border:0;padding:0}.figs b{font-weight:600;font-size:calc(23px*var(--fs,1))}
+.list .li,.txs button.li,.pr,.item{border-color:var(--line)}.txs h3{padding:18px 0 4px}.txs h3:first-child{padding-top:0}
+.note{background:var(--panel);color:var(--ink);border-radius:12px;padding:14px 18px}.note button{background:var(--raise);color:var(--ink)}
+.note.warn{background:#3a1f1b;color:#ffe4de}
+main input:not([type=checkbox],[type=range],[type=file]),main select{background-color:var(--panel);border-color:transparent}main input:not([type=checkbox]):hover,main select:hover{border-color:var(--line)}
+main .list input:not([type=checkbox],[type=range],[type=file],[type=date]){background:none;padding-left:0}main .list input.n{padding:0}main .list input:not([type=checkbox]):focus{background:var(--panel);padding:0 10px}
+main .grid td .n{background:none}.grid .name{background:var(--bg)}
+.mj:not(.ed) :is(.up,.rm,input[type=checkbox]){display:none}.mj:not(.ed) .acc,.mj:not(.ed) .acc3{grid-template-columns:minmax(0,1fr) 130px;padding:4px 0}
+body:not(.help) main p.sm.mut{display:none}#top [data-a=help][aria-pressed=true],#top [data-a=hide][aria-pressed=true]{color:var(--acc)}
+main .jar{background:var(--panel);border-radius:14px;padding:20px;border-top:3px solid var(--c)}
+.more a{gap:16px}.more a:first-child{border-top:0}.more svg{color:var(--mut)}
+label.btn{border-radius:10px}button{border-radius:10px}
+body[data-den=z] main{gap:24px}body[data-den=z] .rows{gap:24px}body[data-den=z] main .panel{padding:0}
+@media(max-width:899px){
+  main{gap:34px;padding-bottom:150px}
+  #tabs{background:var(--bg);padding-top:4px}#tabs a{gap:2px;font-size:calc(12px*var(--fs,1));padding:6px 0;align-content:center}#tabs a[aria-current]{background:none;color:var(--ink)}#tabs a[aria-current] svg{color:var(--acc)}
+  #fab{width:56px;height:56px}
+}
+@media(max-width:700px){.mj:not(.ed) :is(.acc,.acc3)>*{grid-column:auto;grid-row:auto}.mj:not(.ed) .acc{padding:4px 0}}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 18px}.figs b{font-size:calc(20px*var(--fs,1))}}
