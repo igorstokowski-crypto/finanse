@@ -590,11 +590,13 @@ function bkTargets(o) {
 const bkMy = o => o.my == null ? o.amt : o.my;
 
 // ---------- paragony ----------
-const rcBtns = (i = '') => `<label class="${i ? 'q' : 'btn'}">${i}Paragon<input type="file" id="rc-file" data-rc="1" accept="image/*,.pdf,.json,.txt,application/pdf,application/json,text/plain" multiple></label>`;
+const rcBtns = (i = '') => `${!i && FIN && document.documentElement.dataset.finExt ? act('rcext', 'Ze sklepów') : ''}<label class="${i ? 'q' : 'btn'}">${i}Paragon<input type="file" id="rc-file" data-rc="1" accept="image/*,.pdf,.json,.txt,application/pdf,application/json,text/plain" multiple></label>`;
 const rcCats = () => calc().items.filter(i => i.type === 'out' && !i.loan).map(i => ({ id: i.id, name: i.name }));
 const rcDef = () => { const c = rcCats(); return c.find(x => x.id === S.settings.rcCat)?.id ?? c.find(x => /jedzen|spoż/i.test(x.name))?.id ?? c[0]?.id ?? ''; };
 const rcKey = r => [r.d, r.total, r.shop.toLowerCase()].join('|');
-const rcDup = r => ui.rc.slice(0, ui.rc.indexOf(r)).some(q => q.st === 'ok' && rcKey(q) === rcKey(r)) || Object.values(S.tx).some(a => a.some(x => x.rid === rcKey(r)));
+// paragon ze sklepu ma własny numer (x), więc dwa takie same zakupy jednego dnia to nie powtórka
+const rcSame = (x, r) => !!r.x && x.xid === r.x || (x.rid === rcKey(r) || !!x.rid?.startsWith(rcKey(r) + '|')) && !(r.x && x.xid);
+const rcDup = r => ui.rc.slice(0, ui.rc.indexOf(r)).some(q => q.st === 'ok' && rcSame({ rid: rcKey(q), xid: q.x }, r)) || Object.values(S.tx).some(a => a.some(x => rcSame(x, r)));
 const RCERR = { not_granted: 'Nie ma zgody na użycie Claude na tej stronie.', sampling_disabled: 'Claude jest niedostępny na tym koncie.', rate_limited: 'Limit użycia Claude wyczerpany. Spróbuj później.', image_rejected: 'Nie umiem otworzyć tego zdjęcia. Zapisz je jako JPG.', images_unavailable: 'Odczyt zdjęć jest tu niedostępny.', pdf: 'Nie udało się otworzyć tego PDF-a.', none: 'Nie widzę tu paragonu. Spróbuj wyraźniejszego zdjęcia.', noai: FIN ? 'Nie udało się odczytać sumy. Spróbuj wyraźniejszego zdjęcia albo e-paragonu.' : 'Do tego pliku potrzebny jest Claude, a tu jest niedostępny. E-paragon JSON zadziała bez niego.' };
 let rcRun = false;
 async function rcRead() {
@@ -608,7 +610,8 @@ async function rcRead() {
 }
 async function rcOne(f) {
   if (!f) throw { code: 'none' };
-  const cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }], ids = new Set(cats.map(c => c.id)), now = iso(), def = rcDef();
+  if (f.rec) return rcSort(R.clean(f.rec, iso()));
+  const cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }], now = iso();
   // telefon potrafi zapisać JSON jako .txt, więc o rodzaju pliku decyduje zawartość
   const hd = await f.slice(0, 200).text(), isP = hd.startsWith('%PDF'), isT = !isP && (/json|text/i.test(f.type) || /\.(json|txt)$/i.test(f.name) || /^\s*\{/.test(hd));
   let d = null, text = '', images = null;
@@ -625,7 +628,13 @@ async function rcOne(f) {
     }
     d = R.clean(await ai.json(R.ask(cats, now, images ? '' : text.slice(0, 20000)), images ? { images } : {}), now);
     if (!d) throw { code: 'none' };
-  } else {
+  } else return rcSort(d);
+  return rcSort(d, true);
+}
+async function rcSort(d, done) {
+  if (!d) throw { code: 'none' };
+  const cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }], ids = new Set(cats.map(c => c.id)), now = iso(), def = rcDef();
+  if (!done) {
     // nazwy, których jeszcze nie znam, rozdziela Claude; bez niego trafiają do domyślnej kategorii
     const known = n => S.rules.find(q => q.n === R.norm(n))?.ps?.[Insights.fold(n)], un = [...new Set(d.lines.map(l => l.n).filter(n => !known(n)))], got = {};
     if (ai && un.length) try { (await ai.json(R.sort(cats, un), { modelTier: 'quick' })).forEach?.((q, i) => { if (un[i]) got[un[i]] = q; }); } catch (e) { /* zostaje domyślna */ }
@@ -875,6 +884,7 @@ const A = {
   rules0: () => edit(s => { s.rules = []; }, 'Zapomniane.'),
   unb2b: d => edit(s => { s.streams.find(q => q.id === d.v).link = ''; }, 'Wróciły kwoty wpisane ręcznie.'),
   ikzefirm: () => edit(s => { for (const [y, v] of [[2026, 16956], [2027, 18059.4]]) (s.retirement.limits[y] ||= {}).ikze = v; }, 'Limity IKZE ustawione.'),
+  rcext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
   rcdel: d => { ui.rc = ui.rc.filter(q => q.id !== d.v); delete RF[d.v]; render(); },
   rcagain: d => { const q = ui.rc.find(z => z.id === d.v); q.st = RF[d.v] ? 'wait' : 'err'; if (!RF[d.v]) q.msg = 'Strona się odświeżyła. Wybierz plik jeszcze raz.'; render(); rcRead(); },
@@ -950,15 +960,16 @@ const A = {
   },
   txshare: d => { const v = num(ui.tx.amt); if (!v) return toast('Najpierw wpisz całą kwotę.'); ui.tx.my = nfi.format(R.r2(v / d.k)); render(); },
   rcsave: () => {
-    const L = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)), seen = new Set(), ready1 = L.filter(q => !seen.has(rcKey(q)) && seen.add(rcKey(q)));
+    const L = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)), ready1 = L;
     ui.rc = ui.rc.filter(q => !L.includes(q)); L.forEach(q => delete RF[q.id]); if (!ui.rc.length) ui.dlg = null;
     edit(s => {
       for (const q of ready1) {
         const g = {}; q.lines.forEach(l => (g[l.c] ||= []).push(l));
+        const rid = q.x && Object.values(s.tx).some(a => a.some(x => x.rid === rcKey(q))) ? rcKey(q) + '|' + q.x : rcKey(q);
         // ta sama płatność z wyciągu ustępuje paragonowi, podział ze znajomymi zostaje
         let old = null; for (const m in s.tx) { const i = s.tx[m].findIndex(x => x.bid && !x.rid && Math.abs((x.full ?? x.amt) - q.total) < .005 && dd(x.d, q.d) <= 3 && Bank.fold(x.shop || '') === Bank.fold(q.shop)); if (i >= 0) { old = s.tx[m].splice(i, 1)[0]; break; } }
         const k = old?.full ? old.amt / old.full : 1, ex = a => !old ? {} : { bid: old.bid, ...(old.rb ? { rb: old.rb } : {}), ...(old.full ? { full: a, amt: R.r2(a * k), who: old.who, back: R.r2((old.back || 0) * a / old.full) } : {}) };
-        for (const c in g) { const amt = R.r2(sum(g[c], l => l.a)); if (amt) (s.tx[q.d.slice(0, 7)] ||= []).push({ id: uid(), d: q.d, amt, cat: c === 'poza' ? '' : c, note: '', shop: q.shop.trim() || 'Sklep', rid: rcKey(q), it: g[c].map(l => ({ n: l.n, a: l.a, k: l.k, q: l.q || 1 })), ...ex(amt) }); }
+        for (const c in g) { const amt = R.r2(sum(g[c], l => l.a)); if (amt) (s.tx[q.d.slice(0, 7)] ||= []).push({ id: uid(), d: q.d, amt, cat: c === 'poza' ? '' : c, note: '', shop: q.shop.trim() || 'Sklep', rid, ...(q.x ? { xid: q.x } : {}), it: g[c].map(l => ({ n: l.n, a: l.a, k: l.k, q: l.q || 1 })), ...ex(amt) }); }
         if (s.settings.rcLearn) for (const l of q.lines) { const n = R.norm(l.r || l.n); if (l.rest || !n) continue; const o = s.rules.find(z => z.n === n), ps = { ...o?.ps, ...(l.r ? { [Insights.fold(l.r)]: l.n } : {}) }; s.rules = s.rules.filter(z => z !== o); s.rules.push({ n, c: l.c === 'poza' ? '' : l.c, k: l.k, ...(Object.keys(ps).length ? { ps } : {}) }); }
       }
       s.rules = s.rules.slice(-1500);
@@ -1126,6 +1137,19 @@ function take(files) {
   for (const f of fs) { const id = uid(); RF[id] = f; ui.rc.push({ id, name: f.name || 'Zdjęcie', st: 'wait' }); }
   open({ t: 'rc' }); rcRead();
 }
+// paragony od rozszerzenia przeglądarki; nic nie zapisuje się bez kliknięcia „Zapisz”
+async function takeRec(list) {
+  const n0 = ui.rc.length; let old = 0, bad = 0;
+  for (const r of list.slice(0, 400)) {
+    try { const q = { id: uid(), name: String(r?.shop || 'Paragon'), x: String(r?.id || '').slice(0, 80), ...await rcOne({ rec: r }), st: 'ok' }; ui.rc.push(q); if (rcDup(q)) { ui.rc.pop(); old++; } } catch (e) { bad++; }
+  }
+  const n = ui.rc.length - n0, t = [n ? `Nowe paragony: ${n}.` : 'Nie ma nowych paragonów.', old ? `Pominięte, bo już są: ${old}.` : '', bad ? `Nieodczytane: ${bad}.` : ''].filter(Boolean).join(' ');
+  if (n) open({ t: 'rc' }); toast(t);
+}
+if (FIN) { const seen = new Set(); addEventListener('message', e => {
+  if (e.source !== window || e.origin !== location.origin || e.data?.t !== 'fin-rec' || !Array.isArray(e.data.recs) || !ready || empty) return;
+  postMessage({ t: 'fin-rec-ok', key: e.data.key }, location.origin); if (!seen.has(e.data.key)) { seen.add(e.data.key); takeRec(e.data.recs); }
+}); }
 async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
