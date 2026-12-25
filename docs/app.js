@@ -160,6 +160,7 @@ const view = () => { const h = location.hash.slice(1); return VIEWS[h] ? h : VIE
 const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['firma', 'suplementy', 'ustawienia']] };
 const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => k === v || !S.settings.hide.includes(k);
 const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
+Object.assign(ICO, { plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
 function subnav(v) {
   const g = navOf(v), L = g === 'wiecej' ? [] : NAV[g][1].filter(shown(v)); if (L.length < 2 && g !== 'wydatki') return '';
@@ -200,13 +201,13 @@ const V = {
     const neg = c.rows.find(r => r.bal < 0), cu = +S.settings.cushion || 0, low = !neg && cu && c.rows.find(r => r.bal < cu);
     const late = today() > c.start, m1 = c.rows[1] ? c.rows[c.rows[0].m < today() ? Math.min(c.rows.length - 1, M.diff(c.start, today())) : 0] : c.rows[0];
     const P = {
-      saldo: () => { const q = spentNow(today()), over = q.s > q.p + .5; return `<section class="panel hero"><div><p class="mut">${S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze'}</p><p class="big">${zl(c.now)}</p></div>
-        <div class="bars">${bar(`Wydane w ${ML[M.mon(today()) - 1]}: ${n0(q.s)} z ${n0(q.p)}`, over ? `<span class="bad">${n0(q.s - q.p)} ponad plan</span>` : `zostało ${n0(q.p - q.s)}`, q.p ? q.s / q.p * 100 : 0, over ? 'var(--bad)' : 'var(--acc)', 'data-a="go" data-v="wydatki"')}</div>
-        <div class="row">${rcBtns()}${bkBtn()}</div></section>`; },
+      saldo: () => { const q = spentNow(today()), over = q.s > q.p + .5; return `<section class="hero"><p class="mut">${S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze'}</p><p class="big">${zl(c.now)}</p>
+        <button type="button" class="pill${over ? ' over' : ''}" data-a="go" data-v="wydatki">${cap(MN[M.mon(today()) - 1])}: <span class="nw">${n0(q.s)} z ${n0(q.p)} zł</span>${over ? `, <span class="nw">${n0(q.s - q.p)}</span> ponad plan` : ''}</button>
+        <div class="quick">${act('tx', `<i>${ico('plus')}</i>Wydatek`, { 'aria-label': 'Dodaj wydatek' })}${rcBtns(`<i>${ico('cam')}</i>`)}${bkBtn(`<i>${ico('up')}</i>`)}${act('go', `<i>${ico('pig')}</i>Skarbonki`, { 'data-v': 'skarbonki' })}</div></section>`; },
       wykres: () => `<section class="panel"><div class="head"><h2>Saldo w planie</h2>${seg('range', RANGES, ui.range || '60')}</div>
       ${chart('saldo', { label: 'Saldo miesiąc po miesiącu', xs, series: [{ name: 'saldo w planie', v: plan, c: 'var(--acc)', area: true }, ...(real.some(v => v != null) ? [{ name: 'faktyczne saldo', v: real, c: 'var(--c2)', dots: true }] : [])], marks, h: null, click: m => c.byM[m] && open({ t: 'month', m }) })}
       <p class="sm mut">Saldo z planu. Kliknij w wykres, żeby otworzyć miesiąc.</p></section>`,
-      miesiac: () => `<div class="two">${todoPanel(today(), 4)}${lastPanel()}</div>`,
+      miesiac: () => `<div class="two feed">${lastPanel()}${todoPanel(today(), 3)}</div>`,
       skarb: () => S.jars.length ? `<section class="panel"><div class="head"><h2>Skarbonki</h2>${act('go', 'Wszystkie', { 'data-v': 'skarbonki' })}</div><div class="bars">${S.jars.map(j => { const b = jarBal(j); return bar(esc(j.name), n0(b) + (+j.goal ? ' z ' + n0(j.goal) : ''), +j.goal ? b / j.goal * 100 : b > 0 ? 100 : 0, b < 0 ? 'var(--bad)' : `var(--${jc(j)})`, `data-a="jar" data-v="${esc(j.id)}"`); }).join('')}</div></section>` : '',
       liczby: () => `<section class="figs">${tiles().filter(k => TILES[k]).map(k => { const [v, s, b] = TILES[k][1](c); return fig(TILES[k][0].replace('wybranego roku', 'roku'), v, esc(s), b); }).join('')}</section>`,
       dalej: () => `<div class="two"><section class="panel"><h2>Najbliższe miesiące</h2><table><thead><tr><th>Miesiąc</th><th>Zostaje</th><th>Saldo</th></tr></thead><tbody>${c.rows.slice(M.diff(c.start, m1.m)).slice(0, 6).map(r => `<tr data-a="month" data-v="${r.m}"><td>${act('month', cap(mn(r.m)), { 'data-v': r.m }, 'ln')}</td><td class="${r.net < 0 ? 'bad' : ''}">${sg(r.net)}</td><td><b>${n0(r.bal)}</b></td></tr>`).join('')}</tbody></table></section><section class="panel"><div class="head"><h2>Cele</h2>${act('add', 'Dodaj cel', { 'data-v': 'goal' })}</div>${S.goals.length ? `<div class="list">${S.goals.map(g => { const hit = c.now >= g.amt ? c.start : c.rows.find(r => r.bal >= g.amt)?.m; return `<div class="li"><div class="acc3 row" style="display:grid">${txt(`goals.#${g.id}.name`)}${inp(`goals.#${g.id}.amt`, { l: 'Kwota celu' })}${X(`goals.#${g.id}`, 'cel')}</div><div class="bars">${bar(c.now >= g.amt ? 'Masz już tyle' : hit ? 'W planie: ' + mn(hit) : 'Poza zasięgiem planu', g.amt > 0 ? Math.min(100, Math.round(c.now / g.amt * 100)) + '%' : '', g.amt > 0 ? c.now / g.amt * 100 : 0, 'var(--acc)')}</div></div>`; }).join('')}</div>` : '<p class="mut">Np. auto za 60 000. Zobaczysz, w którym miesiącu saldo do tego dojdzie.</p>'}</section></div>`
@@ -222,7 +223,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     return `<div class="head"><h1>${cap(mn(m))}: wydane ${zl(out)}</h1><div class="row">${act('wm', '‹', { 'data-v': M.add(m, -1), 'aria-label': 'Poprzedni miesiąc', disabled: m <= lo }, 'ic')}${act('wm', '›', { 'data-v': M.add(m, 1), 'aria-label': 'Następny miesiąc', disabled: m > now }, 'ic')}</div></div>
     <div class="row">${rcBtns()}${bkBtn()}</div>
     ${tip.length ? `<section class="panel tips"><h2>Plan rozjeżdża się z wydatkami</h2><div class="list">${tip.map(q => `<div class="li"><span>${esc(q.i.name)}: średnio <b>${n0(q.avg)}</b>, w planie ${n0(q.plan)}<small class="mut" style="display:block">z ${q.n} ${plur(q.n, 'miesiąca', 'miesięcy', 'miesięcy')}</small></span>${act('tip', 'Wpisz ' + n0(q.avg) + ' do planu', { 'data-v': q.i.id, 'data-i': q.avg })}</div>`).join('')}</div><p class="sm mut">Zmiana działa od następnego miesiąca.</p></section>` : ''}
-    <div class="two"><section class="panel">${days.length ? `<div class="txs">${dshow.map(d => `<h3>${dg(d)}</h3><div class="list">${t.filter(x => x.d === d).reverse().map(x => txRow(x, m)).join('')}</div>`).join('')}</div>${dshow.length < days.length || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż wszystkie (${t.length})`)}</div>` : ''}` : `<p class="mut">Nic jeszcze nie zapisane w tym miesiącu.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section>
+    <div class="two"><section>${days.length ? `<div class="txs">${byDay([...t].reverse().map(x => [x, m]), dshow)}</div>${dshow.length < days.length || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż wszystkie (${t.length})`)}</div>` : ''}` : `<p class="mut">Nic jeszcze nie zapisane w tym miesiącu.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section>
     <div class="rows">${spendPanel(m)}${owePanel()}${todoPanel(m)}</div></div>`;
   },
 
@@ -358,7 +359,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
 
   ustawienia() {
     const s = S.settings, t = tiles(), p = 'settings.';
-    const skins = [['mini', 'Prosty', '#1a1b1e', '#9db8ff'], ['szmaragd', 'Szmaragd', '#10302b', '#dff2b4'], ['grafit', 'Grafit', '#1d1d21', '#e9e4d4'], ['sliwka', 'Śliwka', '#291a2e', '#f6c9da'], ['morski', 'Morski', '#122a38', '#bfe6f2']];
+    const skins = [['mini', 'Jasnoszary', '#59606c', '#aef0ca'], ['slate', 'Niebieskoszary', '#414958', '#a9c4ff'], ['warm', 'Ciepły szary', '#4d4a47', '#ffc58a'], ['sage', 'Szarozielony', '#43524c', '#a8e6c1'], ['noc', 'Ciemny', '#1a1b1e', '#9db8ff']];
     const T = { wyglad: 'Wygląd', start: 'Start', plan: 'Plan', wydatki: 'Wydatki i paragony', przyp: 'Przypomnienia', dane: 'Dane' }, on = T[ui.st] ? ui.st : 'wyglad', vs = Object.entries(VIEWS).filter(q => q[0] !== 'wiecej');
     const order = (all, cur, a, name) => `<div class="list">${cur.filter(k => all[k]).map((k, i) => `<div class="li" style="grid-template-columns:44px minmax(0,1fr) 44px"><input type="checkbox" checked data-a="${a}" data-v="${k}" id="${a}-${k}" aria-label="${name(k)}"><span>${name(k)}</span>${act(a + 'up', '↑', { 'data-v': k, 'aria-label': 'Wyżej', disabled: !i }, 'gh ic')}</div>`).join('')}${Object.keys(all).filter(k => !cur.includes(k)).map(k => `<div class="li" style="grid-template-columns:44px minmax(0,1fr)"><input type="checkbox" data-a="${a}" data-v="${k}" id="${a}-${k}" aria-label="${name(k)}"><span class="mut">${name(k)}</span></div>`).join('')}</div>`;
     const B = {
@@ -393,10 +394,14 @@ const catName = id => id ? item(id)?.name || 'Usunięta pozycja' : 'Poza planem'
 const daily = i => !i.loan && i.type === 'out' && !(i.x.todo ?? !(i.x.link === 'supl' || /^(jedzenie|inne)/i.test(i.x.name)));
 
 function spentNow(m) { const r = planRow(m); return { p: sum(calc().items.filter(i => i.type !== 'in' && !i.jar), i => r.v[i.id]), s: sum(txs(m).filter(x => !(isJar(x.cat) && item(x.cat))), x => x.amt) }; }
-function txRow(x, m, day) { return `<button type="button" class="li" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}"><span>${esc(x.shop || x.note || catName(x.cat))}<small>${esc([day ? dg(x.d) : '', x.shop || x.note ? catName(x.cat) : '', x.shop ? x.note : '', x.it ? x.it.length + ' poz.' : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
+const TONES = ['#a8e08f', '#ff9f91', '#ffd479', '#9fc3ff', '#d9b3ff', '#8fe0d6', '#ffb87a', '#f5a8cf'];
+const BRAND = { zabka: 0, kaufland: 1, biedronka: 2, lidl: 3, auchan: 6, carrefour: 5, castorama: 4 };
+const mono = x => { const n = (x.shop || x.note || catName(x.cat)).trim(), h = [...Bank.fold(n)].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); return `<i class="mono" style="--c:${TONES[BRAND[Bank.fold(n)] ?? (h ^ h >>> 9) % TONES.length]}" aria-hidden="true">${esc([...n][0]?.toUpperCase() || '?')}</i>`; };
+const byDay = (L, days) => days.map(d => `<h3>${dg(d)}</h3><div class="card list">${L.filter(q => q[0].d === d).map(([x, m]) => txRow(x, m)).join('')}</div>`).join('');
+function txRow(x, m, day) { return `<button type="button" class="li" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}">${mono(x)}<span>${esc(x.shop || x.note || catName(x.cat))}<small>${esc([day ? dg(x.d) : '', x.shop || x.note ? catName(x.cat) : '', x.shop ? x.note : '', x.it ? x.it.length + ' poz.' : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
 function lastPanel() {
-  const L = [today(), M.add(today(), -1)].flatMap(m => txs(m).map(x => [x, m])).sort((a, b) => a[0].d < b[0].d ? 1 : -1).slice(0, 5);
-  return `<section class="panel"><div class="head"><h2>Ostatnie wydatki</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="list txs">${L.map(([x, m]) => txRow(x, m, true)).join('')}</div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
+  const L = [today(), M.add(today(), -1)].flatMap(m => txs(m).map(x => [x, m])).sort((a, b) => a[0].d < b[0].d ? 1 : -1).slice(0, 7);
+  return `<section class="feedl"><div class="head"><h2>Ostatnie</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="txs">${byDay(L, [...new Set(L.map(q => q[0].d))])}</div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
 }
 function spendPanel(m, max) {
   const r = planRow(m), now = today(), known = new Set(calc().items.map(i => i.id));
@@ -547,7 +552,7 @@ function owePanel() {
 const shares = (a, d) => [[1, 'Cała moja'], [2, 'Po pół'], [3, '1/3'], [4, '1/4']].map(([k, t]) => act(a, t, { ...d, 'data-k': k })).join('');
 
 // ---------- wyciągi z banku ----------
-const bkBtn = () => '<label class="btn">Wyciąg<input type="file" id="bk-file" data-bkf="1" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>';
+const bkBtn = (i = '') => `<label class="${i ? 'q' : 'btn'}">${i}Wyciąg<input type="file" id="bk-file" data-bkf="1" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>`;
 const dd = (a, b) => Math.abs(pd(a) - pd(b)) / 864e5;
 async function bkRead(files) {
   const B = { files: [], ops: [], fx: 0, open: null, busy: true }, seen = new Set(S.rules.filter(q => q.n[0] === '#').map(q => q.n.slice(1)));
@@ -585,7 +590,7 @@ function bkTargets(o) {
 const bkMy = o => o.my == null ? o.amt : o.my;
 
 // ---------- paragony ----------
-const rcBtns = () => '<label class="btn">Paragon<input type="file" id="rc-file" data-rc="1" accept="image/*,.pdf,.json,.txt,application/pdf,application/json,text/plain" multiple></label>';
+const rcBtns = (i = '') => `<label class="${i ? 'q' : 'btn'}">${i}Paragon<input type="file" id="rc-file" data-rc="1" accept="image/*,.pdf,.json,.txt,application/pdf,application/json,text/plain" multiple></label>`;
 const rcCats = () => calc().items.filter(i => i.type === 'out' && !i.loan).map(i => ({ id: i.id, name: i.name }));
 const rcDef = () => { const c = rcCats(); return c.find(x => x.id === S.settings.rcCat)?.id ?? c.find(x => /jedzen|spoż/i.test(x.name))?.id ?? c[0]?.id ?? ''; };
 const rcKey = r => [r.d, r.total, r.shop.toLowerCase()].join('|');
@@ -797,14 +802,14 @@ function top() {
 }
 function render() {
   if (!ready) return;
-  document.body.dataset.skin = S.settings.skin || 'mini'; document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
+  document.body.dataset.skin = ['slate', 'warm', 'sage', 'noc'].includes(S.settings.skin) ? S.settings.skin : 'mini'; document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
   const ac = S.settings.accent; document.body.style.cssText = /^#[0-9a-f]{6}$/i.test(ac) ? `--acc:${ac};--on:#10201d` : '';
   document.body.classList.toggle('hid', hidden);
   document.body.classList.toggle('help', help);
   const v = view(), g = navOf(v), link = (k, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${ico(k)}<span>${VIEWS[k]}</span></a>`;
   fill($('side'), `<div class="brand">${esc(S.settings.name || 'Finanse')}</div>${['start', 'wydatki', 'plan', 'majatek'].map(k => link(k, k === g)).join('')}<div class="gap"></div>${NAV.wiecej[1].filter(shown(v)).map(k => link(k, k === v)).join('')}`);
   fill($('tabs'), Object.keys(NAV).map(k => link(k, k === g)).join(''));
-  top(); charts = {}; $('fab').hidden = empty || !['start', 'wydatki', 'plan'].includes(v);
+  top(); charts = {}; $('fab').hidden = empty || !['wydatki', 'plan'].includes(v);
   if (empty) { fill($('main'), `<section class="panel" style="margin-top:8vh"><h1>Pusto tu jeszcze</h1><p class="mut">Zacznij od zera albo wczytaj kopię zapisaną w Ustawieniach.</p><div class="row">${act('fresh', 'Zacznij od zera', {}, 'pri')}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}</section>`); return; }
   const c = calc();
   fill($('main'), subnav(v) + V[v](c));
