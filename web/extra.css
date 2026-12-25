@@ -1,0 +1,6 @@
+@font-face{font-family:Inter;src:url(vendor/inter.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2190-2193,U+2212}
+@font-face{font-family:Inter;src:url(vendor/inter-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA}
+@font-face{font-family:"Inter Tight";src:url(vendor/tight.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+20AC,U+2212}
+@font-face{font-family:"Inter Tight";src:url(vendor/tight-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0100-02BA}
+#gate{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:var(--bg)}#gate[hidden]{display:none}#gate .panel{width:min(100%,420px)}
+#bar{position:fixed;inset:auto 0 0;z-index:70;padding:12px 16px;background:var(--bad);color:#1b0b08;text-align:center}#bar[hidden]{display:none}

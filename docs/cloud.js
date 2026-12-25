@@ -1,0 +1,110 @@
+// Wersja samodzielna: logowanie Google i zapis w Firestore, z kopią na urządzeniu.
+// Bez konfiguracji w config.js albo bez logowania dane zostają tylko w tej przeglądarce.
+(() => {
+  const CFG = window.FIN_CONFIG || null, EMU = window.FIN_EMU || null, here = new URL('.', location.href).href;
+  const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
+  let on = false, out = false, user = null, auth = null, fs = null, choose, dbReady = new Promise(r => choose = r), prompt = null, problem = '';
+
+  // ---------- zapis na urządzeniu ----------
+  const idb = new Promise((ok, no) => { const r = indexedDB.open('finanse', 1); r.onupgradeneeded = () => r.result.createObjectStore('fin'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const run = async (mode, f) => { const t = (await idb).transaction('fin', mode), q = f(t.objectStore('fin')); return new Promise((ok, no) => { t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
+  const localAll = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); };
+  const pack = o => ({ metadata: { fromCache: false }, docs: Object.keys(o).map(id => ({ id, data: () => ({ v: o[id] }) })) });
+  function localDb() {
+    const subs = [], ch = 'BroadcastChannel' in window ? new BroadcastChannel('finanse') : null, tell = async () => { const s = pack(await localAll()); subs.forEach(f => f(s)); };
+    if (ch) ch.onmessage = tell; navigator.storage?.persist?.();
+    return { collection: () => ({ onSnapshot: (f, bad) => { subs.push(f); tell().catch(bad); } }), doc: p => ({ set: async x => { await run('readwrite', s => s.put(x.v, p.split('/')[1])); await tell(); ch?.postMessage(1); } }) };
+  }
+
+  // ---------- zapis w chmurze ----------
+  // Sekcja to jeden dokument. Wydatki miesiąca mają osobne pole na każdy wpis, więc wpisy dodane na dwóch urządzeniach bez internetu się nie nadpiszą.
+  function cloudDb() {
+    const F = firebase.firestore, col = fs.collection('users').doc(user.uid).collection('fin'), known = {}, order = {};
+    const read = d => {
+      const x = d.data(); if (!d.id.startsWith('tx_')) return x.v == null ? undefined : JSON.parse(x.v);
+      const e = x.e || {}; known[d.id] = {}; for (const k in e) { known[d.id][k] = e[k].j; order[k] = e[k].n; }
+      return Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j));
+    };
+    const sent = p => { let done = false; p.then(() => { done = true; problem = ''; }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
+    return {
+      collection: () => ({ onSnapshot: (f, bad) => col.onSnapshot(q => { const o = {}; q.docs.forEach(d => { const v = read(d); if (v !== undefined) o[d.id] = v; }); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
+      doc: p => ({ set: x => {
+        const id = p.split('/')[1], ref = col.doc(id);
+        if (!id.startsWith('tx_')) return sent(ref.set({ v: JSON.stringify(x.v) }));
+        const was = known[id] || {}, e = {}, now = {}, ch = []; let n = Date.now() * 100;
+        for (const t of x.v) { const j = JSON.stringify(t); now[t.id] = j; order[t.id] ??= n++; if (was[t.id] !== j) { e[t.id] = { n: order[t.id], j }; ch.push(t.id); } }
+        for (const k in was) if (!(k in now)) { e[k] = F.FieldValue.delete(); ch.push(k); }
+        known[id] = now; if (!ch.length) return Promise.resolve();
+        return sent(ref.set({ e }, { mergeFields: ch.map(k => new F.FieldPath('e', k)) }));
+      } })
+    };
+  }
+  // pierwsze logowanie: dane z urządzenia trafiają na konto, o ile konto jest puste
+  async function upload(db) {
+    const L = await localAll(); if (!L.settings?.start) return;
+    const q = await fs.collection('users').doc(user.uid).collection('fin').get({ source: 'server' }).catch(() => null);
+    if (q && q.empty) { for (const k in L) if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
+  }
+
+  // ---------- ekran logowania ----------
+  const gate = document.createElement('div'); gate.id = 'gate'; gate.hidden = true;
+  const bar = document.createElement('div'); bar.id = 'bar'; bar.hidden = true;
+  addEventListener('DOMContentLoaded', () => document.body.append(gate, bar));
+  function banner(t) { bar.hidden = !(t || problem); bar.innerHTML = t || esc(problem); }
+  function login(err) {
+    gate.hidden = false;
+    gate.innerHTML = `<div class="panel"><h1>Finanse</h1><p class="mut">Zaloguj się tym samym kontem Google na telefonie i komputerze, a dane będą wszędzie takie same.</p>${err ? `<p class="bad">${esc(err)}</p>` : ''}<button type="button" class="pri" data-g="in">Zaloguj przez Google</button><button type="button" class="gh" data-g="local">Używaj tylko na tym urządzeniu</button></div>`;
+  }
+  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Zezwól na nie i spróbuj ponownie.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
+  async function signIn() {
+    try { localStorage.removeItem('fin-local'); await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
+    catch (e) { if (!/popup-closed|cancelled/.test(e.code)) login(ERR[e.code] || 'Logowanie się nie udało. Spróbuj ponownie.'); }
+  }
+  gate.addEventListener('click', e => { const g = e.target.closest('[data-g]')?.dataset.g; if (g === 'in') signIn(); if (g === 'local') { localStorage.setItem('fin-local', '1'); on = true; gate.hidden = true; choose(localDb()); } });
+
+  async function start() {
+    if (!CFG) return choose(localDb());
+    try { await script('vendor/firebase-app-compat.js'); await Promise.all([script('vendor/firebase-auth-compat.js'), script('vendor/firebase-firestore-compat.js')]); } catch (e) { return choose(localDb()); }
+    firebase.initializeApp(CFG); auth = firebase.auth(); fs = firebase.firestore();
+    if (EMU) { auth.useEmulator('http://127.0.0.1:' + EMU.auth, { disableWarnings: true }); fs.useEmulator('127.0.0.1', EMU.fs); }
+    await fs.enablePersistence({ synchronizeTabs: true }).catch(() => { });
+    auth.onAuthStateChanged(async u => {
+      if (out) return; if (on) { if (!u || u.uid !== user?.uid) location.reload(); return; }
+      if (!u) { if (localStorage.getItem('fin-local')) { on = true; return choose(localDb()); } return login(); }
+      localStorage.removeItem('fin-local'); on = true; user = u; gate.hidden = true; const db = cloudDb(); await upload(db).catch(() => { }); choose(db);
+    });
+  }
+
+  // ---------- zdjęcia paragonów ----------
+  let worker;
+  async function ocr(files) {
+    try {
+      if (!window.Tesseract) await script('vendor/tesseract.min.js');
+      worker ||= await Tesseract.createWorker('pol', 1, { workerPath: here + 'vendor/worker.min.js', corePath: here + 'vendor/core', langPath: here + 'vendor', workerBlobURL: false });
+    } catch (e) { worker = null; throw { code: 'noai' }; }
+    let t = ''; for (const f of files) t += (await worker.recognize(f)).data.text + '\n'; return t;
+  }
+
+  // ---------- pliki przysłane przez „Udostępnij” ----------
+  async function shared() {
+    const c = await caches.open('udostepnione'), out = [];
+    for (const k of await c.keys()) { const r = await c.match(k); out.push(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || 'plik'), { type: r.headers.get('content-type') || '' })); await c.delete(k); }
+    return out;
+  }
+
+  window.FIN = {
+    pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
+    started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
+    panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,
+    act: async v => {
+      if (v === 'in') return signIn();
+      if (v === 'install') { prompt?.prompt(); prompt = null; }
+      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
+    }
+  };
+  window.claude = { use: async n => n === 'db' ? dbReady : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } } : null };
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  start();
+})();

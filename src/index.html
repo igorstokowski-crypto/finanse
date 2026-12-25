@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Finanse</title>
+<meta name="claude:search" content="Aplikacja do domowych finansów po polsku, na ciemnym tle. Plan miesięczny na lata do przodu, konta, kredyt z nadpłatami, IKZE i IKE, szybki zapis wydatków z porównaniem do planu, odczyt paragonów i wyciągów bankowych, dzielenie płatności ze znajomymi, podsumowanie miesiąca, stałe opłaty, ceny produktów, firma B2B z ZUS i podatkiem, lista rzeczy do zrobienia, koszty suplementów, cele i symulacje „co jeśli”. Każdą kwotę, pozycję i grupę można zmienić, a wykres salda przelicza się od razu. Inaczej: budżet domowy, planer finansowy, kalkulator kredytu.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side"></aside>
+<div id="wrap">
+  <header id="top"></header>
+  <main id="main"><p class="load">Wczytuję Twoje dane…</p></main>
+</div>
+<nav id="tabs" aria-label="Widoki"></nav>
+<button type="button" id="fab" class="pri" data-a="tx" aria-label="Dodaj wydatek" hidden>+</button>
+<dialog id="dlg" aria-label="Edycja"></dialog>
+<div id="toast" role="status"></div>
+<div id="tip" hidden></div>
+<script src="firm.js"></script>
+<script src="engine.js"></script>
+<script src="receipts.js"></script>
+<script src="bank.js"></script>
+<script src="insights.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
