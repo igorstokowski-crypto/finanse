@@ -47,6 +47,20 @@
     if (q && q.empty) { for (const k in L) if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
   }
 
+  // ---------- logowanie bez wyskakującego okna ----------
+  // Strona przechodzi do Google i wraca z tokenem po „#”. Zdejmujemy go z adresu, zanim aplikacja odczyta z niego widok.
+  let back = null;
+  if (/(^#|&)(access_token|error)=/.test(location.hash) && /(^#|&)state=/.test(location.hash)) {
+    const q = new URLSearchParams(location.hash.slice(1)), st = localStorage.getItem('fin-state'); localStorage.removeItem('fin-state');
+    history.replaceState(null, '', location.pathname);
+    back = st && q.get('state') === st ? { token: q.get('access_token') } : { bad: 1 };
+  }
+  function goGoogle() {
+    const st = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('fin-state', st); localStorage.removeItem('fin-local');
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: here, response_type: 'token', scope: 'openid email profile', state: st, prompt: 'select_account' }));
+  }
+
   // ---------- ekran logowania ----------
   const gate = document.createElement('div'); gate.id = 'gate'; gate.hidden = true;
   const bar = document.createElement('div'); bar.id = 'bar'; bar.hidden = true;
@@ -54,14 +68,14 @@
   function banner(t) { bar.hidden = !(t || problem); bar.innerHTML = t || esc(problem); }
   function login(err) {
     gate.hidden = false;
-    gate.innerHTML = `<div class="panel"><h1>Finanse</h1><p class="mut">Zaloguj się tym samym kontem Google na telefonie i komputerze, a dane będą wszędzie takie same.</p>${err ? `<p class="bad">${esc(err)}</p>` : ''}<button type="button" class="pri" data-g="in">Zaloguj przez Google</button><button type="button" class="gh" data-g="local">Używaj tylko na tym urządzeniu</button></div>`;
+    gate.innerHTML = `<div class="panel"><h1>Finanse</h1><p class="mut">Zaloguj się tym samym kontem Google na telefonie i komputerze, a dane będą wszędzie takie same.</p>${err ? `<p class="bad">${esc(err)}</p>` : ''}<button type="button" class="pri" data-g="in">Zaloguj przez Google</button>${err && CFG.clientId ? '<button type="button" data-g="go">Zaloguj bez wyskakującego okna</button>' : ''}<button type="button" class="gh" data-g="local">Używaj tylko na tym urządzeniu</button></div>`;
   }
-  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Kliknij jeszcze raz. Jeśli to nie pomoże, zezwól na wyskakujące okna: ikona po prawej stronie paska adresu.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
+  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Użyj drugiego przycisku.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
   async function signIn() {
     try { localStorage.removeItem('fin-local'); await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
     catch (e) { if (!/popup-closed|cancelled/.test(e.code)) login(ERR[e.code] || 'Logowanie się nie udało. Spróbuj ponownie.'); }
   }
-  gate.addEventListener('click', e => { const g = e.target.closest('[data-g]')?.dataset.g; if (g === 'in') signIn(); if (g === 'local') { localStorage.setItem('fin-local', '1'); on = true; gate.hidden = true; choose(localDb()); } });
+  gate.addEventListener('click', e => { const g = e.target.closest('[data-g]')?.dataset.g; if (g === 'in') signIn(); if (g === 'go') goGoogle(); if (g === 'local') { localStorage.setItem('fin-local', '1'); on = true; gate.hidden = true; choose(localDb()); } });
 
   async function start() {
     if (!CFG) return choose(localDb());
@@ -69,11 +83,13 @@
     firebase.initializeApp(CFG); auth = firebase.auth(); fs = firebase.firestore();
     if (EMU) { auth.useEmulator('http://127.0.0.1:' + EMU.auth, { disableWarnings: true }); fs.useEmulator('127.0.0.1', EMU.fs); }
     await fs.enablePersistence({ synchronizeTabs: true }).catch(() => { });
+    let err = '';
+    if (back) try { if (!back.token) throw 0; await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(null, back.token)); } catch (e) { err = ERR[e?.code] || 'Logowanie się nie udało. Spróbuj ponownie.'; }
     auth.onAuthStateChanged(async u => {
       if (out) return; if (on) { if (!u || u.uid !== user?.uid) location.reload(); return; }
       if (!u) { if (localStorage.getItem('fin-local')) { on = true; return choose(localDb()); } // okno Google szykujemy wcześniej, bo otwarte z opóźnieniem bywa blokowane
         const z = auth._delegate; try { z?._popupRedirectResolver?._initialize?.(z)?.catch?.(() => { }); } catch (e) { }
-        return login(); }
+        return login(err); }
       localStorage.removeItem('fin-local'); on = true; user = u; gate.hidden = true; const db = cloudDb(); await upload(db).catch(() => { }); choose(db);
     });
   }
