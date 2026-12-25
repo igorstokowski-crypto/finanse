@@ -68,9 +68,9 @@
   function banner(t) { bar.hidden = !(t || problem); bar.innerHTML = t || esc(problem); }
   function login(err) {
     gate.hidden = false;
-    gate.innerHTML = `<div class="panel"><h1>Finanse</h1><p class="mut">Zaloguj się tym samym kontem Google na telefonie i komputerze, a dane będą wszędzie takie same.</p>${err ? `<p class="bad">${esc(err)}</p>` : ''}<button type="button" class="pri" data-g="in">Zaloguj przez Google</button>${err && CFG.clientId ? '<button type="button" data-g="go">Zaloguj bez wyskakującego okna</button>' : ''}<button type="button" class="gh" data-g="local">Używaj tylko na tym urządzeniu</button></div>`;
+    gate.innerHTML = `<div class="panel"><h1>Finanse</h1><p class="mut">Zaloguj się tym samym kontem Google na telefonie i komputerze, a dane będą wszędzie takie same.</p>${err ? `<p class="bad">${esc(err)}</p>` : ''}<button type="button" class="pri" data-g="${CFG.clientId ? 'go' : 'in'}">Zaloguj przez Google</button>${CFG.clientId ? '<button type="button" class="gh" data-g="in">Zaloguj w osobnym oknie</button>' : ''}<button type="button" class="gh" data-g="local">Używaj tylko na tym urządzeniu</button></div>`;
   }
-  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Użyj drugiego przycisku.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
+  const ERR = { 'auth/popup-blocked': 'Przeglądarka zablokowała okno logowania. Użyj przycisku „Zaloguj przez Google”.', 'auth/network-request-failed': 'Brak internetu.', 'auth/unauthorized-domain': 'Ta domena nie jest dodana w Firebase (Authentication, Settings, Authorized domains).', 'auth/operation-not-allowed': 'Logowanie Google nie jest włączone w Firebase.' };
   async function signIn() {
     try { localStorage.removeItem('fin-local'); await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
     catch (e) { if (!/popup-closed|cancelled/.test(e.code)) login(ERR[e.code] || 'Logowanie się nie udało. Spróbuj ponownie.'); }
@@ -116,7 +116,7 @@
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,
     act: async v => {
-      if (v === 'in') return signIn();
+      if (v === 'in') return CFG.clientId ? goGoogle() : signIn();
       if (v === 'install') { prompt?.prompt(); prompt = null; }
       if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
     }
