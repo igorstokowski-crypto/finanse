@@ -20,7 +20,7 @@ const Engine = (() => {
     accounts: [], receivables: [], groups: [], streams: [], loans: [], supplements: [],
     retirement: { accounts: [], limits: {} }, actuals: {}, history: {}, goals: [], scenarios: [],
     tx: {}, todo: { tasks: [], done: {} }, rules: [], contracts: [], inc: {}, incm: {}, banks: {}, subs: [], same: {}, jars: [], oki: { accounts: [], rates: { 2027: .85 }, lim: 100000, limS: 25000, ret: 6, yrs: 10, amt: 0, mon: 0, kind: 'inv' },
-    firm: { start: '', form: 'ryczalt', ulga: true, pref: true, chor: false, etat: false, costs: 0, zusUp: 0, rates: {} }
+    firm: { start: '', form: 'ryczalt', ulga: true, pref: true, chor: false, etat: false, costs: 0, zusUp: 0, rates: {}, ops: [], prate: {} }
   };
   const KEYS = Object.keys(DEFAULTS);
 

@@ -27,12 +27,14 @@ const Firm = (() => {
     const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
     return new Date(y, Math.floor((h + l - 7 * m + 114) / 31) - 1, (h + l - 7 * m + 114) % 31 + 1);
   }
-  const wd = {};
+  const wd = {}, OFF = {};
+  const offs = y => { if (OFF[y]) return OFF[y]; const E = easter(y), s = new Set(['1-1', '1-6', '5-1', '5-3', '8-15', '11-1', '11-11', '12-24', '12-25', '12-26']); for (const n of [1, 60]) { const d = new Date(E); d.setDate(d.getDate() + n); s.add(`${d.getMonth() + 1}-${d.getDate()}`); } return OFF[y] = s; };
+  // termin w weekend albo święto przechodzi na następny dzień roboczy
+  function due(m, day) { const d = new Date(yr(m), mo(m) - 1, day); while (d.getDay() % 6 === 0 || offs(d.getFullYear()).has(`${d.getMonth() + 1}-${d.getDate()}`)) d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   // dni robocze w Polsce, z wolną Wigilią
   function workdays(m) {
     if (wd[m]) return wd[m];
-    const y = yr(m), k = mo(m), E = easter(y), off = new Set(['1-1', '1-6', '5-1', '5-3', '8-15', '11-1', '11-11', '12-24', '12-25', '12-26']);
-    for (const n of [1, 60]) { const d = new Date(E); d.setDate(d.getDate() + n); off.add(`${d.getMonth() + 1}-${d.getDate()}`); }
+    const y = yr(m), k = mo(m), off = offs(y);
     let n = 0;
     for (const d = new Date(y, k - 1, 1); d.getMonth() === k - 1; d.setDate(d.getDate() + 1)) if (d.getDay() % 6 && !off.has(`${k}-${d.getDate()}`)) n++;
     return wd[m] = n;
@@ -93,6 +95,30 @@ const Firm = (() => {
     const cash = m => { const p = get(add(m, -1)); return r2(contracts.reduce((t, c) => t + revenue(c, add(m, -(+c.lag || 0))), 0) - p.zus - p.tax - get(m).costs); };
     return { get, cash, st };
   }
-  return { make, rates, stages, stage, workdays, revenue, RATES, FORMS, add };
+  // ---------- rozliczenie z wyciągów ----------
+  // Faktury i zapłacone podatki z konta firmowego; ile jeszcze odłożyć za każdy miesiąc. cover: okresy, z których są wyciągi.
+  const RY = [17, 15, 14, 12.5, 12, 10, 8.5, 5.5, 3];
+  function book(f, contracts, cover, now) {
+    const ops = f.ops || [], inv = ops.filter(o => o.t === 'inv'), st = stages(f, contracts), low = t => String(t).toLowerCase().trim(), who = [...new Set(inv.map(o => o.nm))], net = o => r2(o.amt - o.vat);
+    const paid = (t, m) => { const L = ops.filter(o => o.t === t && o.per === m); return L.length ? r2(L.reduce((s, o) => s + o.amt, 0)) : null; };
+    const health = m => { const r = rates(f, yr(m)), c = inv.filter(o => o.per <= m && yr(o.per) === yr(m)).reduce((s, o) => s + net(o), 0); return c <= 60000 ? r.h1 : c <= 300000 ? r.h2 : r.h3; };
+    const tax = (m, R) => { const L = inv.filter(o => o.per === m), s = L.reduce((t, o) => t + net(o), 0), d = social(f, st, m) + health(m) / 2; return s ? Math.round(L.reduce((t, o) => t + Math.max(0, net(o) - d * net(o) / s) * R[o.nm] / 100, 0)) : 0; };
+    const ms = [...new Set(inv.map(o => o.per))].sort(), known = ms.filter(m => paid('pit', m) != null);
+    // stawki, przy których wyliczony ryczałt zgadza się z tym, co zapłacono
+    let fit = null;
+    if (f.form === 'ryczalt' && known.length && who.length < 4) { let best = Infinity; const go = (i, R) => { if (i < who.length) return RY.forEach(q => go(i + 1, { ...R, [who[i]]: q })); const e = known.map(m => Math.abs(tax(m, R) / paid('pit', m) - 1)), t = e.reduce((a, b) => a + b, 0); if (Math.max(...e) < .025 && t < best) { best = t; fit = R; } }; go(0, {}); if (fit) for (const n of who) if (!inv.some(o => o.nm === n && known.includes(o.per))) delete fit[n]; }
+    const rate = {}, src = {}; for (const n of who) { const c = contracts.find(k => low(k.name) === low(n)), own = f.prate?.[n]; rate[n] = +(own || c?.ry || fit?.[n] || 12); src[n] = own ? 'own' : c ? 'umowa' : fit?.[n] ? 'fit' : ''; }
+    const cov = (cover || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), from = cov[0]?.[0] || '', inCov = d => cov.some(p => p[0] <= d && d <= p[1]);
+    const months = ms.map(m => {
+      const n = add(m, 1), L = inv.filter(o => o.per === m), it = [['zus', 20, r2(social(f, st, m) + health(m))], ['pit', 20, f.form === 'ryczalt' ? tax(m, rate) : null], ['vat', 25, r2(L.reduce((s, o) => s + o.vat, 0))]].map(([t, day, est]) => {
+        const p = paid(t, m), d = due(n, day); return { t, d, amt: p ?? est, st: p != null ? 'paid' : d <= from || est == null || !est ? 'none' : inCov(d) ? 'miss' : d < now ? 'late' : 'open' };
+      });
+      return { m, inv: L, net: r2(L.reduce((s, o) => s + net(o), 0)), vat: r2(L.reduce((s, o) => s + o.vat, 0)), it, left: r2(it.reduce((s, x) => s + (/miss|late|open/.test(x.st) ? x.amt : 0), 0)) };
+    });
+    return { months, who, rate, src, left: r2(months.reduce((s, x) => s + x.left, 0)) };
+  }
+  // ile firma naprawdę dała w miesiącu: faktury bez VAT minus zapłacony ZUS i podatek
+  const earned = (f, m) => r2((f.ops || []).filter(o => o.d.slice(0, 7) === m).reduce((s, o) => s + (o.t === 'inv' ? o.amt - o.vat : o.t === 'vat' ? 0 : -o.amt), 0));
+  return { book, earned, due, RY, make, rates, stages, stage, workdays, revenue, RATES, FORMS, add };
 })();
 if (typeof module !== 'undefined') module.exports = Firm;

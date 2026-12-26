@@ -278,7 +278,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     const addC = act('add', 'Dodaj umowę', { 'data-v': 'contract' }, K.length ? '' : 'pri');
     const cond = `<section class="panel"><h2>Działalność</h2><div class="form">${F('Data rozpoczęcia', DATE('f-start', f.start, 'Data rozpoczęcia działalności', { 'data-d': 'firm.start' }))}${F('Podatek', sel('firm.form', Object.entries(Firm.FORMS), 'Forma opodatkowania'))}${F('Koszty firmy na miesiąc', inp('firm.costs'))}${F('ZUS rośnie co rok (%)', inp('firm.zusUp'))}</div>
       ${[['ulga', 'Ulga na start (6 miesięcy bez składek społecznych)'], ['pref', 'Potem preferencyjny ZUS (24 miesiące)'], ['chor', 'Płacę dobrowolne chorobowe'], ['etat', 'Mam też etat co najmniej na minimalną, więc płacę tylko zdrowotną']].map(([k, t]) => `<label class="sw">${sw('firm.' + k, t)}${t}</label>`).join('')}</section>`;
-    if (!K.length) return `<div class="head"><h1>Firma</h1></div><section class="panel"><h2>Dodaj swoje umowy B2B</h2><p class="mut">Wystarczy stawka i data początku. Policzę ZUS na każdym etapie, podatek i to, ile zostaje na rękę, a potem podstawię to do planu.</p><div>${addC}</div></section>${cond}`;
+    if (!K.length) return `<div class="head"><h1>Firma</h1></div>${S.firm.ops.length ? firmBook() : ''}<section class="panel"><h2>Dodaj swoje umowy B2B</h2><p class="mut">Wystarczy stawka i data początku. Policzę ZUS na każdym etapie, podatek i to, ile zostaje na rękę, a potem podstawię to do planu.</p><div>${addC}</div></section>${S.firm.ops.length ? '' : firmBook()}${cond}`;
     const x = fm.get(m), ms12 = Array.from({ length: 12 }, (_, i) => M.add(m, i)), forms = Object.entries(Firm.FORMS).map(([k, n]) => { const z = Firm.make(f, K, k); return [k, n, sum(ms12, q => z.get(q).net)]; }).sort((a, b) => b[2] - a[2]);
     const ch = Array.from({ length: 37 }, (_, i) => M.add(now, i)), r0 = c.rows.filter(r => r.m >= m).slice(0, 12), diff = lk || !inc.length ? null : sum(r0, r => c.items.filter(i => i.type === 'in').reduce((t, i) => t + r.v[i.id], 0)) / Math.max(1, r0.length);
     const mean = sum(r0, r => fm.cash(r.m)) / Math.max(1, r0.length), ys = [M.year(now), M.year(now) + 1], RT = [['base', 'Podstawa pełnego ZUS'], ['min', 'Płaca minimalna'], ['h1', 'Zdrowotna ryczałt do 60 tys.'], ['h2', 'Zdrowotna ryczałt do 300 tys.'], ['h3', 'Zdrowotna ryczałt powyżej'], ['lin', 'Limit odliczenia zdrowotnej (liniowy)']];
@@ -289,6 +289,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     ${st?.ex ? '<div class="note warn"><span><b>Ta sama praca dla byłego pracodawcy odbiera ulgę na start i preferencyjny ZUS.</b> Liczę od razu pełne składki.</span></div>' : ''}
     ${lk ? '' : `<div class="note"><span><b>Plan jeszcze nie korzysta z tych umów.</b> Z umów wychodzi średnio ${zl(mean)} miesięcznie${diff == null ? '' : `, w planie masz ${zl(diff)}`}.</span></div>`}
     ${sg1 ? `<div class="stage">${sg1.map(([k, n, a, b]) => `<div class="${Firm.stage(st, now) === k ? 'on' : ''}"><b>${n}</b>${b ? `${ms(a)} – ${ms(b)}` : 'od ' + ms(a)}<br>ZUS ${zl(fm.get(a > now ? a : now > b && b ? b : now).zus)}</div>`).join('')}</div>` : ''}
+    ${firmBook()}
     <section class="panel"><div class="head"><h2>Na rękę przez 3 lata</h2></div>${chart('firma', { label: 'Kwota na rękę z firmy', xs: ch, series: [{ name: 'na rękę', v: ch.map(q => fm.get(q).net), c: 'var(--acc)', area: true }, { name: 'faktury netto', v: ch.map(q => fm.get(q).rev), c: 'var(--c3)' }] })}<div class="leg"><span><i style="background:var(--acc)"></i>na rękę</span><span><i style="background:var(--c3)"></i>faktury netto</span></div></section>
     <div class="two"><div class="rows"><section class="panel"><h2>Umowy</h2><div class="list">${K.map(k => `<button type="button" class="li item" data-a="dlg" data-v="contract" data-i="${esc(k.id)}" style="grid-template-columns:minmax(0,1fr) auto 14px"><span>${esc(k.name)}<small>${esc(ctxt(k))}</small></span><span class="r nw">${n0(Firm.revenue(k, m))}</span><span class="mut" aria-hidden="true">›</span></button>`).join('')}</div>
       ${F('Podstaw kwotę na rękę pod pozycję w planie', `<select id="f-link" data-flink="1" data-v="${esc(lk?.id || '')}" aria-label="Pozycja w planie">${opt('', 'nie podstawiaj', lk?.id || '')}${inc.map(q => opt(q.id, q.name, lk?.id || '')).join('')}</select>`)}</section>
@@ -431,6 +432,19 @@ function supLine(x, p) {
   const e = supEnd(x), all = e ? (pd(e) - pd(x.bought)) / 864e5 : 0, n = e ? daysTo(e) : 0;
   return `<div class="op"><label>Otwarte ${DATE('so-' + x.id, x.bought, x.name + ': otwarte', { 'data-d': p + '.bought' })}</label>${e ? `<label>Skończy się ${DATE('se-' + x.id, e, x.name + ': skończy się', { 'data-d': p + '.end' })}</label><div class="bars"><div><span class="${n < 8 ? 'bad' : 'mut'}">${n > 0 ? 'zostało ' + n + ' ' + plur(n, 'dzień', 'dni', 'dni') : n === 0 ? 'kończy się dziś' : 'skończone ' + supLeft(x)}</span><i style="--w:${all > 0 ? Math.max(0, Math.min(100, n / all * 100)).toFixed(1) : 0}%;--c:${n < 8 ? 'var(--bad)' : 'var(--c1)'}"></i></div></div>${n < 8 || x.end ? act(x.end ? 'supcalc' : 'supnow', x.end ? 'Policz z dawki' : 'Nowe od dziś', { 'data-v': x.id }, 'gh') : ''}` : act('supnow', 'Otwarte dziś', { 'data-v': x.id }, 'gh')}</div>`;
 }
+// faktury i podatki z wyciągów firmowych
+const firmCover = () => S.banks['Alior Business'] || S.banks.Firma || [], bookNow = () => Firm.book(S.firm, S.contracts, firmCover(), iso());
+const TAXN = { zus: 'ZUS', pit: 'Podatek', vat: 'VAT' };
+function firmBook() {
+  if (!S.firm.ops.some(o => o.t === 'inv')) return `<section class="panel"><h2>Faktury i podatki z wyciągu</h2><p class="mut">Wczytaj wyciąg z konta firmowego (plik ZIP albo MT940). Pokażę opłacone faktury i ile odłożyć na VAT, podatek i ZUS.</p><div class="row">${bkBtn()}</div></section>`;
+  const b = bookNow(), L = b.months.slice().reverse(), sh = ui.bookAll ? L : L.slice(0, 3), say = x => ({ paid: 'zapłacone', none: 'poza wyciągiem', miss: `nie widzę wpłaty, termin był ${dg(x.d)}`, late: `termin minął ${dg(x.d)}, sprawdź`, open: `do ${dg(x.d)}` })[x.st], est = S.firm.ops.some(o => o.est);
+  return `<section class="panel"><div class="head"><h2>${b.left ? `Odłóż ${zl(b.left)}` : 'Podatki zapłacone'}</h2>${bkBtn()}</div><p class="sm mut">Liczę tylko z faktur, które już wpłynęły. VAT bez odliczenia zakupów, więc zapłacisz najwyżej tyle.</p>
+    ${sh.map(q => `<h3>${esc(mn(q.m))}</h3>${q.inv.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${esc(o.no)}, wpłynęło ${dg(o.d)}</small></span><b class="nw">${nf2.format(o.amt)}</b><small class="mut nw">netto ${nf2.format(R.r2(o.amt - o.vat))}</small></div>`).join('')}
+      <div class="bars">${q.it.filter(x => x.st !== 'none').map(x => `<div><span>${TAXN[x.t]}, <span class="${/miss|late/.test(x.st) ? 'bad' : 'mut'}">${say(x)}</span></span><span class="nw">${x.st === 'paid' ? '' : 'ok. '}${nf2.format(x.amt)}</span></div>`).join('')}</div>`).join('')}
+    ${L.length > 3 ? `<div>${act('bookall', ui.bookAll ? 'Pokaż mniej' : `Pokaż wszystkie miesiące (${L.length})`, {}, 'gh')}</div>` : ''}
+    ${S.firm.form === 'ryczalt' ? `<h3>Stawka ryczałtu</h3><div class="form">${b.who.map(n => F(esc(n) + (b.src[n] === 'fit' ? ' (z zapłaconych podatków)' : ''), `<select data-prate="${esc(n)}" id="pr-${esc(Bank.fold(n).replace(/ /g, '-'))}" data-v="${b.rate[n]}" aria-label="Stawka ryczałtu: ${esc(n)}">${Firm.RY.map(v => opt(v, nfi.format(v) + '%', b.rate[n])).join('')}</select>`)).join('')}</div>` : ''}
+    ${est ? '<p class="sm mut">Przy przelewach bez podzielonej płatności przyjmuję VAT 23%.</p>' : ''}</section>`;
+}
 const supEnd = x => { if (x.bought && x.end > x.bought) return x.end; if (!x.bought || !(x.dose > 0) || !(x.pack > 0)) return null; const d = pd(x.bought); d.setDate(d.getDate() + Math.floor(x.pack / x.dose)); return iso(d); };
 function todos(m) {
   const r = planRow(m), now = today(), L = [], T = txs(m), done = S.todo.done[m] || [], y = M.year(m);
@@ -453,7 +467,7 @@ function todos(m) {
   const f = calc().firm, K = S.contracts, pr = M.add(m, -1);
   if (K.length && f.st) {
     // termin w weekend przechodzi na następny dzień roboczy
-    const due = d => { const x = new Date(M.year(m), M.mon(m) - 1, d); while (x.getDay() % 6 === 0) x.setDate(x.getDate() + 1); return x.getDate(); };
+    const due = d => +Firm.due(m, d).slice(8);
     const put1 = (k, n, day, amt, s) => L.push({ k: 'firm:' + k, n, s: s || `do ${day} ${GEN[M.mon(m) - 1]}`, amt, ok: done.includes('firm:' + k), day }), p = f.get(pr);
     if (S.settings.remInv) for (const k of K) { const v = Firm.revenue(k, m); if (v) put1('fv-' + k.id, 'Wystaw fakturę: ' + k.name, dim(m), v * (1 + (+k.vat || 0) / 100), 'na koniec miesiąca, brutto'); }
     if (S.settings.remZus && pr >= f.st.m0) { put1('zus', 'Zapłać ZUS', due(20), p.zus); if (p.tax) put1('pit', 'Zapłać podatek', due(20), p.tax); if (p.vat) put1('vat', 'Zapłać VAT i wyślij JPK', due(25), p.vat); }
@@ -462,6 +476,9 @@ function todos(m) {
     if (f.st.hasU && m === M.add(f.st.ulgaEnd, 1)) put1('s1', 'Koniec ulgi na start: zgłoś się do składek w ZUS', 7, 0, 'masz 7 dni od końca ulgi');
     if (f.st.hasP && m === M.add(f.st.prefEnd, 1)) put1('s2', 'Koniec preferencyjnego ZUS: zmień zgłoszenie', 7, 0, 'masz 7 dni od końca ulgi');
   }
+  // znamy prawdziwe faktury za poprzedni miesiąc, więc zastępują szacunek z umów
+  const bk = S.settings.remZus && S.firm.ops.length && bookNow().months.find(q => q.m === pr);
+  if (bk) for (const x of bk.it) if (x.st !== 'none') { const k = 'firm:' + x.t, i = L.findIndex(q => q.k === k); if (i >= 0) L.splice(i, 1); L.push({ k, n: { zus: 'Zapłać ZUS', pit: 'Zapłać podatek', vat: 'Zapłać VAT i wyślij JPK' }[x.t], s: x.st === 'paid' ? 'zapłacone' : 'do ' + dg(x.d), amt: x.amt, ok: x.st === 'paid' || done.includes(k), day: +x.d.slice(8) }); }
   if (M.mon(m) === 12) for (const k of ['ikze', 'ike']) { const l = Engine.limit(S, y, k), w = calc().limSum[y + k] || 0; if (l > w && S.streams.some(x => x.lim === k)) L.push({ k: 'lim:' + k, n: `${k.toUpperCase()}: limit na ${y} przepada po 31 grudnia`, s: 'zostało ' + zl(l - w), ok: done.includes('lim:' + k), day: 31 }); }
   return L.sort((a, b) => a.day - b.day);
 }
@@ -484,7 +501,7 @@ function tips() {
 // ---------- podsumowanie, stałe opłaty, ceny ----------
 const allTx = () => Object.keys(S.tx).flatMap(txs);
 const jarIn = r => sum(calc().items.filter(i => i.jar), i => r.v[i.id]);
-const income = m => { const p = planRow(m).in, b = sum(S.inc[m] || [], x => x.amt); return S.incm[m] != null ? [+S.incm[m], 'wpisane'] : b && b >= p / 2 ? [b, 'z wyciągów'] : [p, b ? `w planie, w wyciągach tylko ${n0(b)}` : 'w planie']; };
+const income = m => { const p = planRow(m).in, b = sum(S.inc[m] || [], x => x.amt) + Firm.earned(S.firm, m); return S.incm[m] != null ? [+S.incm[m], 'wpisane'] : b && b >= p / 2 ? [b, 'z wyciągów'] : [p, b ? `w planie, w wyciągach tylko ${n0(b)}` : 'w planie']; };
 function fixedAll() {
   const c = calc(), it = new Map(c.items.map(i => [i.id, i])), hid = new Set(S.subs.filter(q => q.off).map(q => q.key));
   const L = allTx().filter(x => !x.it).map(x => { const i = it.get(x.cat), n = x.shop || (i && !daily(i) ? i.name : x.note), key = n && '@' + R.norm(n); return { key, name: n, d: x.d, amt: x.amt, cat: x.cat }; }).filter(x => x.key && x.key !== '@' && !hid.has(x.key) && !Bank.food(x.name) && !x.key.startsWith('@przelew'));
@@ -552,13 +569,15 @@ function owePanel() {
 const shares = (a, d) => [[1, 'Cała moja'], [2, 'Po pół'], [3, '1/3'], [4, '1/4']].map(([k, t]) => act(a, t, { ...d, 'data-k': k })).join('');
 
 // ---------- wyciągi z banku ----------
-const bkBtn = (i = '') => `<label class="${i ? 'q' : 'btn'}">${i}Wyciąg<input type="file" id="bk-file" data-bkf="1" accept=".csv,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>`;
+const bkBtn = (i = '') => `<label class="${i ? 'q' : 'btn'}">${i}Wyciąg<input type="file" id="bk-file" data-bkf="1" accept=".csv,.zip,.sta,.mt940,application/zip,application/x-zip-compressed,application/octet-stream,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>`;
 const dd = (a, b) => Math.abs(pd(a) - pd(b)) / 864e5;
 async function bkRead(files) {
   const B = { files: [], ops: [], fx: 0, open: null, busy: true }, seen = new Set(S.rules.filter(q => q.n[0] === '#').map(q => q.n.slice(1)));
   for (const m in S.tx) for (const x of S.tx[m]) { if (x.bid) seen.add(x.bid); (x.rb || []).forEach(i => seen.add(i)); }
   for (const m in S.inc) for (const x of S.inc[m]) seen.add(x.bid);
-  for (const f of files) {
+  S.firm.ops.forEach(x => seen.add(x.id));
+  const all = []; for (const f of files) if (/\.zip$/i.test(f.name) || /zip/.test(f.type)) { try { const z = await Bank.unzip(await f.arrayBuffer()); if (!z.length) throw 0; all.push(...z); } catch (e) { B.files.push({ n: f.name, bad: true }); } } else all.push(f);
+  for (const f of all) {
     let q = null; try { q = Bank.read(Bank.decode(await f.arrayBuffer())); } catch (e) { /* zły plik */ }
     if (!q || !q.ops.length) { B.files.push({ n: f.name, bad: true }); continue; }
     B.files.push({ n: q.name, c: q.ops.length, per: q.per }); B.fx += q.fx;
@@ -573,13 +592,20 @@ async function bkRead(files) {
     const k = Object.keys(G).find(k => { const L = G[k]; return Math.abs(sum(L, x => x.full ?? x.amt) - o.amt) < .005 && dd(L[0].d, o.d) <= 3 && (!L[0].shop || Bank.fold(L[0].shop) === Bank.fold(o.nm)); });
     if (k) { o.st = 'have'; o.ref = G[k].map(x => x.id); delete G[k]; continue; }
     if (o.kind === 'ask') { o.c = ''; continue; }
-    const q = rule(o.key); if (q && (q.c === '-' || q.c === '' || ids.has(q.c))) o.c = q.c === '-' ? 'skip' : q.c || 'poza'; else if (o.food) o.c = rcDef(); else { o.c = 'poza'; un.add(o.nm); }
+    const q = rule(o.key); if (q && (q.c === '-' || q.c === '' || ids.has(q.c))) o.c = q.c === '-' ? 'skip' : q.c || 'poza'; else if (o.food) o.c = rcDef(); else { o.c = shopCat(o) || 'poza'; if (o.c === 'poza') un.add(o.nm); }
   }
+  // zwrot całego zakupu kasuje oba wpisy, a częściowy pomniejsza ostatni zakup w tym sklepie
+  const buys = B.ops.filter(o => o.kind === 'out' && !o.st).sort((a, b) => a.d < b.d ? 1 : -1), left = {}, rets = B.ops.filter(o => o.ret && !o.st), fits = (o, q) => q.key === o.key && !q.st && q.d <= o.d && dd(q.d, o.d) <= 60;
+  for (const o of rets) { const q = buys.find(q => fits(o, q) && Math.abs(q.amt - o.amt) < .005); if (q) q.st = o.st = 'cancel'; }
+  for (const o of rets) if (!o.st) { const q = buys.find(q => fits(o, q) && dd(q.d, o.d) <= 30 && (left[q.id] ?? q.amt) >= o.amt); if (q) { left[q.id] = (left[q.id] ?? q.amt) - o.amt; o.tgt = 'b:' + q.id; } }
   ui.bk = B; open({ t: 'bk' });
   // do Claude idą tylko nazwy sklepów, bez kwot, osób i numerów
   if (ai && un.size) { const L = [...un]; try { const a = await ai.json(Bank.ask(rcCats(), L), { modelTier: 'quick' }); if (Array.isArray(a)) for (const o of B.ops) { const i = L.indexOf(o.nm); if (i >= 0 && o.c === 'poza' && !o.hand && ids.has(a[i])) o.c = a[i]; } } catch (e) { /* zostaje poza planem */ } }
   B.busy = false; render();
 }
+// kategoria z kodu rodzaju sklepu, jeśli masz pasującą w budżecie
+const SHOPCAT = [[o => /wksklep|suplement/i.test(o.nm), /suplement/i], [o => /^(e\.on|pstryk|tauron|pge|enea|energa)/i.test(o.nm) || o.mcc === '4900', /prąd|energ/i], [o => /^(4814|4899)$/.test(o.mcc), /telefon/i], [o => /^(54\d\d|581[1-4])$/.test(o.mcc), /jedzen|spoż/i], [o => /^(41[1-3]\d)$/.test(o.mcc), /transport|przejazd|dojazd|taxi/i], [o => /^(5122|5912)$/.test(o.mcc), /lek|aptek|zdrow/i], [o => /^56\d\d$/.test(o.mcc), /ubran|odzież/i]];
+const shopCat = o => { for (const [f, re] of SHOPCAT) if (f(o)) { const c = rcCats().find(c => re.test(c.name)); if (c) return c.id; } return ''; };
 const bkSave = () => ui.bk.ops.filter(o => !o.st && (o.kind === 'out' || o.kind === 'ask') && o.c && o.c !== 'skip');
 // za co mógł być zwrot: najpierw to, co ktoś jest winien, potem zakupy z ostatnich 30 dni
 function bkTargets(o) {
@@ -709,15 +735,16 @@ const D = {
     const sl = (id, c, extra, a) => `<select id="${id}" ${a} data-v="${esc(c)}" aria-label="Kategoria">${extra}${cs.map(([v, t]) => opt(v, t, c)).join('')}</select>`;
     const split = o => `<div class="row">${shares('bkshare', { 'data-v': o.id })}</div><div class="form">${F(`Moja część z ${nf2.format(o.amt)}`, `<input class="n" inputmode="decimal" id="bm-${o.id}" data-bko="${o.id}" data-k="my" value="${nfi.format(bkMy(o))}">`)}${F('Kto oddaje', `<input id="bw-${o.id}" data-bko="${o.id}" data-k="who" autocomplete="off" value="${esc(o.who || '')}" placeholder="np. Michał">`)}</div>`;
     const one = o => `<div class="row sp"><span>${dg(o.d)}</span><span class="row"><b class="nw">${nf2.format(o.amt)}</b>${act('bkone', B.one === o.id ? 'Schowaj' : o.my != null ? `Moje: ${nf2.format(o.my)}` : 'Podziel', { 'data-v': o.id }, 'gh')}</span></div>${B.one === o.id ? split(o) : ''}`;
-    const grp = Object.entries(g).map(([k, a]) => [k, a, sum(a, o => o.amt)]).sort((a, b) => b[2] - a[2]), ask = live.filter(o => o.kind === 'ask'), fr = live.filter(o => o.kind === 'friend'), own = live.filter(o => o.kind === 'own'), inc = live.filter(o => o.kind === 'in'), dup = L.filter(o => o.st === 'dup').length, have = L.filter(o => o.st === 'have');
-    const sum1 = [have.length && `${have.length} ${plur(have.length, 'płatność jest już zapisana', 'płatności są już zapisane', 'płatności jest już zapisanych')} z paragonu lub ręcznie`, dup && `${dup} z poprzedniego wczytania`, own.length && `${own.length} ${plur(own.length, 'przelew', 'przelewy', 'przelewów')} między swoimi kontami i na lokaty`, B.fx && `${B.fx} w obcej walucie (tych jeszcze nie przeliczam)`].filter(Boolean);
-    return `${dh('Wyciąg z banku')}<p class="mut">${B.files.map(f => f.bad ? `<span class="bad">${esc(f.n)}: nie znam tego układu</span>` : `${esc(f.n)}: ${f.c} ${plur(f.c, 'operacja', 'operacje', 'operacji')}`).join('<br>')}</p>
+    const grp = Object.entries(g).map(([k, a]) => [k, a, sum(a, o => o.amt)]).sort((a, b) => b[2] - a[2]), ask = live.filter(o => o.kind === 'ask'), fr = live.filter(o => o.kind === 'friend'), biz = live.filter(o => o.kind === 'firm').sort((a, b) => a.d < b.d ? 1 : -1), can = L.filter(o => o.st === 'cancel').length / 2, own = live.filter(o => o.kind === 'own'), inc = live.filter(o => o.kind === 'in'), dup = L.filter(o => o.st === 'dup').length, have = L.filter(o => o.st === 'have');
+    const sum1 = [can && `${can} ${plur(can, 'zakup zwrócony', 'zakupy zwrócone', 'zakupów zwróconych')} w całości`, have.length && `${have.length} ${plur(have.length, 'płatność jest już zapisana', 'płatności są już zapisane', 'płatności jest już zapisanych')} z paragonu lub ręcznie`, dup && `${dup} z poprzedniego wczytania`, own.length && `${own.length} ${plur(own.length, 'przelew', 'przelewy', 'przelewów')} między swoimi kontami, na lokaty i rachunek VAT`, B.fx && `${B.fx} w obcej walucie (tych jeszcze nie przeliczam)`].filter(Boolean);
+    return `${dh('Wyciąg z banku')}<p class="mut">${Object.values(B.files.reduce((a, f) => { if (f.bad) a['!' + f.n] = f; else (a[f.n] ||= { n: f.n, c: 0 }).c += f.c; return a; }, {})).map(f => f.bad ? `<span class="bad">${esc(f.n)}: nie znam tego układu</span>` : `${esc(f.n)}: ${f.c} ${plur(f.c, 'operacja', 'operacje', 'operacji')}`).join('<br>')}</p>
     ${ask.length ? `<section class="f"><h3>Co to było?</h3>${ask.map(o => `<div class="bk"><button type="button" data-a="bkone" data-v="${o.id}">${esc(o.nm)}<small>${esc([dg(o.d), o.bank, o.note].filter(Boolean).join(', '))}</small></button><b class="nw">${nf2.format(o.amt)}</b>${sl('bc-' + o.id, o.c, opt('', 'wybierz', o.c), `data-bko="${o.id}" data-k="c"`)}${B.one === o.id ? `<div class="sub">${split(o)}</div>` : ''}</div>`).join('')}</section>` : ''}
-    ${fr.length ? `<section class="f"><h3>Dostałeś na telefon</h3><p class="sm mut">Jeśli ktoś oddał Ci za zakupy, wskaż za które. Twój wydatek zmaleje o tę kwotę.</p>${fr.map(o => { const T = bkTargets(o); return `<div class="bk"><span>${esc(o.nm)}<small>${esc([dg(o.d), o.note].filter(Boolean).join(', '))}</small></span><b class="nw">+${nf2.format(o.amt)}</b><select id="bf-${o.id}" data-bko="${o.id}" data-k="tgt" data-v="${esc(o.tgt || '')}" aria-label="Zwrot za">${opt('', 'później', o.tgt || '')}${opt('no', 'to nie zwrot', o.tgt || '')}${T.map(([v, t]) => opt(v, t, o.tgt || '')).join('')}</select></div>`; }).join('')}</section>` : ''}
+    ${biz.length ? `<section class="f"><h3>Firma</h3><p class="sm mut">Trafi do zakładki Firma, nie do wydatków.</p>${biz.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${esc([o.t === 'inv' ? o.no : o.per ? 'za ' + mn(o.per) : '', dg(o.d)].filter(Boolean).join(', '))}</small></span><b class="nw">${o.t === 'inv' ? '+' : ''}${nf2.format(o.amt)}</b></div>`).join('')}</section>` : ''}
+    ${[[fr.filter(o => o.ret), 'Zwroty ze sklepów', 'Wskaż zakup, którego dotyczy zwrot. Wydatek zmaleje o tę kwotę.'], [fr.filter(o => !o.ret), 'Dostałeś na telefon', 'Jeśli ktoś oddał Ci za zakupy, wskaż za które. Twój wydatek zmaleje o tę kwotę.']].map(([fr, h, t]) => fr.length ? `<section class="f"><h3>${h}</h3><p class="sm mut">${t}</p>${fr.map(o => { const T = bkTargets(o); return `<div class="bk"><span>${esc(o.nm)}<small>${esc([dg(o.d), o.note].filter(Boolean).join(', '))}</small></span><b class="nw">+${nf2.format(o.amt)}</b><select id="bf-${o.id}" data-bko="${o.id}" data-k="tgt" data-v="${esc(o.tgt || '')}" aria-label="Zwrot za">${opt('', 'później', o.tgt || '')}${opt('no', 'to nie zwrot', o.tgt || '')}${T.map(([v, t]) => opt(v, t, o.tgt || '')).join('')}</select></div>`; }).join('')}</section>` : '').join('')}
     ${inc.length ? `<section class="f"><h3>Wpływy</h3>${inc.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${esc([dg(o.d), o.note].filter(Boolean).join(', '))}</small></span><b class="nw">+${nf2.format(o.amt)}</b><select id="bi-${o.id}" data-bko="${o.id}" data-k="inc" data-v="${o.inc || ''}" aria-label="Wpływ">${opt('', 'przychód', o.inc || '')}${opt('no', 'nie przychód', o.inc || '')}</select></div>`).join('')}</section>` : ''}
     ${grp.length ? `<section class="f"><h3>Płatności${B.busy ? ' <span class="mut">dobieram kategorie…</span>' : ''}</h3><p class="sm mut">Dotknij nazwy, żeby zobaczyć pojedyncze płatności i podzielić je ze znajomymi.</p>${grp.map(([k, a, t]) => `<div class="bk"><button type="button" data-a="bkgrp" data-v="${esc(k)}" aria-expanded="${B.open === k}">${esc(a[0].nm)}<small>${a.length > 1 ? `${a.length} ${plur(a.length, 'płatność', 'płatności', 'płatności')}` : dg(a[0].d)}</small></button><b class="nw">${nf2.format(t)}</b>${sl('bg-' + Bank.fold(k).replace(/ /g, '-'), a[0].c, '', `data-bkg="${esc(k)}"`)}${B.open === k ? `<div class="sub">${a.map(one).join('')}</div>` : ''}</div>`).join('')}</section>` : ''}
     ${sum1.length ? `<section class="f"><h3>Pomijam</h3><p class="mut">${sum1.join('<br>')}</p></section>` : ''}
-    <div class="row">${act('bksave', sv.length ? `Zapisz ${sv.length} ${plur(sv.length, 'wydatek', 'wydatki', 'wydatków')}` : 'Zapisz', { disabled: B.busy || !(sv.length || have.length || fr.some(o => o.tgt) || inc.length || ask.some(o => o.c)) }, 'pri')}<span class="mut nw">${nf2.format(sum(sv, bkMy))} zł</span></div>`;
+    <div class="row">${act('bksave', sv.length ? `Zapisz ${sv.length} ${plur(sv.length, 'wydatek', 'wydatki', 'wydatków')}` : 'Zapisz', { disabled: B.busy || !(sv.length || have.length || fr.some(o => o.tgt) || inc.length || biz.length || can || ask.some(o => o.c)) }, 'pri')}<span class="mut nw">${nf2.format(sum(sv, bkMy))} zł</span></div>`;
   },
   rc() {
     const L = ui.rc, ok = L.filter(q => q.st === 'ok' && !rcDup(q)); if (!L.length) return '';
@@ -884,6 +911,7 @@ const A = {
   rules0: () => edit(s => { s.rules = []; }, 'Zapomniane.'),
   unb2b: d => edit(s => { s.streams.find(q => q.id === d.v).link = ''; }, 'Wróciły kwoty wpisane ręcznie.'),
   ikzefirm: () => edit(s => { for (const [y, v] of [[2026, 16956], [2027, 18059.4]]) (s.retirement.limits[y] ||= {}).ikze = v; }, 'Limity IKZE ustawione.'),
+  bookall: () => { ui.bookAll = !ui.bookAll; render(); },
   rcext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
   rcdel: d => { ui.rc = ui.rc.filter(q => q.id !== d.v); delete RF[d.v]; render(); },
@@ -936,7 +964,7 @@ const A = {
   bkone: d => { ui.bk.one = ui.bk.one === d.v ? null : d.v; render(); },
   bkshare: d => { const o = ui.bk.ops.find(q => q.id === d.v); if (+d.k === 1) delete o.my; else o.my = R.r2(o.amt / d.k); render(); },
   bksave: () => {
-    const B = ui.bk, L = bkSave(), left = B.ops.filter(o => !o.st && o.kind === 'ask' && !o.c).length; ui.bk = null; ui.dlg = null;
+    const B = ui.bk, L = bkSave(), biz = B.ops.filter(o => o.kind === 'firm' && !o.st).length, left = B.ops.filter(o => !o.st && o.kind === 'ask' && !o.c).length; ui.bk = null; ui.dlg = null;
     if (L.length) ui.wm = L.map(o => o.d.slice(0, 7)).sort().at(-1);
     edit(s => {
       const made = {}, all = () => Object.values(s.tx).flat();
@@ -950,13 +978,15 @@ const A = {
         if (o.my != null && o.my < o.amt) Object.assign(x, { full: o.amt, who: (o.who || '').trim() });
         made[o.id] = x;
       }
-      for (const o of B.ops) if (o.kind === 'friend' && o.tgt && o.tgt !== 'no' && !o.st) { const x = o.tgt[0] === 'b' ? made[o.tgt.slice(2)] : all().find(q => q.id === o.tgt.slice(2)); if (x) { repay(x, o.amt); (x.rb ||= []).push(o.id); x.who ||= /^Przelew/.test(o.nm) ? '' : o.nm; } }
+      for (const o of B.ops) if (o.kind === 'friend' && o.tgt && o.tgt !== 'no' && !o.st) { const x = o.tgt[0] === 'b' ? made[o.tgt.slice(2)] : all().find(q => q.id === o.tgt.slice(2)); if (x) { repay(x, o.amt); (x.rb ||= []).push(o.id); if (!o.ret) x.who ||= /^Przelew/.test(o.nm) ? '' : o.nm; } }
       for (const o of B.ops) if (o.kind === 'in' && !o.st && o.inc !== 'no') (s.inc[o.d.slice(0, 7)] ||= []).push({ id: uid(), d: o.d, amt: o.amt, nm: o.nm, bid: o.id });
+      for (const o of B.ops) if (o.kind === 'firm' && !o.st) s.firm.ops.push({ id: o.id, t: o.t, d: o.d, amt: o.amt, per: o.per || M.add(o.d.slice(0, 7), -1), nm: o.nm, ...(o.t === 'inv' ? { vat: o.vat, no: o.no, ...(o.split ? {} : { est: 1 }) } : {}) });
       for (const f of B.files) if (f.per) { const a = s.banks[f.n] ||= []; if (!a.some(q => q[0] <= f.per[0] && q[1] >= f.per[1])) a.push(f.per); }
       const put = (n, c) => { s.rules = s.rules.filter(q => q.n !== n); s.rules.push({ n, c }); };
+      for (const o of B.ops) if (o.st === 'cancel') put('#' + o.id, '-');
       for (const o of B.ops) if (!o.st) { if (o.kind === 'out' && s.settings.rcLearn) put(o.key, o.c === 'skip' ? '-' : o.c === 'poza' ? '' : o.c); if (o.kind === 'ask' && o.c === 'skip' || o.tgt === 'no' || o.inc === 'no') put('#' + o.id, '-'); }
       s.rules = s.rules.slice(-1500);
-    }, `Zapisane: ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}, ${nf2.format(sum(L, bkMy))} zł.${left ? ` Bez odpowiedzi: ${left}, pokażę je przy następnym wczytaniu.` : ''}`);
+    }, `Zapisane: ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}, ${nf2.format(sum(L, bkMy))} zł.${biz ? ` W zakładce Firma: ${biz} ${plur(biz, 'pozycja', 'pozycje', 'pozycji')}.` : ''}${left ? ` Bez odpowiedzi: ${left}, pokażę je przy następnym wczytaniu.` : ''}`);
   },
   txshare: d => { const v = num(ui.tx.amt); if (!v) return toast('Najpierw wpisz całą kwotę.'); ui.tx.my = nfi.format(R.r2(v / d.k)); render(); },
   rcsave: () => {
@@ -1084,6 +1114,7 @@ document.addEventListener('change', e => {
     const all = [...t.files]; t.value = ''; return take(all);
   }
   if (d.rq) { const q = ui.rc.find(z => z.id === d.rq); if (d.i != null) { q.lines[+d.i].c = t.value; t.dataset.v = t.value; } else if (t.value) { q[d.k] = t.value; t._done = true; } return render(); }
+  if (d.prate) return edit(s => { s.firm.prate[d.prate] = +t.value; }, 'Stawka zapisana.');
   if (d.flink) return edit(s => { for (const x of s.streams) { if (x.link === 'b2b') x.link = ''; if (x.id === t.value) x.link = 'b2b'; } }, t.value ? 'Plan korzysta teraz z umów.' : 'Wróciły kwoty wpisane ręcznie.');
   if (d.simcut) { ui.sim.cut = t.value; if (t.value && !ui.sim.cutM) ui.sim.cutM = M.add(today(), 3); return render(); }
   if (d.tx === 'split') { ui.tx.split = t.checked; return render(); }
@@ -1133,7 +1164,7 @@ document.addEventListener('keydown', e => {
 });
 $('dlg').addEventListener('close', () => { document.body.append(TOAST); if (ui.dlg) { ui.dlg = null; render(); } });
 function take(files) {
-  const all = files.slice(0, 20), cs = all.filter(f => /\.csv$/i.test(f.name)), fs = all.filter(f => !cs.includes(f)); if (cs.length) bkRead(cs); if (!fs.length) return;
+  const all = files.slice(0, 20), cs = all.filter(f => /\.(csv|zip|sta|mt940)$/i.test(f.name)), fs = all.filter(f => !cs.includes(f)); if (cs.length) bkRead(cs); if (!fs.length) return;
   for (const f of fs) { const id = uid(); RF[id] = f; ui.rc.push({ id, name: f.name || 'Zdjęcie', st: 'wait' }); }
   open({ t: 'rc' }); rcRead();
 }
