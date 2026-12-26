@@ -433,14 +433,19 @@ function supLine(x, p) {
   return `<div class="op"><label>Otwarte ${DATE('so-' + x.id, x.bought, x.name + ': otwarte', { 'data-d': p + '.bought' })}</label>${e ? `<label>Skończy się ${DATE('se-' + x.id, e, x.name + ': skończy się', { 'data-d': p + '.end' })}</label><div class="bars"><div><span class="${n < 8 ? 'bad' : 'mut'}">${n > 0 ? 'zostało ' + n + ' ' + plur(n, 'dzień', 'dni', 'dni') : n === 0 ? 'kończy się dziś' : 'skończone ' + supLeft(x)}</span><i style="--w:${all > 0 ? Math.max(0, Math.min(100, n / all * 100)).toFixed(1) : 0}%;--c:${n < 8 ? 'var(--bad)' : 'var(--c1)'}"></i></div></div>${n < 8 || x.end ? act(x.end ? 'supcalc' : 'supnow', x.end ? 'Policz z dawki' : 'Nowe od dziś', { 'data-v': x.id }, 'gh') : ''}` : act('supnow', 'Otwarte dziś', { 'data-v': x.id }, 'gh')}</div>`;
 }
 // faktury i podatki z wyciągów firmowych
-const firmCover = () => S.banks['Alior Business'] || S.banks.Firma || [], bookNow = () => Firm.book(S.firm, S.contracts, firmCover(), iso());
+const firmCover = () => S.banks['Alior Business'] || S.banks.Firma || [], bookNow = () => {
+  const b = Firm.book(S.firm, S.contracts, firmCover(), iso());
+  // odhaczone ręcznie, zanim przyjdzie wyciąg
+  for (const q of b.months) for (const x of q.it) if (/miss|late|open/.test(x.st) && (S.todo.done[x.d.slice(0, 7)] || []).includes('firm:' + x.t)) { x.st = 'paid'; x.man = true; q.left = R.r2(q.left - x.amt); b.left = R.r2(b.left - x.amt); }
+  return b;
+};
 const TAXN = { zus: 'ZUS', pit: 'Podatek', vat: 'VAT' };
 function firmBook() {
   if (!S.firm.ops.some(o => o.t === 'inv')) return `<section class="panel"><h2>Faktury i podatki z wyciągu</h2><p class="mut">Wczytaj wyciąg z konta firmowego (plik ZIP albo MT940). Pokażę opłacone faktury i ile odłożyć na VAT, podatek i ZUS.</p><div class="row">${bkBtn()}</div></section>`;
   const b = bookNow(), L = b.months.slice().reverse(), sh = ui.bookAll ? L : L.slice(0, 3), say = x => ({ paid: 'zapłacone', none: 'poza wyciągiem', miss: `nie widzę wpłaty, termin był ${dg(x.d)}`, late: `termin minął ${dg(x.d)}, sprawdź`, open: `do ${dg(x.d)}` })[x.st], est = S.firm.ops.some(o => o.est);
   return `<section class="panel"><div class="head"><h2>${b.left ? `Odłóż ${zl(b.left)}` : 'Podatki zapłacone'}</h2>${bkBtn()}</div><p class="sm mut">Liczę tylko z faktur, które już wpłynęły. VAT bez odliczenia zakupów, więc zapłacisz najwyżej tyle.</p>
     ${sh.map(q => `<h3>${esc(mn(q.m))}</h3>${q.inv.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${esc(o.no)}, wpłynęło ${dg(o.d)}</small></span><b class="nw">${nf2.format(o.amt)}</b><small class="mut nw">netto ${nf2.format(R.r2(o.amt - o.vat))}</small></div>`).join('')}
-      <div class="bars">${q.it.filter(x => x.st !== 'none').map(x => `<div><span>${TAXN[x.t]}, <span class="${/miss|late/.test(x.st) ? 'bad' : 'mut'}">${say(x)}</span></span><span class="nw">${x.st === 'paid' ? '' : 'ok. '}${nf2.format(x.amt)}</span></div>`).join('')}</div>`).join('')}
+      <div class="tax">${q.it.filter(x => x.st !== 'none').map(x => `<div><span>${TAXN[x.t]}, <span class="${/miss|late/.test(x.st) ? 'bad' : 'mut'}">${say(x)}</span></span><b class="nw">${x.st === 'paid' && !x.man ? '' : 'ok. '}${nf2.format(x.amt)}</b>${x.st !== 'paid' || x.man ? act('taxpaid', x.man ? 'Cofnij' : 'Zapłacone', { 'data-v': x.t, 'data-m': x.d.slice(0, 7), 'aria-label': `${x.man ? 'Cofnij odhaczenie' : 'Zapłacone'}: ${TAXN[x.t]} za ${mn(q.m)}` }, x.man ? 'gh' : '') : ''}</div>`).join('')}</div>`).join('')}
     ${L.length > 3 ? `<div>${act('bookall', ui.bookAll ? 'Pokaż mniej' : `Pokaż wszystkie miesiące (${L.length})`, {}, 'gh')}</div>` : ''}
     ${S.firm.form === 'ryczalt' ? `<h3>Stawka ryczałtu</h3><div class="form">${b.who.map(n => F(esc(n) + (b.src[n] === 'fit' ? ' (z zapłaconych podatków)' : ''), `<select data-prate="${esc(n)}" id="pr-${esc(Bank.fold(n).replace(/ /g, '-'))}" data-v="${b.rate[n]}" aria-label="Stawka ryczałtu: ${esc(n)}">${Firm.RY.map(v => opt(v, nfi.format(v) + '%', b.rate[n])).join('')}</select>`)).join('')}</div>` : ''}
     ${est ? '<p class="sm mut">Przy przelewach bez podzielonej płatności przyjmuję VAT 23%.</p>' : ''}</section>`;
@@ -911,6 +916,7 @@ const A = {
   rules0: () => edit(s => { s.rules = []; }, 'Zapomniane.'),
   unb2b: d => edit(s => { s.streams.find(q => q.id === d.v).link = ''; }, 'Wróciły kwoty wpisane ręcznie.'),
   ikzefirm: () => edit(s => { for (const [y, v] of [[2026, 16956], [2027, 18059.4]]) (s.retirement.limits[y] ||= {}).ikze = v; }, 'Limity IKZE ustawione.'),
+  taxpaid: d => edit(s => { const k = 'firm:' + d.v, a = s.todo.done[d.m] || []; s.todo.done[d.m] = a.includes(k) ? a.filter(z => z !== k) : [...a, k]; }),
   bookall: () => { ui.bookAll = !ui.bookAll; render(); },
   rcext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },

@@ -266,3 +266,4 @@ label.q input{position:absolute;width:1px;height:1px;opacity:0}label.q:focus-wit
 @media(max-width:420px){.quick{grid-template-columns:repeat(4,minmax(0,1fr));width:100%}main .panel{padding:17px 16px}}
 .txs+div{margin-top:14px}
 body:is([data-skin=blekit],[data-skin=piasek]) input[type=checkbox]::after{background:#fff}body:is([data-skin=blekit],[data-skin=piasek]) :is(#toast,#tip){background:var(--ink);color:#fff}body:is([data-skin=blekit],[data-skin=piasek]) #toast button{background:#fff;color:var(--ink)}body:is([data-skin=blekit],[data-skin=piasek]) .note.warn{background:#f3cfc8;color:#5a1a10}body:is([data-skin=blekit],[data-skin=piasek]) button:hover{filter:brightness(.96)}
+.tax>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;min-height:44px}.tax b{font-weight:600}
