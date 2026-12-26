@@ -44,16 +44,17 @@ const Receipts = (() => {
     const shop = shopOf(t); if (!/Kaufland|Lidl/.test(shop)) return null;
     const L = t.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean), num = x => +x.replace(/\s/g, '').replace(',', '.');
     let i = L.findIndex(x => /^(Cena PLN|\d{4}-\d\d-\d\d)$/i.test(x)); if (i < 0) return null;
-    const lines = []; let name = '', kind = '', total = null;
+    const lines = []; let name = '', kind = '', total = null, fresh = false;
     for (i++; i < L.length; i++) {
       const x = L[i], q = x.match(/^(.*?)\s?(-?\d+[.,]\d\d)(?: ([A-G]))?$/);
       if (/^(suma|do zapłaty|razem)\b/i.test(x)) { if (q) total = num(q[2]); break; }
       if (/^(PTU|Kwota) [A-G]\b/.test(x)) continue;
-      if (!q) { kind = SECT.find(([r]) => r.test(x))?.[1] || kind; name = x; continue; }
-      const a = num(q[2]), n = q[1].trim(), multi = /^\d+([.,]\d+)?( ?kg)? ?[*x×] ?\d+[.,]\d+$/.test(n);
+      if (!q) { kind = SECT.find(([r]) => r.test(x))?.[1] || kind; name = x; fresh = true; continue; }
+      // towar na wagę ma nazwę linię wyżej, a przy kwocie tylko „0,568 KG”
+      const a = num(q[2]), n = q[1].trim(), kg = n.match(/^(\d{1,2}[.,]\d{3}) ?kg$/i), head = kg && SECT.some(([r]) => r.test(name)) && !/\bkg\b/i.test(name), multi = kg && fresh && !head || /^\d+([.,]\d+)?( ?kg)? ?[*x×] ?\d+[.,]\d+$/.test(n);
       if (a < 0 || /rabat|opust/i.test(n)) { if (lines.length) lines.at(-1).a = r2(lines.at(-1).a - Math.abs(a)); continue; }
       const nm = multi || !n ? name : n; if (!nm) return null;
-      lines.push({ n: /^butelka|^puszka/i.test(nm) ? 'Kaucja ' + nm : nm, a, q: multi ? parseFloat(n.replace(',', '.')) || 1 : 1, k: kind || undefined });
+      lines.push({ n: /^butelka|^puszka/i.test(nm) ? 'Kaucja ' + nm : nm, a, q: multi ? parseFloat(n.replace(',', '.')) || 1 : 1, k: kind || undefined }); fresh = false;
     }
     if (shop === 'Lidl') { const m = t.match(/Suma PLN\s+(\d+[.,]\d\d)/); total = m ? num(m[1]) : null; }
     // jeśli suma się nie zgadza, układ jest inny niż znany i lepiej oddać paragon Claude

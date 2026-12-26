@@ -40,6 +40,8 @@ function num(t) {
 }
 
 // ---------- stan ----------
+// nazwy z wagą z Kauflandu („Banany kg 0,910 KG”) poprawiam przy każdym odczycie
+const normal = j => { const o = Engine.normalize(j); for (const m in o.tx) for (const x of o.tx[m]) if (x.it) x.it = x.it.map(Slownik.line); return o; };
 let S = Engine.normalize(null), C = null, ready = false, empty = false, db = null, dl = null, ai = null, aiImg = 0;
 const R = Receipts, RF = {}; // RF: pliki czekające na odczyt
 let past = [], next = [];
@@ -47,7 +49,7 @@ const ui = { year: null, mode: 'mies', range: '', dlg: null, fwd: false, sim: {}
 const pend = {}, busy = {}; let fail = false;
 // wydatki trzymamy w osobnym dokumencie na każdy miesiąc (tx_2026-12), resztę po jednym na sekcję
 const flat = s => { const o = {}; for (const k of Engine.KEYS) if (k !== 'tx') o[k] = s[k]; for (const m in s.tx) o['tx_' + m] = s.tx[m]; return o; };
-const unflat = raw => { const o = { tx: {} }; for (const k in raw) if (k.startsWith('tx_')) o.tx[k.slice(3)] = raw[k] || []; else o[k] = raw[k]; return Engine.normalize(o); };
+const unflat = raw => { const o = { tx: {} }; for (const k in raw) if (k.startsWith('tx_')) o.tx[k.slice(3)] = raw[k] || []; else o[k] = raw[k]; return normal(o); };
 
 function status() {
   const p = Object.keys(pend).length || Object.values(busy).some(Boolean);
@@ -609,17 +611,18 @@ function noRc() {
   return n ? { n, from, by: Object.values(G).sort((a, b) => b[1] - a[1]) } : null;
 }
 // produkty z paragonów na dwóch poziomach: konkretny produkt i rodzaj; liczone raz na zmianę danych
+const pinfo = n => Insights.info(n, S.prod), ptypes = () => [...new Set([...Slownik.types, ...Object.values(S.prod).filter(p => p.h).map(p => p.t)])].sort((a, b) => a.localeCompare(b, 'pl'));
 const PC = {}, BAG = /^(opakowan|reklam|torb|torebk|kaucj)/;
 function prodAll() {
   if (PC.a === S.tx && PC.b === S.prod && PC.c === S.same && PC.d === iso()) return PC.v;
   const L = rcLines(), M1 = Insights.maps(L, S.prod, S.same), now = iso(), ks = p => [...new Set(p.obs.map(o => Insights.pkey(o.n)))];
   const TY = Insights.products(L, M1.ty, now), IT = Insights.products(L, M1.it, now), vars = {};
-  for (const p of IT) { p.names = ks(p); p.name = p.n; p.tk = M1.ty[p.names[0]]; p.type = p.tk; vars[p.tk] = (vars[p.tk] || 0) + 1; }
-  for (const p of TY) { p.names = ks(p); p.name = p.k.startsWith('t:') ? cap(S.prod[p.names[0]].t) : p.n; p.tk = p.k; p.vars = vars[p.k] || 1; }
-  const ty = [...new Set(Object.values(S.prod).map(p => p.t).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
+  for (const p of IT) { p.names = ks(p); p.i = pinfo(p.n); p.name = p.i.name; p.tk = M1.ty[p.names[0]]; p.type = p.tk; vars[p.tk] = (vars[p.tk] || 0) + 1; }
+  for (const p of TY) { p.names = ks(p); p.name = p.k.startsWith('t:') ? cap(pinfo(p.n).t) : p.n; p.tk = p.k; p.vars = vars[p.k] || 1; }
+  const ty = ptypes();
   Object.assign(PC, { a: S.tx, b: S.prod, c: S.same, d: now }); return PC.v = { L, IT, TY, ty };
 }
-const prodTodo = () => { const N = {}; for (const l of rcLines()) if (l.a > 0 && !/^(kaucja|zakupy$|nieodczytana)/i.test(l.n)) { const k = Insights.pkey(l.n); if (k && !S.prod[k]) N[k] = l.n; } return Object.values(N); };
+const prodTodo = () => { const N = {}; for (const l of rcLines()) if (l.a > 0 && !/^(kaucja|zakupy$|nieodczytana)/i.test(l.n)) { const k = Insights.pkey(l.n); if (k && !S.prod[k] && !Slownik.type(l.n) && !Slownik.nameless(l.n)) N[k] = l.n; } return Object.values(N); };
 const until = d => { const n = daysTo(d); return n < 0 ? 'minęło ' + dg(d) : n === 0 ? 'dziś ostatni dzień' : `jeszcze ${n} ${plur(n, 'dzień', 'dni', 'dni')}`; };
 const addD = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
 const gwEnd = g => { if (!g.d || !+g.mies) return null; const y = M.add(g.d.slice(0, 7), +g.mies); return `${y}-${D2(Math.min(+g.d.slice(8), dim(y)))}`; }, gwRet = g => g.d && +g.dni ? addD(g.d, +g.dni) : null;
@@ -627,7 +630,7 @@ const ZK = { paragony: 'Paragony', produkty: 'Produkty', lista: 'Lista', gwaranc
 // propozycje na listę: to, co kupujesz regularnie i pewnie się kończy
 function listSug() {
   const now = iso(), q = S.lista;
-  return prodAll().TY.filter(p => p.due && !BAG.test(Insights.fold(p.name)) && !(q.skip[p.k] > now) && !q.own.some(o => Insights.fold(o.n) === Insights.fold(p.name))).map(p => ({ ...p, n: p.name, ok: !!q.ok[p.k] && q.ok[p.k] > p.last })).filter(p => !p.ok || q.ok[p.k] === now).sort((a, b) => b.late - a.late).slice(0, 25);
+  return prodAll().TY.filter(p => p.due && p.days > 3 && !BAG.test(Insights.fold(p.name)) && !Slownik.nameless(p.n) && !(q.skip[p.k] > now) && !q.own.some(o => Insights.fold(o.n) === Insights.fold(p.name))).map(p => ({ ...p, n: p.name, ok: !!q.ok[p.k] && q.ok[p.k] > p.last })).filter(p => !p.ok || q.ok[p.k] === now).sort((a, b) => b.late - a.late).slice(0, 25);
 }
 const ZV = {
   paragony() {
@@ -644,7 +647,7 @@ const ZV = {
   produkty() {
     const { L, IT, TY, ty } = prodAll(), q = Insights.fold(ui.pq || ''), by = ui.ps || 'kwota', solo = by === 'ceny' || ui.pv === 'osobno', todo = prodTodo().length;
     if (!IT.length) return `<section class="panel"><p>Produkty biorę z paragonów.</p><div class="row">${rcBtns()}</div></section>`;
-    const hit = p => (!q || Insights.fold(p.name || '').includes(q) || p.obs.some(o => Insights.fold(o.n).includes(q) || (S.prod[Insights.pkey(o.n)]?.m && Insights.fold(S.prod[Insights.pkey(o.n)].m).includes(q)))) && (!ui.pt || !solo || p.type === ui.pt);
+    const hit = p => (!q || Insights.fold(p.name || '').includes(q) || p.obs.some(o => Insights.fold(o.n).includes(q) || Insights.fold(pinfo(o.n).m || '').includes(q))) && (!ui.pt || !solo || p.type === ui.pt);
     const P = solo ? IT : TY, f = P.filter(p => hit(p) && (by !== 'ceny' || p.p?.diff || p.p?.best));
     const O = { kwota: (a, b) => b.total - a.total, razy: (a, b) => b.days - a.days || b.total - a.total, ceny: (a, b) => Math.abs((b.p.diff || 0) / b.p.last.u) - Math.abs((a.p.diff || 0) / a.p.last.u), nazwa: (a, b) => a.name.localeCompare(b.name, 'pl') };
     const all = f.sort(O[by] || O.kwota), n = ui.pn || 30, u = o => { const z = Insights.per(o, S.prod); return `${nf2.format(o.u)}${o.kg ? ' za kg' : z ? ` (${nf2.format(z[0])} za ${z[1]})` : ''}`; }, up = IT.filter(p => p.p?.diff > .005).length, dn = IT.filter(p => p.p?.diff < -.005).length;
@@ -653,7 +656,7 @@ const ZV = {
     const kinds = p => { const V1 = IT.filter(x => x.tk === p.k).sort((a, b) => b.total - a.total), lim = addD(iso(), -240), B = {}; for (const o of p.obs) if (o.d >= lim) { const z = Insights.per(o, S.prod); if (z) (B[z[1]] ||= []).push([z[0], o]); } const [unit, X] = Object.entries(B).sort((a, b) => b[1].length - a[1].length)[0] || [], c = X?.length > 1 && X.sort((a, b) => a[0] - b[0])[0], shops = {}; (X || []).forEach(([v, o]) => (shops[o.shop] ||= []).push(v));
       const S1 = Object.entries(shops).map(([s, v]) => [s, sum(v, z => z) / v.length, v.length]).sort((a, b) => a[1] - b[1]);
       return `${c ? `<p>Najtaniej: <b>${nf2.format(c[0])} zł za ${unit}</b>, ${esc(c[1].shop)}, ${esc(c[1].n)} (${dg(c[1].d)})</p>` : ''}${S1.length > 1 ? `<p class="mut">Średnio za ${unit}: ${S1.map(([s, v]) => `${esc(s)} ${nf2.format(v)}`).join(', ')}</p>` : ''}${V1.length > 1 ? V1.slice(0, 12).map(x => `<div class="row sp"><span>${esc(x.name)}<small class="mut" style="display:block">${x.days} ${plur(x.days, 'zakup', 'zakupy', 'zakupów')}, ostatnio ${u(x.obs.at(-1))}, ${esc(x.shop)}</small></span><span class="nw">${nf2.format(x.total)}</span></div>`).join('') + `<div class="row">${act('ptype', V1.length > 12 ? `Zobacz wszystkie osobno (${V1.length})` : 'Popraw albo rozdziel', { 'data-v': p.k })}</div>` : list(p) + `<div class="row">${act('ptype', 'Popraw', { 'data-v': p.k })}</div>`}`; };
-    const edits = p => `<div class="form">${F('Rodzaj', `<input id="pt-${esc(p.k)}" list="ptypes" data-prt="${esc(p.k)}" autocomplete="off" value="${esc(S.prod[p.names[0]]?.t || '')}" placeholder="np. mleko">`)}${F('To samo co', `<select id="pj-${esc(p.k)}" data-prj="${esc(p.k)}" data-v="" aria-label="Połącz z innym produktem">${opt('', 'wybierz, żeby połączyć', '')}${IT.filter(x => x.k !== p.k && x.tk === p.tk).slice(0, 80).map(x => opt(x.k, `${x.name}, ${x.shop}`, '')).join('')}</select>`)}</div>${p.names.length > 1 ? `<div class="row">${act('psplit', `Rozdziel (${p.names.length} nazwy)`.replace('nazwy', plur(p.names.length, 'nazwa', 'nazwy', 'nazw')), { 'data-v': p.k }, 'gh')}</div>` : ''}`;
+    const edits = p => `<div class="form">${F('Rodzaj', `<input id="pt-${esc(p.k)}" list="ptypes" data-prt="${esc(p.k)}" autocomplete="off" value="${esc(p.i.t)}" placeholder="np. mleko">`)}${F('To samo co', `<select id="pj-${esc(p.k)}" data-prj="${esc(p.k)}" data-v="" aria-label="Połącz z innym produktem">${opt('', 'wybierz, żeby połączyć', '')}${IT.filter(x => x.k !== p.k && x.tk === p.tk).slice(0, 80).map(x => opt(x.k, `${x.name}, ${x.shop}`, '')).join('')}</select>`)}</div>${p.names.length > 1 ? `<div class="row">${act('psplit', `Rozdziel (${p.names.length} nazwy)`.replace('nazwy', plur(p.names.length, 'nazwa', 'nazwy', 'nazw')), { 'data-v': p.k }, 'gh')}</div>` : ''}`;
     return `${ui.tidy ? tidyNote() : todo ? `<div class="note"><span><b>${todo} ${plur(todo, 'produkt czeka', 'produkty czekają', 'produktów czeka')} na uporządkowanie.</b><br>${ai ? `${FIN ? 'Gemini' : 'Claude'} dopisze rodzaj, markę i wielkość. Wysyłam tylko nazwy.` : 'Do tego potrzebny jest darmowy klucz Gemini w Ustawieniach.'}</span>${ai ? act('sorts', 'Uporządkuj produkty', {}, 'pri') : ''}</div>` : ''}
     <section class="panel"><div class="form">${F('Szukaj', `<input id="pq" data-ui="pq" value="${esc(ui.pq || '')}" placeholder="np. kawa albo marka" aria-label="Szukaj produktu">`)}${F('Pokaż', `<select id="pv" data-ui="pv" data-v="${solo ? 'osobno' : 'rodzaje'}" aria-label="Pokaż">${opt('rodzaje', 'rodzajami, np. mleko', solo ? 'osobno' : 'rodzaje')}${opt('osobno', 'każdy produkt osobno', solo ? 'osobno' : 'rodzaje')}</select>`)}${F('Kolejność', `<select id="ps" data-ui="ps" data-v="${by}" aria-label="Kolejność">${[['kwota', 'najwięcej wydane'], ['razy', 'najczęściej kupowane'], ['ceny', 'zmiany cen'], ['nazwa', 'według nazwy']].map(([v, t]) => opt(v, t, by)).join('')}</select>`)}</div>
     <p class="mut">${solo ? `${IT.length} ${plur(IT.length, 'produkt', 'produkty', 'produktów')}.` : `${TY.length} ${plur(TY.length, 'rodzaj', 'rodzaje', 'rodzajów')}, ${IT.length} ${plur(IT.length, 'produkt', 'produkty', 'produktów')}.`}${up + dn ? ` Zdrożało ${up}, potaniało ${dn}.` : ''}</p>${ui.pt && solo ? `<div class="row"><span>Tylko: <b>${esc(TY.find(t => t.k === ui.pt)?.name || '')}</b></span>${act('ptype', 'Pokaż wszystkie', { 'data-v': '' }, 'gh')}</div>` : ''}<datalist id="ptypes">${ty.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
@@ -793,15 +796,17 @@ function tidyIn(got) {
   s.rules = [...RM.values()].slice(-4000); put(s); return moved;
 }
 async function aiSort(names, step) {
-  const got = {}, un = [...new Set(names)], cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }]; got.$err = null;
+  const got = {}, un = [...new Set(names)].filter(n => !rcFood(n) || !(got[n] = { k: Slownik.kind(n) })), cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }]; got.$err = null;
   if (ai) for (let a = 0; a < un.length; a += 100) {
     const L = un.slice(a, a + 100); step?.(Math.round(a / un.length * 100));
     try { const q = await ai.json(R.sort(cats, L), { modelTier: 'quick' }); if (Array.isArray(q)) q.forEach((x, i) => { const n = x?.i != null ? L[+x.i] : q.length === L.length ? L[i] : null; if (n) got[n] = x; }); } catch (e) { got.$err = e; break; }
   }
   return got;
 }
+// jedzenie rozpoznane słownikiem idzie prosto do kategorii spożywczej, bez pytania AI
+const rcFood = n => Slownik.food(n) && !rcCats().some(c => c.id !== rcDef() && /alko|słody|przekąs|napoj|gotow/i.test(c.name));
 // zapisane paragony z produktami, których nikt jeszcze nie rozpoznał
-const tidyL = l => !l.s && (!l.k || l.k === 'inne') && !/^(kaucja|zakupy$|nieodczytana)/i.test(l.n) && !rcKnown(l.n);
+const tidyL = l => !l.s && (!l.k || l.k === 'inne') && !/^(kaucja|zakupy$|nieodczytana)/i.test(l.n) && !Slownik.nameless(l.n) && !rcFood(l.n) && !rcKnown(l.n);
 const tidyG = () => { const G = {}; for (const m in S.tx) for (const x of S.tx[m]) if (x.it?.some(tidyL)) (G[x.rid || x.id] ||= []).push(x); return G; };
 // wpis zapamiętany bez AI i bez Twojej zmiany (surowa nazwa, domyślna kategoria) niczego nie mówi o produkcie
 const rcWeak = (q, n) => !q.s && (q.k || 'inne') === 'inne' && q.c === rcDef() && (q.ps?.[Insights.fold(n)] ?? n) === n;
@@ -860,7 +865,7 @@ async function rcSort(d, done, got) {
 }
 function shopPanel(m) {
   const t = txs(m), sh = {}, kd = {}, big = {};
-  for (const x of t) { if (x.shop) sh[x.shop] = (sh[x.shop] || 0) + x.amt; for (const l of x.it || []) { kd[l.k] = (kd[l.k] || 0) + l.a; big[l.n] = (big[l.n] || 0) + l.a; } }
+  for (const x of t) { if (x.shop) sh[x.shop] = (sh[x.shop] || 0) + x.amt; for (const l of x.it || []) { const k = Slownik.kind(l.n) || l.k; kd[k] = (kd[k] || 0) + l.a; big[l.n] = (big[l.n] || 0) + l.a; } }
   const top5 = o => Object.entries(o).filter(q => q[1] > 0).sort((a, b) => b[1] - a[1]), S1 = top5(sh), K = top5(kd), B = top5(big).slice(0, 6); if (!S1.length) return '';
   const bs = (L, c) => `<div class="bars">${L.map(([n, v]) => bar(esc(n), n0(v), v / L[0][1] * 100, c)).join('')}</div>`;
   return `<section class="panel"><h2>Sklepy i produkty</h2><h3>Sklepy</h3>${bs(S1, 'var(--acc)')}${K.length ? `<h3>Rodzaj zakupów</h3>${bs(K, 'var(--c1)')}` : ''}${B.length ? `<h3>Najwięcej na produkty</h3>${bs(B, 'var(--c3)')}` : ''}</section>`;
@@ -1155,7 +1160,7 @@ const A = {
     const q = (d.q || keep('ask')).trim().slice(0, 400); if (!q || ui.asking || !S.settings.aiMoney) return; if (!d.q) drop('ask');
     const c = askCtx(), z = { q }; (ui.chat ||= []).push(z); ui.asking = true; render();
     try {
-      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it?.map(l => ({ ...l, t: S.prod[Insights.pkey(l.n)]?.t })) }));
+      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it?.map(l => ({ ...l, t: pinfo(l.n).t || undefined })) }));
       const res = Ai.queries(await aiDo(Ai.plan(q, c), { modelTier: 'quick' })).map(k => ({ q: k, r: Ai.run(k, rows) }));
       const a = Ai.reply(await aiDo(Ai.answer(q, c, res), { deep: true })); if (!a) throw {}; Object.assign(z, a, { res, odd: Ai.odd(a, [c.base, res, q]) });
     } catch (e) { z.err = aiErr(e); }
@@ -1248,22 +1253,15 @@ const A = {
   psplit: d => { const p = prodAll().IT.find(q => q.k === d.v); if (p) edit(s => { for (const k of p.names) s.same[k] = '=' + k; }, 'Rozdzielone.'); },
   sorts: async d => {
     if (ui.tidy) return; const all = prodTodo().length; if (!all) return toast('Wszystkie produkty są uporządkowane.');
-    ui.tidy = { p: 0, t: 'Porządkuję produkty' }; let n = 0, err = null, tries = 0, fresh = 0; const tried = new Set(); render();
+    ui.tidy = { p: 0, t: 'Porządkuję produkty' }; let n = 0, err = null, tries = 0; const tried = new Set(); render();
     for (;;) {
       const un = prodTodo().filter(q => !tried.has(q)).slice(0, 80); if (!un.length || !ai) break;
       try {
-        const cnt = {}; Object.values(S.prod).forEach(p => { if (p.t) cnt[p.t] = (cnt[p.t] || 0) + 1; }); const known = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 300);
-        const got = Insights.described(await ai.json(Insights.describe(un, known), {}), un), k = Object.keys(got); err = null; tries = 0; un.forEach(q => tried.add(q));
-        if (k.length) { fresh += new Set(k.map(q => got[q].t).filter(t => t && !cnt[t])).size; n += k.length; const s = clone(S); Object.assign(s.prod, got); put(s); }
+        const got = Insights.described(await ai.json(Insights.describe(un, ptypes()), {}), un), k = Object.keys(got); err = null; tries = 0; un.forEach(q => tried.add(q));
+        if (k.length) { n += k.length; const s = clone(S); Object.assign(s.prod, got); put(s); }
       } catch (e) { err = e; if (e?.code === 'rate_limited' && FIN && tries++ < 4) { ui.tidy.w = true; render(); await new Promise(r => setTimeout(r, 40000)); ui.tidy.w = false; continue; } break; }
       ui.tidy.p = Math.min(99, Math.round(tried.size / all * 100)); render();
     }
-    // na koniec zlewam rodzaje, które różnią się tylko zapisem
-    if (!err && ai && fresh > 1) try {
-      const T = [...new Set(Object.values(S.prod).map(p => p.t).filter(Boolean))].slice(0, 700), to = {};
-      for (const x of await ai.json(Insights.merge(T), { deep: true }) || []) if (Array.isArray(x) && T[+x[0]] && T[+x[1]] && +x[0] !== +x[1] && !to[T[+x[1]]]) to[T[+x[0]]] = T[+x[1]];
-      if (Object.keys(to).length) { const s = clone(S); for (const p of Object.values(s.prod)) if (to[p.t] && !p.h) p.t = to[to[p.t]] || to[p.t]; put(s); }
-    } catch (e) { /* bez tego też działa */ }
     ui.tidy = null; render(); if (!n) return d.auto || toast(RCERR[err?.code] || 'Nie udało się. Spróbuj jeszcze raz.');
     if (!d.auto) toast(`Uporządkowane produkty: ${n}.${err ? ' Resztę dokończ później, skończył się limit.' : ''}`);
   },
@@ -1531,11 +1529,18 @@ function takeRec(list, key = uid()) {
   if (!(LS('fin-rec') || []).some(q => q.key === key)) LS('fin-rec', [...(LS('fin-rec') || []), { key, recs: list }]);
   return recBusy = recBusy.then(() => recIn(list)).catch(() => { ui.recv = null; render(); toast('Nie udało się wczytać paragonów. Odśwież stronę, spróbuję jeszcze raz.'); return 1; }).then(bad => { if (!bad) { const L = (LS('fin-rec') || []).filter(q => q.key !== key); LS('fin-rec', L.length ? L : null); } });
 }
+// produkty na wagę zapisane kiedyś bez nazwy: ten sam paragon pobrany ponownie potrafi ją uzupełnić
+function rcNames(back) {
+  let k = 0; const s = clone(S);
+  for (const m in s.tx) for (const x of s.tx[m]) for (const l of back[x.xid] && x.it || []) if (Slownik.nameless(l.n)) { const c = back[x.xid].filter(z => Math.abs(z.a - l.a) < .005 && !Slownik.nameless(z.n)); if (c.length === 1) { l.n = c[0].n; l.q = c[0].q; k++; } }
+  if (k) put(s); return k;
+}
 async function recIn(list) {
   for (let i = 0; FIN && !ai && i < 8; i++) await new Promise(r => setTimeout(r, 200)); // klucz Gemini bywa wczytany chwilę po danych
-  const n0 = ui.rc.length, L = [], log = {}; let old = 0, bad = 0; const lg = (r, i) => { const g = log[String(r?.shop || 'Sklep').slice(0, 40)] ||= [0, 0, 0, 0, '', '']; g[0]++; if (i) g[i]++; const d = String(r?.date || ''); if (/^\d{4}-\d\d-\d\d$/.test(d)) { if (!g[4] || d < g[4]) g[4] = d; if (d > g[5]) g[5] = d; } };
-  for (const r of list) { const d = R.clean(r, iso()); if (!d) { bad++; lg(r, 3); continue; } const q = { shop: d.shop || 'Sklep', d: d.date || iso(), total: d.total, x: String(r.id || '').slice(0, 80) }; if (inTx(q) || ui.rc.some(z => z.st === 'ok' && rcSame({ rid: rcKey(z), xid: z.x }, q))) { old++; lg(r, 2); } else L.push([r, q.x, d]); }
-  const un = L.flatMap(q => q[2].lines.map(l => l.n)).filter(n => n !== 'Zakupy' && n !== 'Kaucja' && !rcKnown(n));
+  const n0 = ui.rc.length, L = [], log = {}, back = {}; let old = 0, bad = 0; const lg = (r, i) => { const g = log[String(r?.shop || 'Sklep').slice(0, 40)] ||= [0, 0, 0, 0, '', '']; g[0]++; if (i) g[i]++; const d = String(r?.date || ''); if (/^\d{4}-\d\d-\d\d$/.test(d)) { if (!g[4] || d < g[4]) g[4] = d; if (d > g[5]) g[5] = d; } };
+  for (const r of list) { if (Array.isArray(r?.lines)) r.lines = r.lines.map(Slownik.line); const d = R.clean(r, iso()); if (!d) { bad++; lg(r, 3); continue; } const q = { shop: d.shop || 'Sklep', d: d.date || iso(), total: d.total, x: String(r.id || '').slice(0, 80) }; if (inTx(q) || ui.rc.some(z => z.st === 'ok' && rcSame({ rid: rcKey(z), xid: z.x }, q))) { old++; lg(r, 2); if (q.x) back[q.x] = d.lines; } else L.push([r, q.x, d]); }
+  const named = rcNames(back);
+  const un = L.flatMap(q => q[2].lines.map(l => l.n)).filter(n => n !== 'Zakupy' && n !== 'Kaucja' && !rcFood(n) && !Slownik.nameless(n) && !rcKnown(n));
   const small = new Set(un).size <= 100; // jedno pytanie do AI; większa paczka idzie od razu, a rozpoznawanie rusza po zapisie
   if (ai && un.length && small) { ui.recv = { n: L.length, p: 0 }; render(); open({ t: 'rc' }); }
   const got = !small ? { $err: null } : await aiSort(un, p => { if (ui.recv) { ui.recv.p = p; render(); } }); ui.recv = null;
@@ -1544,7 +1549,7 @@ async function recIn(list) {
   }
   LS('fin-rc-log', { at: iso(), by: log });
   { const D = rcDups(); if (D.size) { old += D.size; ui.rc = ui.rc.filter(q => !D.has(q)); } } ui.rcAll = false;
-  const n = ui.rc.length - n0, t = [n ? `Nowe paragony: ${n}.` : 'Nie ma nowych paragonów.', old ? `Pominięte, bo już są: ${old}.` : '', bad ? `Nieodczytane: ${bad}.` : '', got.$err ? RCERR[got.$err.code] || 'AI nie odpowiedziało, kategorie są domyślne.' : ''].filter(Boolean).join(' ');
+  const n = ui.rc.length - n0, t = [n ? `Nowe paragony: ${n}.` : 'Nie ma nowych paragonów.', old ? `Pominięte, bo już są: ${old}.` : '', named ? `Uzupełnione nazwy produktów na wagę: ${named}.` : '', bad ? `Nieodczytane: ${bad}.` : '', got.$err ? RCERR[got.$err.code] || 'AI nie odpowiedziało, kategorie są domyślne.' : ''].filter(Boolean).join(' ');
   if (n) open({ t: 'rc' }); else render(); toast(t);
 }
 if (FIN) { const seen = new Set(); addEventListener('message', e => {
@@ -1555,7 +1560,7 @@ async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams)) throw 0;
-    empty = false; edit(s => Object.assign(s, Engine.normalize(j))); toast('Kopia wczytana.', true);
+    empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true);
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
 }
