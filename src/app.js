@@ -369,7 +369,7 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
     const accs = `<section class="panel"><div class="head"><h2>Konta</h2>${act('add', 'Dodaj konto', { 'data-v': 'account' }, 'gh')}</div>${ed ? '<p class="mut">Przełącznik: czy konto liczy się do wolnych pieniędzy. W kwotę możesz wpisać działanie, np. 72000+500.</p>' : ''}
       <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
     const rets = `<section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' }, 'gh')}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return row(p, a, i, '', inp(p + '.amt', { l: 'Kwota ' + a.name }), '', 'acc3'); }).join('')}</div></section>`;
-    const lok = `<section class="panel"><h2>Końce lokat</h2><div class="list">${S.accounts.filter(a => a.until).map(a => `<div class="li" style="grid-template-columns:minmax(0,1fr) 150px 44px"><span>${esc(a.name)}</span>${DATE('lok-' + a.id, a.until, 'Koniec lokaty ' + esc(a.name), { 'data-d': `accounts.#${a.id}.until` })}${act('nountil', '✕', { 'data-v': a.id, 'aria-label': 'Usuń termin' }, 'gh ic')}</div>`).join('')}</div><select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj termin lokaty">${opt('', 'Dodaj termin dla konta…', '')}${S.accounts.filter(a => !a.until && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select><p class="sm mut">W tym miesiącu lokata trafi na listę do zrobienia.</p></section>`;
+    const lok = `<section class="panel"><h2>Końce lokat</h2><div class="list">${S.accounts.filter(a => a.until).map(a => `<div class="li" style="grid-template-columns:minmax(0,1fr) 150px 44px"><span>${esc(a.name)}</span>${DATE('lok-' + a.id, a.until, 'Koniec lokaty ' + a.name, { 'data-d': `accounts.#${a.id}.until` })}${act('nountil', '✕', { 'data-v': a.id, 'aria-label': 'Usuń termin' }, 'gh ic')}</div>`).join('')}</div><select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj termin lokaty">${opt('', 'Dodaj termin dla konta…', '')}${S.accounts.filter(a => !a.until && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select><p class="sm mut">W tym miesiącu lokata trafi na listę do zrobienia.</p></section>`;
     const recs = `<section class="panel recs"><div class="head"><h2>Do odebrania</h2><b class="nw">${zl(c.recv)}</b></div><p class="sm mut">„Wróciło” usuwa wpis i dorzuca kwotę do konta, które wskażesz.</p>${kinds.map(k => `<div><div class="row sp"><h3>${esc(k)}</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': k }, 'gh')}</div><div class="list">${S.receivables.filter(r => r.kind === k).map(r => { const p = `receivables.#${r.id}`; return `<div class="li rec">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Wróciło', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}</div>`; }).join('') || '<p class="mut">Nic tu nie czeka.</p>'}</div></div>`).join('')}</section>`;
     return `<div class="wyd mjt mj${ed ? ' ed' : ''}"><div class="w2">${hero}<div class="row wact">${act('mjed', ed ? 'Gotowe' : 'Edytuj listę', { 'aria-pressed': String(!!ed) })}${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>${accs}${WIDE.matches ? `<div class="two">${rets}${lok}</div>` : rets}</div><div class="w1">${recs}${WIDE.matches ? '' : lok}</div></div>`;
   },
@@ -997,7 +997,7 @@ function shopPanel(m) {
   return `<section class="panel"><h2>Sklepy i produkty</h2><h3>Sklepy</h3>${bs(S1, 'var(--acc)')}${K.length ? `<h3>Rodzaj zakupów</h3>${bs(K, 'var(--c1)')}` : ''}${B.length ? `<h3>Najwięcej na produkty</h3>${bs(B, 'var(--c3)')}` : ''}</section>`;
 }
 const lastDay = m => m === today() ? iso() : `${m}-${D2(dim(m))}`;
-const DATE = (id, v, l, o = {}) => `<input type="date" id="${id}" value="${esc(v || '')}" aria-label="${l}"${at(o)}>`;
+const DATE = (id, v, l, o = {}) => `<input type="date" id="${id}" value="${esc(v || '')}" aria-label="${esc(l)}"${at(o)}>`;
 
 const cell = (i, r) => `<input class="n${i.x.ov?.[r.m] != null ? ' ov' : ''}" inputmode="decimal" autocomplete="off" id="c-${esc(i.id)}-${r.m}" data-c="${esc(i.id)}" data-mm="${r.m}" value="${r.v[i.id] ? nfi.format(Math.round(r.v[i.id] * 100) / 100) : ''}" placeholder="0" aria-label="${esc(i.name)}, ${mn(r.m)}">`;
 const lkB2b = () => S.contracts.length && S.streams.some(x => x.link === 'b2b');
@@ -1698,10 +1698,12 @@ if (FIN) { const seen = new Set(); addEventListener('message', e => {
   if (e.source !== window || e.origin !== location.origin || e.data?.t !== 'fin-rec' || !Array.isArray(e.data.recs) || !ready || empty) return;
   postMessage({ t: 'fin-rec-ok', key: e.data.key }, location.origin); if (!seen.has(e.data.key)) { seen.add(e.data.key); takeRec(e.data.recs, e.data.key); }
 }); }
+// identyfikatory trafiają do atrybutów strony, więc z pliku nie biorę takich, które mogłyby z nich wyjść
+const idsOk = o => Object.entries(o).every(([k, v]) => v && typeof v === 'object' ? idsOk(v) : k !== 'id' || !/["'<>&`]/.test(v));
 async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
-    const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams)) throw 0;
+    const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams) || !idsOk(j)) throw 0;
     empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true);
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
