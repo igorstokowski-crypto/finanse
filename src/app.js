@@ -597,6 +597,11 @@ function receipts() {
   for (const m in S.tx) for (const x of S.tx[m]) if (x.it?.length || x.rid) { const k = x.rid || x.id, g = G[k] ||= { k, shop: x.shop || 'Sklep', d: x.d, sum: 0, my: 0, parts: [], it: [] }; g.sum += x.full ?? x.amt; g.my += x.amt; g.parts.push({ x, m }); g.it.push(...(x.it || [])); }
   return Object.values(G).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
 }
+// co przyszło ostatnio z rozszerzenia i co się z tym stało
+function recLog() {
+  const g = FIN && LS('fin-rc-log'); if (!g?.by) return ''; const y = d => d ? `${dg(d)} ${d.slice(0, 4)}` : '?';
+  return `<section class="panel"><h2>Ostatnie pobranie ze sklepów, ${dg(g.at)}</h2>${Object.entries(g.by).map(([s, [n, a, o, b, f, t]]) => `<p><b>${esc(s)}: ${n}</b>, od ${y(f)} do ${y(t)}<br><span class="mut">nowe ${a}, już zapisane ${o}, nieodczytane ${b}</span></p>`).join('')}<p class="sm mut">Jeśli którejś daty tu nie ma, sklep jej nie oddał albo „Pobieraj od” w rozszerzeniu było późniejsze.</p></section>`;
+}
 // płatności z wyciągów w sklepach, które oddają paragony, a do których paragonu nie ma
 function noRc() {
   const G = {}; let from = '9', n = 0;
@@ -622,7 +627,7 @@ const ZV = {
     ${q ? `<p class="mut">${all.length} ${plur(all.length, 'paragon', 'paragony', 'paragonów')}${found.length ? `, znalezione produkty razem ${nf2.format(sum(found, l => l.a))} zł` : ''}.</p>` : ''}
     <div>${all.slice(0, n).map(g => { const op = ui.zo === g.k, show = op ? g.it : g.it.filter(hit); return `${head(g)}<div class="pr"><button type="button" data-a="zo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(g.shop)}<small>${dg(g.d)} ${g.d.slice(0, 4)}, ${g.it.length} ${plur(g.it.length, 'pozycja', 'pozycje', 'pozycji')}</small></button><span class="r nw"><b>${nf2.format(g.sum)}</b>${g.sum - g.my > .005 ? `<small>moje ${nf2.format(g.my)}</small>` : ''}</span>${show.length || op ? `<div class="sub">${show.map(l => `<div class="row sp"><span>${esc(l.n)}${l.q > 0 && l.q !== 1 ? ` <span class="mut">× ${nfi.format(l.q)}</span>` : ''}</span><span class="nw">${nf2.format(l.a)}</span></div>`).join('')}${op ? `<div class="row">${g.parts.map(({ x, m }) => act('txedit', `Popraw: ${esc(catName(x.cat))} ${nf2.format(x.amt)}`, { 'data-v': x.id, 'data-m': m })).join('')}${act('gwadd', 'Dodaj gwarancję', { 'data-k': g.k })}</div>` : ''}</div>` : ''}</div>`; }).join('') || '<p class="mut">Nic nie pasuje.</p>'}</div>
     ${all.length > n ? `<div>${act('zmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}</section>
-    ${top5.length > 1 && !q ? `<section class="panel"><h2>Gdzie kupujesz</h2><div class="bars">${top5.map(([s, [v, k]]) => bar(`${esc(s)}, ${k} ${plur(k, 'paragon', 'paragony', 'paragonów')}`, zl(v), v / top5[0][1][0] * 100)).join('')}</div></section>` : ''}`;
+    ${!q ? recLog() : ''}${top5.length > 1 && !q ? `<section class="panel"><h2>Gdzie kupujesz</h2><div class="bars">${top5.map(([s, [v, k]]) => bar(`${esc(s)}, ${k} ${plur(k, 'paragon', 'paragony', 'paragonów')}`, zl(v), v / top5[0][1][0] * 100)).join('')}</div></section>` : ''}`;
   },
   produkty() {
     const L = rcLines(), P = Insights.products(L, S.same, iso()), q = Insights.fold(ui.pq || ''), by = ui.ps || 'kwota', f = P.filter(p => (!q || p.obs.some(o => Insights.fold(o.n).includes(q))) && (by !== 'ceny' || p.p?.diff || p.p?.best));
@@ -737,10 +742,10 @@ const rcDup = r => ui.rc.slice(0, ui.rc.indexOf(r)).some(q => q.st === 'ok' && r
 const RCERR = { not_granted: 'Nie ma zgody na użycie Claude na tej stronie.', sampling_disabled: 'Claude jest niedostępny na tym koncie.', rate_limited: 'Limit użycia Claude wyczerpany. Spróbuj później.', image_rejected: 'Nie umiem otworzyć tego zdjęcia. Zapisz je jako JPG.', images_unavailable: 'Odczyt zdjęć jest tu niedostępny.', pdf: 'Nie udało się otworzyć tego PDF-a.', none: 'Nie widzę tu paragonu. Spróbuj wyraźniejszego zdjęcia.', noai: FIN ? 'Nie udało się odczytać sumy. Spróbuj wyraźniejszego zdjęcia albo e-paragonu.' : 'Do tego pliku potrzebny jest Claude, a tu jest niedostępny. E-paragon JSON zadziała bez niego.' };
 if (FIN) Object.assign(RCERR, { rate_limited: 'Darmowy limit Gemini na teraz się skończył. Spróbuj za minutę albo jutro.', aikey: 'Gemini nie przyjmuje klucza. Sprawdź go w Ustawienia, Wydatki i paragony.', ainet: 'Gemini nie odpowiada. Spróbuj za chwilę.' });
 // nazwy produktów na kategorie: jedno pytanie na wiele produktów, żeby nie zużywać limitu
-async function aiSort(names) {
+async function aiSort(names, step) {
   const got = {}, un = [...new Set(names)], cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }]; got.$err = null;
   if (ai) for (let a = 0; a < un.length; a += 100) {
-    const L = un.slice(a, a + 100);
+    const L = un.slice(a, a + 100); step?.(Math.round(a / un.length * 100));
     try { const q = await ai.json(R.sort(cats, L), { modelTier: 'quick' }); if (Array.isArray(q)) q.forEach((x, i) => { const n = x?.i != null ? L[+x.i] : q.length === L.length ? L[i] : null; if (n) got[n] = x; }); } catch (e) { got.$err = e; break; }
   }
   return got;
@@ -917,9 +922,9 @@ const D = {
     <div class="row">${act('bksave', sv.length ? `Zapisz ${sv.length} ${plur(sv.length, 'wydatek', 'wydatki', 'wydatków')}` : 'Zapisz', { disabled: B.busy || !(sv.length || have.length || fr.some(o => o.tgt) || inc.length || biz.length || can || ask.some(o => o.c)) }, 'pri')}<span class="mut nw">${nf2.format(sum(sv, bkMy))} zł</span></div>`;
   },
   rc() {
-    const L = ui.rc, ok = L.filter(q => q.st === 'ok' && !rcDup(q)); if (!L.length) return '';
+    const L = ui.rc, ok = L.filter(q => q.st === 'ok' && !rcDup(q)), wait = ui.recv ? `<div class="note" role="status"><span><b>Rozpoznaję produkty z ${ui.recv.n} ${plur(ui.recv.n, 'paragonu', 'paragonów', 'paragonów')}: ${ui.recv.p}%</b><br>Może potrwać kilka minut. Nic nie zginie, nawet jeśli zamkniesz stronę.</span></div>` : ''; if (!L.length) return wait && dh('Paragony') + wait;
     const cs = [...rcCats(), { id: 'poza', name: 'Poza planem' }].map(q => [q.id, q.name]), nm = Object.fromEntries(cs);
-    return `${dh('Paragony')}${L.map(q => {
+    return `${dh('Paragony')}${wait}${L.map(q => {
       if (q.st === 'wait' || q.st === 'work') return `<div class="rc"><b>${esc(q.name)}</b><p class="mut">${q.st === 'work' ? 'Czytam… zwykle do minuty.' : 'Czeka w kolejce.'}</p></div>`;
       if (q.st === 'err') return `<div class="rc"><b>${esc(q.name)}</b><p class="bad">${esc(q.msg)}</p><div class="row">${act('rcagain', 'Spróbuj ponownie', { 'data-v': q.id })}${act('rcdel', 'Usuń', { 'data-v': q.id }, 'gh')}</div></div>`;
       const g = {}; q.lines.forEach(l => g[l.c] = R.r2((g[l.c] || 0) + l.a)); const op = ui.rcOpen === q.id;
@@ -1013,7 +1018,7 @@ function rcStash() {
   if (!FIN) return; const j = JSON.stringify(ui.rc.filter(q => q.st === 'ok'));
   try { if (rcWas === null) { const L = JSON.parse(localStorage.getItem('fin-rc') || '[]'); if (Array.isArray(L)) ui.rc.unshift(...L.filter(q => q?.id && Array.isArray(q.lines) && !ui.rc.some(z => z.id === q.id))); rcWas = ''; return rcStash(); } if (j !== rcWas) { rcWas = j; if (j === '[]') localStorage.removeItem('fin-rc'); else localStorage.setItem('fin-rc', j); } } catch (e) { rcWas ??= ''; }
 }
-const rcWait = () => { const n = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)).length; return n ? `<div class="note"><span><b>${n} ${plur(n, 'paragon czeka', 'paragony czekają', 'paragonów czeka')} na zapisanie.</b></span>${act('dlg', 'Sprawdź i zapisz', { 'data-v': 'rc' }, 'pri')}</div>` : ''; };
+const rcWait = () => { if (ui.recv) return `<div class="note" role="status"><span><b>Rozpoznaję produkty z nowych paragonów: ${ui.recv.p}%</b></span></div>`; const n = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)).length; return n ? `<div class="note"><span><b>${n} ${plur(n, 'paragon czeka', 'paragony czekają', 'paragonów czeka')} na zapisanie.</b></span>${act('dlg', 'Sprawdź i zapisz', { 'data-v': 'rc' }, 'pri')}</div>` : ''; };
 function render() {
   if (!ready) return; rcStash();
   document.body.dataset.skin = skinOf(); const lt = LIGHT.includes(skinOf()); document.documentElement.style.colorScheme = lt ? 'light' : 'dark'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', SKINS.find(q => q[0] === skinOf())[4]); document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
@@ -1257,7 +1262,7 @@ const A = {
         if (s.settings.rcLearn) for (const l of q.lines) { const n = R.norm(l.r || l.n); if (l.rest || !n) continue; const o = s.rules.find(z => z.n === n), ps = { ...o?.ps, ...(l.r ? { [Insights.fold(l.r)]: l.n } : {}) }; s.rules = s.rules.filter(z => z !== o); s.rules.push({ n, c: l.c === 'poza' ? '' : l.c, k: l.k, ...(l.s || o?.s ? { s: 1 } : {}), ...(Object.keys(ps).length ? { ps } : {}) }); }
       }
       s.rules = s.rules.slice(-1500);
-    }, `Zapisane: ${ready1.map(q => `${q.shop} ${nf2.format(q.total)} zł`).join(', ')}.`);
+    }, ready1.length > 3 ? `Zapisane: ${ready1.length} ${plur(ready1.length, 'paragon', 'paragony', 'paragonów')}, razem ${nf2.format(sum(ready1, q => q.total))} zł.` : `Zapisane: ${ready1.map(q => `${q.shop} ${nf2.format(q.total)} zł`).join(', ')}.`);
   },
   wm: d => { ui.wm = d.v; render(); },
   tx: d => { const m = d.m && d.m !== today() ? d.m : null; ui.tx = { amt: '', cat: d.c ?? null, note: '', d: m ? lastDay(m) : null }; open({ t: 'tx' }); $('tx-amt')?.focus(); },
@@ -1453,20 +1458,30 @@ async function aiTake(k, f) {
   } catch (e) { ui.reading = null; render(); toast(aiErr(e)); }
 }
 // paragony od rozszerzenia przeglądarki; nic nie zapisuje się bez kliknięcia „Zapisz”
-async function takeRec(list) {
-  const n0 = ui.rc.length, L = []; let old = 0, bad = 0;
-  for (const r of list.slice(0, 400)) { const d = R.clean(r, iso()); if (!d) { bad++; continue; } const q = { shop: d.shop || 'Sklep', d: d.date || iso(), total: d.total, x: String(r.id || '').slice(0, 80) }; if (rcDup(q)) old++; else L.push([r, q.x, d]); }
-  const un = L.flatMap(q => q[2].lines.map(l => l.n)).filter(n => n !== 'Zakupy' && n !== 'Kaucja' && !rcKnown(n)); if (ai && un.length) toast('Rozpoznaję produkty…');
-  const got = await aiSort(un);
+// Paczka z rozszerzenia czeka na urządzeniu, dopóki nie trafi do okna z paragonami: rozpoznawanie potrafi potrwać kilka minut
+const LS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* pełna albo wyłączona pamięć */ } };
+let recBusy = Promise.resolve();
+function takeRec(list, key = uid()) {
+  if (!(LS('fin-rec') || []).some(q => q.key === key)) LS('fin-rec', [...(LS('fin-rec') || []), { key, recs: list }]);
+  return recBusy = recBusy.then(() => recIn(list)).catch(() => { ui.recv = null; render(); toast('Nie udało się wczytać paragonów. Odśwież stronę, spróbuję jeszcze raz.'); return 1; }).then(bad => { if (!bad) { const L = (LS('fin-rec') || []).filter(q => q.key !== key); LS('fin-rec', L.length ? L : null); } });
+}
+async function recIn(list) {
+  for (let i = 0; FIN && !ai && i < 8; i++) await new Promise(r => setTimeout(r, 200)); // klucz Gemini bywa wczytany chwilę po danych
+  const n0 = ui.rc.length, L = [], log = {}; let old = 0, bad = 0; const lg = (r, i) => { const g = log[String(r?.shop || 'Sklep').slice(0, 40)] ||= [0, 0, 0, 0, '', '']; g[0]++; if (i) g[i]++; const d = String(r?.date || ''); if (/^\d{4}-\d\d-\d\d$/.test(d)) { if (!g[4] || d < g[4]) g[4] = d; if (d > g[5]) g[5] = d; } };
+  for (const r of list) { const d = R.clean(r, iso()); if (!d) { bad++; lg(r, 3); continue; } const q = { shop: d.shop || 'Sklep', d: d.date || iso(), total: d.total, x: String(r.id || '').slice(0, 80) }; if (rcDup(q) || ui.rc.some(z => z.st === 'ok' && rcSame({ rid: rcKey(z), xid: z.x }, q))) { old++; lg(r, 2); } else L.push([r, q.x, d]); }
+  const un = L.flatMap(q => q[2].lines.map(l => l.n)).filter(n => n !== 'Zakupy' && n !== 'Kaucja' && !rcKnown(n));
+  if (ai && un.length) { ui.recv = { n: L.length, p: 0 }; render(); open({ t: 'rc' }); }
+  const got = await aiSort(un, p => { if (ui.recv) { ui.recv.p = p; render(); } }); ui.recv = null;
   for (const [r, x] of L) {
-    try { const q = { id: uid(), name: String(r.shop || 'Paragon'), x, ...await rcOne({ rec: r, got }), st: 'ok' }; ui.rc.push(q); if (rcDup(q)) { ui.rc.pop(); old++; } } catch (e) { bad++; }
+    try { const q = { id: uid(), name: String(r.shop || 'Paragon'), x, ...await rcOne({ rec: r, got }), st: 'ok' }; ui.rc.push(q); if (rcDup(q)) { ui.rc.pop(); old++; lg(r, 2); } else lg(r, 1); } catch (e) { bad++; lg(r, 3); }
   }
+  LS('fin-rc-log', { at: iso(), by: log });
   const n = ui.rc.length - n0, t = [n ? `Nowe paragony: ${n}.` : 'Nie ma nowych paragonów.', old ? `Pominięte, bo już są: ${old}.` : '', bad ? `Nieodczytane: ${bad}.` : '', got.$err ? RCERR[got.$err.code] || 'AI nie odpowiedziało, kategorie są domyślne.' : ''].filter(Boolean).join(' ');
-  if (n) open({ t: 'rc' }); toast(t);
+  if (n) open({ t: 'rc' }); else render(); toast(t);
 }
 if (FIN) { const seen = new Set(); addEventListener('message', e => {
   if (e.source !== window || e.origin !== location.origin || e.data?.t !== 'fin-rec' || !Array.isArray(e.data.recs) || !ready || empty) return;
-  postMessage({ t: 'fin-rec-ok', key: e.data.key }, location.origin); if (!seen.has(e.data.key)) { seen.add(e.data.key); takeRec(e.data.recs); }
+  postMessage({ t: 'fin-rec-ok', key: e.data.key }, location.origin); if (!seen.has(e.data.key)) { seen.add(e.data.key); takeRec(e.data.recs, e.data.key); }
 }); }
 async function load(t) {
   const f = t.files[0]; if (!f) return;
@@ -1499,7 +1514,7 @@ async function boot(d) {
     const n = unflat(raw);
     if (!first && canon(n) === canon(S)) return;
     if (!first && !Object.keys(pend).length) { past = []; next = []; }
-    S = n; C = null; ready = true; empty = !S.settings.start; render(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
+    S = n; C = null; ready = true; empty = !S.settings.start; render(); if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
   }, () => { clearTimeout(timer); msg('Nie udało się wczytać danych.'); });
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
