@@ -154,10 +154,10 @@ function draw(id) {
 }
 
 // ---------- widoki ----------
-const VIEWS = { start: 'Start', wydatki: 'Wydatki', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', zapytaj: 'Zapytaj', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
+const VIEWS = { start: 'Start', wydatki: 'Wydatki', zakupy: 'Zakupy', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', zapytaj: 'Zapytaj', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
 const view = () => { const h = location.hash.slice(1); return VIEWS[h] ? h : VIEWS[S.settings.home] ? S.settings.home : 'start'; };
 // cztery główne ekrany; pokrewne widoki są zakładkami wewnątrz
-const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['zapytaj', 'firma', 'suplementy', 'ustawienia']] };
+const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'zakupy', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['zapytaj', 'firma', 'suplementy', 'ustawienia']] };
 const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => (k !== 'zapytaj' || !!FIN) && (k === v || !S.settings.hide.includes(k));
 const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
 Object.assign(ICO, { zapytaj: 'M4 5h16v11H11l-5 4v-4H4zM8 10h.01M12 10h.01M16 10h.01', plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
@@ -168,7 +168,7 @@ function subnav(v) {
   const one = (k, t, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${t}</a>`;
   if (g !== 'wydatki') return `<nav class="sub" aria-label="${NAV[g][0]}">${L.map(k => one(k, SUBN[k] || VIEWS[k], k === v)).join('')}</nav>`;
   const on = SUM[ui.sum] ? ui.sum : 'miesiac';
-  return `<nav class="sub" aria-label="Wydatki">${one('wydatki', 'Wpisy', v === 'wydatki')}${L.includes('podsumowanie') ? [['miesiac', 'Podsumowanie'], ['oplaty', 'Stałe opłaty'], ['ceny', 'Ceny']].map(([k, t]) => `<button type="button" data-a="sumtab" data-v="${k}"${v === 'podsumowanie' && on === k ? ' aria-current="page"' : ''}>${t}</button>`).join('') : ''}</nav>`;
+  return `<nav class="sub" aria-label="Wydatki">${one('wydatki', 'Wpisy', v === 'wydatki')}${L.includes('zakupy') ? one('zakupy', 'Zakupy', v === 'zakupy') : ''}${L.includes('podsumowanie') ? [['miesiac', 'Podsumowanie'], ['oplaty', 'Stałe opłaty']].map(([k, t]) => `<button type="button" data-a="sumtab" data-v="${k}"${v === 'podsumowanie' && on === k ? ' aria-current="page"' : ''}>${t}</button>`).join('') : ''}</nav>`;
 }
 const RANGES = [['24', '2 lata'], ['60', '5 lat'], ['120', '10 lat'], ['all', 'Całość']];
 const cut = a => { const r = ui.range || '60'; return r === 'all' ? a : a.slice(0, +r + 1); };
@@ -215,6 +215,10 @@ const ASKS = ['Podsumuj ten miesiąc', 'Na czym najłatwiej zaoszczędzić?', 'C
 const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].length ? ': ' + [...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].join(', ') : ''}${q.od ? `, od ${dg(q.od)} ${q.od.slice(0, 4)}` : ''}${q.do ? ` do ${dg(q.do)} ${q.do.slice(0, 4)}` : ''}`;
 
 const V = {
+  zakupy() {
+    const on = ZK[ui.zk] ? ui.zk : 'paragony', L = on === 'paragony' ? receipts() : [], now = today(), t = L.filter(g => g.d.startsWith(now));
+    return `<h1>${t.length ? `Zakupy: ${zl(sum(t, g => g.sum))} w tym miesiącu` : 'Zakupy'}</h1><div class="chips">${Object.entries(ZK).map(([k, n]) => act('zk', n, { 'data-v': k, 'aria-pressed': String(k === on) })).join('')}</div>${ZV[on]()}`;
+  },
   zapytaj() {
     if (!ai) return `<h1>Zapytaj</h1><section class="panel"><p class="mut">Do pytań potrzebny jest darmowy klucz Gemini.</p><div class="row">${act('aiset', 'Dodaj klucz', {}, 'pri')}</div></section>`;
     if (!S.settings.aiMoney) return `<h1>Zapytaj o swoje pieniądze</h1><section class="panel"><h2>Zanim zaczniesz</h2><p>Żeby odpowiedzieć, wyślę do Gemini sumy z Twoich miesięcy, kategorie, sklepy, produkty, budżet, wolne pieniądze i kwoty z firmy. Bez numerów kont. Nazwiska z przelewów zamieniam na „osoba prywatna”.</p><div class="row">${act('aimoney', 'Zgadzam się', {}, 'pri')}</div></section>`;
@@ -499,6 +503,7 @@ function todos(m) {
     const e = supEnd(x), was = T.some(t => t.chk === 'sup:' + x.id);
     if (was || (!x.off && e && (e.slice(0, 7) === m || (m === now && e < iso())))) L.push({ k: 'sup:' + x.id, n: 'Kup: ' + x.name, s: was ? `starczy do ${dg(e)}` : e < iso() ? `skończyło się ${dg(e)}` : `kończy się ${dg(e)}`, amt: x.price, ok: was, day: T.find(t => t.chk === 'sup:' + x.id)?.day ?? +e.slice(8) });
   }
+  for (const g of S.gwar) for (const [k, n, e] of [['zw:', 'Ostatni dzień na zwrot: ', gwRet(g)], ['gw:', 'Kończy się gwarancja: ', gwEnd(g)]]) if (e?.slice(0, 7) === m) L.push({ k: k + g.id, n: n + g.n, s: dg(e), ok: done.includes(k + g.id), day: +e.slice(8) });
   for (const a of S.accounts) if (a.until?.slice(0, 7) === m) L.push({ k: 'lok:' + a.id, n: 'Koniec lokaty: ' + a.name, s: dg(a.until), ok: done.includes('lok:' + a.id), day: +a.until.slice(8) });
   for (const t of S.todo.tasks) {
     const d = M.diff(t.m, m), once = !+t.every, own = (S.todo.done[t.m] || []).includes('task:' + t.id);
@@ -581,16 +586,74 @@ const SUM = {
     ${own.length ? `<section class="panel"><h2>Dodane ręcznie</h2><div class="list">${own.map(q => { const p = `subs.#${q.id}`; return `<div class="li" style="grid-template-columns:minmax(0,1fr) 44px"><div class="form">${F('Nazwa', txt(p + '.n'))}${F('Kwota', inp(p + '.amt'))}${F('Jak często', sel(p + '.per', Object.entries(PERN), 'Jak często'))}</div>${X(p, q.n)}</div>`; }).join('')}</div></section>` : ''}
     ${old.length ? `<section class="panel"><h2>Przestały przychodzić</h2><div>${old.map(row).join('')}</div></section>` : ''}
     ${hid ? `<div>${act('subshow', `Przywróć ukryte (${hid})`, {}, 'gh')}</div>` : ''}`;
-  },
-  ceny(c, tabs) {
-    const L = allTx().flatMap(x => (x.it || []).map(l => ({ ...l, shop: x.shop, d: x.d }))), P = Insights.prices(L, S.same), q = Insights.fold(ui.pq || ''), all = P.filter(p => !q || p.obs.some(o => Insights.fold(o.n).includes(q))).sort((a, b) => Math.abs(b.diff / b.last.u) - Math.abs(a.diff / a.last.u) || b.obs.length - a.obs.length), up = P.filter(p => p.diff > .005).length, dn = P.filter(p => p.diff < -.005).length, sv = P.filter(p => p.best).length;
-    const u = o => `${nf2.format(o.u)}${o.kg ? ' za kg' : ''}`;
-    return `<h1>${P.length ? `Zdrożało ${up}, potaniało ${dn}` : 'Ceny produktów'}</h1>${tabs}
-    ${!L.length || !P.length ? `<section class="panel"><p>${L.length ? 'Mam ceny z jednego zakupu każdego produktu.' : 'Ceny biorę z paragonów.'} Porównanie pojawi się, gdy ten sam produkt trafi się na dwóch paragonach.</p><div class="row">${rcBtns()}</div></section>` : ''}
-    ${P.length ? `<section class="panel"><div class="head"><h2>Produkty</h2>${sv ? `<span class="mut">${sv} ${plur(sv, 'produkt', 'produkty', 'produktów')} taniej w innym sklepie</span>` : ''}</div>${P.length > 8 ? `<input id="pq" data-ui="pq" value="${esc(ui.pq || '')}" placeholder="Szukaj produktu" aria-label="Szukaj produktu">` : ''}<div>${all.slice(0, 80).map(p => `<div class="pr"><button type="button" data-a="prow" data-v="${esc(p.k)}" aria-expanded="${ui.prow === p.k}">${esc(p.n)}<small>${esc(p.last.shop)}, ${dg(p.last.d)}</small></button><span class="r nw"><b>${u(p.last)}</b>${p.diff ? `<small class="${p.diff > 0 ? 'bad' : 'good'}">${p.diff > 0 ? '+' : '−'}${nf2.format(Math.abs(p.diff))} (${Math.round(Math.abs(p.diff) / p.prev.u * 100)}%)</small>` : ''}</span>${p.best ? `<small class="good" style="grid-column:1/-1">Taniej: ${esc(p.best.shop)}, ${u(p.best)} (${dg(p.best.d)})</small>` : ''}${ui.prow === p.k ? `<div class="sub">${[...p.obs].reverse().map(o => `<div class="row sp"><span>${dg(o.d)} ${o.d.slice(0, 4)}, ${esc(o.shop)}</span><span class="nw">${u(o)}</span></div>`).join('')}</div>` : ''}</div>`).join('') || '<p class="mut">Nie ma takiego produktu.</p>'}</div><p class="sm mut">Ceny za sztukę lub kilogram, już po rabatach.</p></section>` : ''}
-    ${ai && L.length ? `<section class="panel"><h2>Te same produkty w różnych sklepach</h2><p class="mut">Sklepy skracają nazwy po swojemu. ${FIN ? 'Gemini' : 'Claude'} może połączyć takie same produkty, żeby dało się porównać ceny. Wysyłam tylko nazwy.</p><div class="row">${act('samego', ui.sameBusy ? 'Dopasowuję…' : 'Dopasuj produkty', { disabled: !!ui.sameBusy })}${Object.keys(S.same).length ? act('same0', 'Rozłącz wszystkie', {}, 'gh') : ''}</div></section>` : ''}`;
   }
 };
+
+// ---------- zakupy ----------
+const rcLines = () => allTx().flatMap(x => (x.it || []).map(l => ({ ...l, shop: x.shop || 'Sklep', d: x.d, cat: x.cat })));
+// jeden paragon może mieć kilka wpisów, po jednym na kategorię
+function receipts() {
+  const G = {};
+  for (const m in S.tx) for (const x of S.tx[m]) if (x.it?.length || x.rid) { const k = x.rid || x.id, g = G[k] ||= { k, shop: x.shop || 'Sklep', d: x.d, sum: 0, my: 0, parts: [], it: [] }; g.sum += x.full ?? x.amt; g.my += x.amt; g.parts.push({ x, m }); g.it.push(...(x.it || [])); }
+  return Object.values(G).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
+}
+const until = d => { const n = daysTo(d); return n < 0 ? 'minęło ' + dg(d) : n === 0 ? 'dziś ostatni dzień' : `jeszcze ${n} ${plur(n, 'dzień', 'dni', 'dni')}`; };
+const addD = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
+const gwEnd = g => { if (!g.d || !+g.mies) return null; const y = M.add(g.d.slice(0, 7), +g.mies); return `${y}-${D2(Math.min(+g.d.slice(8), dim(y)))}`; }, gwRet = g => g.d && +g.dni ? addD(g.d, +g.dni) : null;
+const ZK = { paragony: 'Paragony', produkty: 'Produkty', lista: 'Lista', gwarancje: 'Gwarancje' };
+// propozycje na listę: to, co kupujesz regularnie i pewnie się kończy
+function listSug() {
+  const now = iso(), q = S.lista;
+  return Insights.products(rcLines(), S.same, now).filter(p => p.due && !(q.skip[p.k] > now) && !q.own.some(o => Insights.fold(o.n) === Insights.fold(p.n))).map(p => ({ ...p, ok: !!q.ok[p.k] && q.ok[p.k] > p.last })).filter(p => !p.ok || q.ok[p.k] === now).sort((a, b) => b.late - a.late).slice(0, 25);
+}
+const ZV = {
+  paragony() {
+    const L = receipts(), q = Insights.fold(ui.zq || ''), hit = l => q && Insights.fold(l.n).includes(q), all = L.filter(g => !q || Insights.fold(g.shop).includes(q) || g.it.some(hit)), n = ui.zn || 15, sh = {};
+    if (!L.length) return `<section class="panel"><p>Tu zbiorą się wszystkie paragony razem z produktami.</p><div class="row">${rcBtns()}</div></section>`;
+    L.forEach(g => { const s = sh[g.shop] ||= [0, 0]; s[0] += g.sum; s[1]++; }); const top5 = Object.entries(sh).sort((a, b) => b[1][0] - a[1][0]).slice(0, 5), found = q ? all.flatMap(g => g.it.filter(hit)) : [];
+    return `<div class="row">${rcBtns()}</div><section class="panel"><input id="zq" data-ui="zq" value="${esc(ui.zq || '')}" placeholder="Szukaj sklepu lub produktu" aria-label="Szukaj sklepu lub produktu">
+    ${q ? `<p class="mut">${all.length} ${plur(all.length, 'paragon', 'paragony', 'paragonów')}${found.length ? `, znalezione produkty razem ${nf2.format(sum(found, l => l.a))} zł` : ''}.</p>` : ''}
+    <div>${all.slice(0, n).map(g => { const op = ui.zo === g.k, show = op ? g.it : g.it.filter(hit); return `<div class="pr"><button type="button" data-a="zo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(g.shop)}<small>${dg(g.d)} ${g.d.slice(0, 4)}, ${g.it.length} ${plur(g.it.length, 'pozycja', 'pozycje', 'pozycji')}</small></button><span class="r nw"><b>${nf2.format(g.sum)}</b>${g.sum - g.my > .005 ? `<small>moje ${nf2.format(g.my)}</small>` : ''}</span>${show.length || op ? `<div class="sub">${show.map(l => `<div class="row sp"><span>${esc(l.n)}${l.q > 0 && l.q !== 1 ? ` <span class="mut">× ${nfi.format(l.q)}</span>` : ''}</span><span class="nw">${nf2.format(l.a)}</span></div>`).join('')}${op ? `<div class="row">${g.parts.map(({ x, m }) => act('txedit', `Popraw: ${esc(catName(x.cat))} ${nf2.format(x.amt)}`, { 'data-v': x.id, 'data-m': m })).join('')}${act('gwadd', 'Dodaj gwarancję', { 'data-k': g.k })}</div>` : ''}</div>` : ''}</div>`; }).join('') || '<p class="mut">Nic nie pasuje.</p>'}</div>
+    ${all.length > n ? `<div>${act('zmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}</section>
+    ${top5.length > 1 && !q ? `<section class="panel"><h2>Gdzie kupujesz</h2><div class="bars">${top5.map(([s, [v, k]]) => bar(`${esc(s)}, ${k} ${plur(k, 'paragon', 'paragony', 'paragonów')}`, zl(v), v / top5[0][1][0] * 100)).join('')}</div></section>` : ''}`;
+  },
+  produkty() {
+    const L = rcLines(), P = Insights.products(L, S.same, iso()), q = Insights.fold(ui.pq || ''), by = ui.ps || 'kwota', f = P.filter(p => (!q || p.obs.some(o => Insights.fold(o.n).includes(q))) && (by !== 'ceny' || p.p?.diff || p.p?.best));
+    const O = { kwota: (a, b) => b.total - a.total, razy: (a, b) => b.days - a.days || b.total - a.total, ceny: (a, b) => Math.abs((b.p.diff || 0) / b.p.last.u) - Math.abs((a.p.diff || 0) / a.p.last.u), nazwa: (a, b) => a.n.localeCompare(b.n, 'pl') };
+    const all = f.sort(O[by] || O.kwota), n = ui.pn || 30, u = o => `${nf2.format(o.u)}${o.kg ? ' za kg' : ''}`, up = P.filter(p => p.p?.diff > .005).length, dn = P.filter(p => p.p?.diff < -.005).length;
+    if (!P.length) return `<section class="panel"><p>Produkty biorę z paragonów.</p><div class="row">${rcBtns()}</div></section>`;
+    return `<section class="panel"><div class="form">${F('Szukaj', `<input id="pq" data-ui="pq" value="${esc(ui.pq || '')}" placeholder="np. kawa" aria-label="Szukaj produktu">`)}${F('Kolejność', `<select id="ps" data-ui="ps" data-v="${by}" aria-label="Kolejność">${[['kwota', 'najwięcej wydane'], ['razy', 'najczęściej kupowane'], ['ceny', 'zmiany cen'], ['nazwa', 'według nazwy']].map(([v, t]) => opt(v, t, by)).join('')}</select>`)}</div>
+    <p class="mut">${P.length} ${plur(P.length, 'produkt', 'produkty', 'produktów')}.${up + dn ? ` Zdrożało ${up}, potaniało ${dn}.` : ''}</p>
+    <div>${all.slice(0, n).map(p => { const op = ui.prow === p.k, d = p.p?.diff, us = p.obs.map(o => o.u), lo = Math.min(...us), hi = Math.max(...us); return `<div class="pr"><button type="button" data-a="prow" data-v="${esc(p.k)}" aria-expanded="${op}">${esc(p.n)}<small>${p.days} ${plur(p.days, 'zakup', 'zakupy', 'zakupów')}, ostatnio ${dg(p.last)}</small></button><span class="r nw"><b>${by === 'ceny' ? u(p.p.last) : nf2.format(p.total)}</b>${d ? `<small class="${d > 0 ? 'bad' : 'good'}">cena ${d > 0 ? '+' : '−'}${nf2.format(Math.abs(d))} (${Math.round(Math.abs(d) / p.p.prev.u * 100)}%)</small>` : ''}</span>${p.p?.best ? `<small class="good" style="grid-column:1/-1">Taniej: ${esc(p.p.best.shop)}, ${u(p.p.best)} (${dg(p.p.best.d)})</small>` : ''}
+      ${op ? `<div class="sub"><p>Razem <b>${nf2.format(p.total)} zł</b>${p.every ? `, zwykle co ${p.every} ${plur(p.every, 'dzień', 'dni', 'dni')}` : ''}.${hi - lo > .005 ? ` Cena od ${nf2.format(lo)} do ${nf2.format(hi)}.` : ''}</p>${[...p.obs].reverse().slice(0, 20).map(o => `<div class="row sp"><span>${dg(o.d)} ${o.d.slice(0, 4)}, ${esc(o.shop)}</span><span class="nw">${u(o)}</span></div>`).join('')}<div class="row">${act('lsown', 'Dodaj do listy', { 'data-n': p.n })}${S.lista.skip[p.k] === '9999' ? act('lsback', 'Znów proponuj na listę', { 'data-v': p.k }, 'gh') : p.every ? act('lsnever', 'Nie proponuj na listę', { 'data-v': p.k }, 'gh') : ''}</div></div>` : ''}</div>`; }).join('') || `<p class="mut">${by === 'ceny' && !q ? 'Zmiany cen pokażą się, gdy ten sam produkt trafi się na dwóch paragonach.' : 'Nie ma takiego produktu.'}</p>`}</div>
+    ${all.length > n ? `<div>${act('pmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}<p class="sm mut">Ceny za sztukę lub kilogram, już po rabatach.</p></section>
+    ${ai ? `<section class="panel"><h2>Te same produkty w różnych sklepach</h2><p class="mut">Sklepy skracają nazwy po swojemu. ${FIN ? 'Gemini' : 'Claude'} może połączyć takie same produkty, żeby dało się porównać ceny. Wysyłam tylko nazwy.</p><div class="row">${act('samego', ui.sameBusy ? 'Dopasowuję…' : 'Dopasuj produkty', { disabled: !!ui.sameBusy })}${Object.keys(S.same).length ? act('same0', 'Rozłącz wszystkie', {}, 'gh') : ''}</div></section>` : ''}`;
+  },
+  lista() {
+    const G = listSug(), O = S.lista.own, left = G.filter(p => !p.ok), row = (id, a, v, on, n, s, x) => `<div class="li" style="grid-template-columns:52px minmax(0,1fr) 44px"><span class="sw1"><input type="checkbox" id="${esc(id)}" data-a="${a}" data-v="${esc(v)}"${on ? ' checked' : ''} aria-label="${esc(n)}: kupione"></span><span${on ? ' class="mut"' : ''}>${esc(n)}${s ? `<small class="mut" style="display:block">${s}</small>` : ''}</span>${x}</div>`;
+    return `<section class="panel"><div class="head"><h2>Do kupienia</h2>${left.length ? `<span class="mut">stałe rzeczy ok. ${zl(sum(left, p => p.typ))}</span>` : ''}</div>
+    <div class="row" style="flex-wrap:nowrap"><input id="k-buy" data-keep="buy" data-go="lsown" autocomplete="off" value="${esc(keep('buy'))}" placeholder="Dopisz, np. papier do pieczenia" aria-label="Dopisz do listy" style="flex:1;min-width:0">${act('lsown', 'Dodaj')}</div>
+    <div class="list">${O.map(o => row('lo-' + o.id, 'lsok', o.id, o.ok, o.n, '', act('lsdel', '✕', { 'data-v': o.id, 'aria-label': 'Usuń: ' + o.n }, 'ic gh'))).join('')}${G.map(p => row('ls-' + p.k, 'lssug', p.k, p.ok, p.n, `zwykle co ${p.every} ${plur(p.every, 'dzień', 'dni', 'dni')}, ostatnio ${dg(p.last)}, ${nf2.format(p.p?.best ? p.p.best.u : p.obs.at(-1).u)} w: ${esc(p.p?.best ? p.p.best.shop : p.shop)}`, act('lsskip', '✕', { 'data-v': p.k, 'aria-label': 'Tym razem nie: ' + p.n }, 'ic gh'))).join('')}</div>
+    ${O.length || G.length ? `<div class="row">${act('lsshare', 'Wyślij listę')}${O.some(o => o.ok) ? act('lsclear', 'Usuń kupione', {}, 'gh') : ''}</div>` : ''}
+    <p class="sm mut">${G.length ? 'Podpowiadam rzeczy, które kupujesz regularnie i których termin właśnie wypada. ✕ odkłada produkt do następnego razu.' : 'Gdy kupisz coś w trzech różnych dniach, zacznę podpowiadać, kiedy pewnie znów się przyda.'}</p></section>`;
+  },
+  gwarancje() {
+    const now = iso(), L = [...S.gwar].sort((a, b) => (gwEnd(a) || '9') < (gwEnd(b) || '9') ? -1 : 1), live = g => { const e = [gwEnd(g), gwRet(g)].filter(Boolean); return !e.length || e.some(d => d >= now); }, one = g => { const e = gwEnd(g), z = gwRet(g); return `<button type="button" class="li item" data-a="dlg" data-v="gwar" data-i="${esc(g.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(g.n)}<small>${esc([g.shop, g.d ? `${dg(g.d)} ${g.d.slice(0, 4)}` : '', g.foto ? 'zdjęcie' : ''].filter(Boolean).join(', '))}</small></span><span class="r">${z && z >= now ? `<small class="${daysTo(z) < 4 ? 'bad' : ''}">zwrot: ${until(z)}</small>` : ''}<small>${e ? e >= now ? `do ${dg(e)} ${e.slice(0, 4)}` : 'po gwarancji' : 'bez terminu'}</small></span></button>`; }, A1 = L.filter(live), Z = L.filter(g => !live(g));
+    return `<section class="panel"><div class="head"><h2>Gwarancje i zwroty</h2>${act('gwadd', 'Dodaj')}</div>${A1.length ? `<div class="list">${A1.map(one).join('')}</div>` : '<p class="mut">Dodaj sprzęt, buty czy meble. Przypomnę w „Do zrobienia”, gdy kończy się czas na zwrot albo gwarancja.</p>'}${Z.length ? `<h3>Po terminie</h3><div class="list">${Z.map(one).join('')}</div>` : ''}</section>`;
+  }
+};
+// zdjęcie dowodu zakupu: zmniejszone, żeby zmieściło się w jednym dokumencie bazy
+async function shrink(f) {
+  if ((await f.slice(0, 5).text()).startsWith('%PDF')) { const p = await R.pdf(f, 1); if (!p.images?.length) throw { code: 'image_rejected' }; f = p.images[0]; }
+  let b; try { b = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) { throw { code: 'image_rejected' }; }
+  for (const [w, q] of [[1600, .72], [1300, .6], [1000, .5]]) { const k = Math.min(1, w / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); const s = c.toDataURL('image/jpeg', q); if (s.length < 7e5) return s; }
+  throw { code: 'image_rejected' };
+}
+async function gwPhoto(f) {
+  const id = ui.dlg?.id; if (!f || !id || ui.gwBusy) return; ui.gwBusy = true; render();
+  try { const s = await shrink(f); await FIN.photo.set(id, s); (ui.foto ||= {})[id] = s; ui.gwBusy = false; edit(s => { const g = s.gwar.find(q => q.id === id); if (g) g.foto = Date.now(); }, 'Zdjęcie zapisane.'); }
+  catch (e) { ui.gwBusy = false; render(); toast(e?.code === 'image_rejected' ? RCERR.image_rejected || 'Nie umiem otworzyć tego pliku.' : 'Zdjęcie się nie zapisało. Spróbuj ponownie.'); }
+}
 function versusPanel(l) {
   const s = S.settings, ov = Engine.rule(l.L.over || {}, l.L.first, l.L.first), mon = s.cmpMon ?? ov, q = { once: s.cmpOnce, mon, dep: s.cmpDep, fee: s.cmpFee, months: (+s.cmpYrs || 5) * 12 }, any = +q.once > 0 || mon > 0, v = any && l.base.length ? Insights.versus(l.base, q) : null, e = v ? Insights.even(l.base, q) : 0, d = v ? v.over - v.save : 0, has = s.cmpDep != null, yr = v && (v.months < q.months ? `${v.months} mies., bo wtedy kredyt byłby spłacony` : `${s.cmpYrs} ${plur(+s.cmpYrs, 'roku', 'latach', 'latach')}`);
   return `<section class="panel"><h2>Nadpłacać czy odkładać?</h2><div class="form">${F('Jednorazowo', inp('settings.cmpOnce'))}${F('Co miesiąc', inp('settings.cmpMon', { t: 'opt', ph: n0(ov) }))}${F('Lokata lub konto (% rocznie)', inp('settings.cmpDep', { t: 'opt', ph: 'wpisz' }))}${F('Prowizja za nadpłatę (%)', inp('settings.cmpFee'))}${F('Po ilu latach', sel('settings.cmpYrs', [1, 2, 3, 5, 7, 10, 15].map(k => [k, k]), 'Po ilu latach'))}</div>
@@ -813,6 +876,16 @@ const D = {
   qa() {
     const L = ui.qa || [], cs = [...rcCats().map(q => [q.id, q.name]), ['poza', 'Poza planem']];
     return `${dh('Sprawdź i zapisz')}${L.map((x, i) => `<div class="qr"><div class="form">${F('Na co', `<input id="qa-n-${i}" data-qa="${i}" data-k="n" value="${esc(x.n)}">`)}${F('Kwota', `<input class="n" inputmode="decimal" id="qa-a-${i}" data-qa="${i}" data-k="amt" value="${nfi.format(x.amt)}">`)}${F('Kiedy', DATE('qa-d-' + i, x.d, 'Data', { 'data-qa': i, 'data-k': 'd' }))}${F('Kategoria', `<select id="qa-c-${i}" data-qa="${i}" data-k="c" data-v="${esc(x.c)}">${cs.map(([v, t]) => opt(v, t, x.c)).join('')}</select>`)}</div>${x.my != null ? `<p class="mut">Twoja część: ${nf2.format(x.my)} zł${x.who ? `, resztę oddaje ${esc(x.who)}` : ''}.</p>` : ''}<div class="row">${act('qadel', 'Usuń', { 'data-v': i }, 'gh')}</div></div>`).join('')}<div class="row">${act('qasave', `Zapisz ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}`, {}, 'pri')}<span class="mut nw">${nf2.format(sum(L, x => x.my ?? x.amt))} zł</span></div>`;
+  },
+  gwar({ id }) {
+    const g = S.gwar.find(q => q.id === id); if (!g) return ''; const p = 'gwar.#' + id, e = gwEnd(g), z = gwRet(g), ft = ui.foto?.[id], now = iso();
+    if (g.foto && FIN && ft === undefined) { (ui.foto ||= {})[id] = null; FIN.photo.get(id).then(s => { ui.foto[id] = s || ''; if (ui.dlg?.id === id) render(); }, () => { delete ui.foto[id]; }); }
+    const src = g.k && receipts().find(q => q.k === g.k);
+    return `${dh(esc(g.n))}${src && src.it.length > 1 ? F('Który produkt z paragonu', `<select id="gw-it" data-gwit="${esc(id)}" data-v="" aria-label="Produkt">${opt('', 'wybierz', '')}${src.it.map((l, i) => opt(i, `${l.n}, ${nf2.format(l.a)}`, '')).join('')}</select>`) : ''}
+    <div class="form">${F('Nazwa', txt(p + '.n'))}${F('Sklep', txt(p + '.shop', 'Sklep'))}${F('Kupione', DATE('gw-d', g.d, 'Kupione', { 'data-d': p + '.d' }))}${F('Cena', inp(p + '.amt'))}${F('Gwarancja lub rękojmia', sel(p + '.mies', [[0, 'brak'], [6, '6 miesięcy'], [12, 'rok'], [24, '2 lata'], [36, '3 lata'], [60, '5 lat'], [120, '10 lat']], 'Gwarancja'))}${F('Zwrot', sel(p + '.dni', [[0, 'nie dotyczy'], [14, '14 dni'], [30, '30 dni'], [60, '60 dni'], [100, '100 dni']], 'Zwrot'))}</div>
+    ${e || z ? `<p>${[z ? `Zwrot do <b>${dg(z)} ${z.slice(0, 4)}</b>${z >= now ? ` (${until(z)})` : ''}` : '', e ? `Gwarancja do <b>${dg(e)} ${e.slice(0, 4)}</b>` : ''].filter(Boolean).join('. ')}.</p>` : ''}${F('Notatka', txt(p + '.note', 'Notatka'))}
+    ${FIN ? `${ft ? `<img class="gwf" src="${esc(ft)}" alt="Dowód zakupu: ${esc(g.n)}">` : g.foto ? `<p class="mut">${ft === '' ? 'Nie ma tu tego zdjęcia.' : 'Wczytuję zdjęcie…'}</p>` : ''}<div class="row"><label class="btn">${ui.gwBusy ? 'Zapisuję…' : g.foto ? 'Zmień zdjęcie' : 'Dodaj zdjęcie paragonu'}<input type="file" id="gw-f" data-gwf="1" accept="image/*,.pdf,application/pdf"></label></div>` : ''}
+    <div class="row">${act('close', 'Gotowe', {}, 'pri')}${act('gwdel', 'Usuń', { 'data-v': id }, 'gh')}</div>`;
   },
   hrs({ id, m }) {
     const k = S.contracts.find(q => q.id === id), L = ui.hrs; if (!k) return '';
@@ -1043,6 +1116,31 @@ const A = {
   rcagain: d => { const q = ui.rc.find(z => z.id === d.v); q.st = RF[d.v] ? 'wait' : 'err'; if (!RF[d.v]) q.msg = 'Strona się odświeżyła. Wybierz plik jeszcze raz.'; render(); rcRead(); },
   txall: () => { ui.txAll = !ui.txAll; render(); },
   mjed: () => { ui.ed = !ui.ed; render(); },
+  zk: d => { ui.zk = d.v; render(); scrollTo(0, 0); },
+  zo: d => { ui.zo = ui.zo === d.v ? null : d.v; render(); },
+  zmore: () => { ui.zn = (ui.zn || 15) + 30; render(); },
+  pmore: () => { ui.pn = (ui.pn || 30) + 50; render(); },
+  lsown: d => {
+    const n = (d.n || keep('buy')).trim().slice(0, 80); if (!n) return; if (!d.n) drop('buy');
+    if (S.lista.own.some(o => !o.ok && Insights.fold(o.n) === Insights.fold(n))) return toast('To już jest na liście.');
+    edit(s => { s.lista.own = s.lista.own.filter(o => Insights.fold(o.n) !== Insights.fold(n)); s.lista.own.push({ id: uid(), n }); }, `Na liście: ${n}.`);
+  },
+  lsok: d => edit(s => { const o = s.lista.own.find(q => q.id === d.v); if (o.ok) delete o.ok; else o.ok = 1; }),
+  lsdel: d => edit(s => { s.lista.own = s.lista.own.filter(q => q.id !== d.v); }, 'Usunięte z listy.'),
+  lsclear: () => edit(s => { s.lista.own = s.lista.own.filter(q => !q.ok); }, 'Kupione usunięte z listy.'),
+  lssug: d => edit(s => { if (s.lista.ok[d.v] === iso()) delete s.lista.ok[d.v]; else s.lista.ok[d.v] = iso(); }),
+  lsskip: d => { const p = listSug().find(q => q.k === d.v); edit(s => { s.lista.skip[d.v] = addD(iso(), p?.every || 7); }, 'Przypomnę następnym razem.'); },
+  lsnever: d => edit(s => { s.lista.skip[d.v] = '9999'; }, 'Nie będę tego podpowiadać.'),
+  lsback: d => edit(s => { delete s.lista.skip[d.v]; }, 'Znów będę to podpowiadać.'),
+  lsshare: async () => {
+    const t = [...S.lista.own.filter(o => !o.ok).map(o => o.n), ...listSug().filter(p => !p.ok).map(p => p.n)].map(n => '- ' + n).join('\n'); if (!t) return toast('Wszystko już kupione.');
+    try { if (navigator.share) await navigator.share({ title: 'Lista zakupów', text: t }); else { await navigator.clipboard.writeText(t); toast('Lista skopiowana.'); } } catch (e) { if (e?.name !== 'AbortError') toast('Nie udało się wysłać listy.'); }
+  },
+  gwadd: d => {
+    const g = d.k && receipts().find(q => q.k === d.k), one = g?.it.length === 1 ? g.it[0] : null, id = uid();
+    edit(s => s.gwar.push({ id, n: one?.n || (g ? 'Zakup: ' + g.shop : 'Nowa rzecz'), shop: g?.shop || '', d: g?.d || iso(), amt: R.r2(one?.a ?? g?.sum ?? 0), mies: 24, dni: 0, note: '', ...(g ? { k: g.k } : {}) })); open({ t: 'gwar', id });
+  },
+  gwdel: d => { ui.dlg = null; edit(s => { s.gwar = s.gwar.filter(q => q.id !== d.v); }, 'Usunięte.'); if (FIN) setTimeout(() => { if (!S.gwar.some(q => q.id === d.v)) FIN.photo.del(d.v); }, 60000); }, // minuta na „Cofnij”
   sumtab: d => { ui.sum = d.v; if (view() === 'podsumowanie') render(); else A.go({ v: 'podsumowanie' }); },
   help: () => { help = !help; try { localStorage.setItem('fin-help', help ? '1' : ''); } catch (e) { } render(); },
   spall: () => { ui.spAll = !ui.spAll; render(); }, tdall: () => { ui.tdAll = !ui.tdAll; render(); },
@@ -1258,6 +1356,8 @@ document.addEventListener('change', e => {
     const all = [...t.files]; t.value = ''; return take(all);
   }
   if (d.rq) { const q = ui.rc.find(z => z.id === d.rq); if (d.i != null) { q.lines[+d.i].c = t.value; t.dataset.v = t.value; } else if (t.value) { q[d.k] = t.value; t._done = true; } return render(); }
+  if (d.gwf) { const f = t.files[0]; t.value = ''; return gwPhoto(f); }
+  if (d.gwit) { const g = S.gwar.find(q => q.id === d.gwit), l = t.value !== '' && receipts().find(q => q.k === g.k)?.it[+t.value]; t._done = true; if (l) edit(s => { const x = s.gwar.find(q => q.id === d.gwit); x.n = l.n; x.amt = l.a; }); return; }
   if (d.aif) { const f = t.files[0]; t.value = ''; return aiTake(d.aif, f); }
   if (d.kr) { t._done = true; return render(); }
   if (d.qa != null) { const x = ui.qa[+d.qa]; if (d.k === 'amt') { const v = num(t.value); if (v > 0) { x.amt = R.r2(v); if (x.my >= x.amt) { delete x.my; delete x.who; } } t._done = true; } else if (t.value) x[d.k] = t.value; return render(); }

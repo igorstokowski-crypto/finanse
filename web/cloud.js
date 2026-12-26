@@ -30,7 +30,9 @@
   // ---------- zapis na urządzeniu ----------
   const idb = new Promise((ok, no) => { const r = indexedDB.open('finanse', 1); r.onupgradeneeded = () => r.result.createObjectStore('fin'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const run = async (mode, f) => { const t = (await idb).transaction('fin', mode), q = f(t.objectStore('fin')); return new Promise((ok, no) => { t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
-  const localAll = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); };
+  const isPic = k => k.startsWith('zdj_'), localRaw = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); }, localAll = async () => Object.fromEntries(Object.entries(await localRaw()).filter(([k]) => !isPic(k)));
+  // Zdjęcia do gwarancji: osobne dokumenty „zdj_…”, pobierane dopiero po otwarciu, żeby nie spowalniały startu.
+  let pic = { set: (id, s) => run('readwrite', q => q.put(s, 'zdj_' + id)), get: id => run('readonly', q => q.get('zdj_' + id)), del: id => run('readwrite', q => q.delete('zdj_' + id)) };
   const pack = o => ({ metadata: { fromCache: false }, docs: Object.keys(o).map(id => ({ id, data: () => ({ v: o[id] }) })) });
   function localDb() {
     useKey(localStorage.getItem('fin-ai') || '');
@@ -49,9 +51,10 @@
       return Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j));
     };
     const sent = p => { let done = false; p.then(() => { done = true; problem = ''; }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
+    pic = { set: async (id, s) => { let bad = null; await Promise.race([col.doc('zdj_' + id).set({ v: s }).catch(e => { bad = e; }), new Promise(r => setTimeout(r, navigator.onLine ? 15000 : 50))]); if (bad) throw bad; }, get: async id => (await col.doc('zdj_' + id).get()).data()?.v, del: id => col.doc('zdj_' + id).delete().catch(() => { }) };
     keep = k => k ? sent(col.doc('klucz').set({ v: k })) : sent(col.doc('klucz').delete());
     return {
-      collection: () => ({ onSnapshot: (f, bad) => col.onSnapshot(q => { const o = {}; let key = ''; q.docs.forEach(d => { if (d.id === 'klucz') { key = d.data().v || ''; return; } const v = read(d); if (v !== undefined) o[d.id] = v; }); if (!q.metadata.fromCache || key) useKey(key); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
+      collection: () => ({ onSnapshot: (f, bad) => col.where(F.FieldPath.documentId(), '<', 'zdj_').onSnapshot(q => { const o = {}; let key = ''; q.docs.forEach(d => { if (d.id === 'klucz') { key = d.data().v || ''; return; } const v = read(d); if (v !== undefined) o[d.id] = v; }); if (!q.metadata.fromCache || key) useKey(key); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
       doc: p => ({ set: x => {
         const id = p.split('/')[1], ref = col.doc(id);
         if (!id.startsWith('tx_')) return sent(ref.set({ v: JSON.stringify(x.v) }));
@@ -65,9 +68,9 @@
   }
   // pierwsze logowanie: dane z urządzenia trafiają na konto, o ile konto jest puste
   async function upload(db) {
-    const L = await localAll(); if (!L.settings?.start) return;
+    const L = await localRaw(); if (!L.settings?.start) return;
     const q = await fs.collection('users').doc(user.uid).collection('fin').get({ source: 'server' }).catch(() => null);
-    if (q && q.empty) { for (const k in L) if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
+    if (q && q.empty) { for (const k in L) if (isPic(k)) await pic.set(k.slice(4), L[k]); else if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
   }
 
   // ---------- logowanie bez wyskakującego okna ----------
@@ -137,6 +140,7 @@
   window.FIN = {
     watchAi: f => { aiSee = f; f(aiApi()); },
     aiKey: async k => { if (k) await gemini(k, 'Odpowiedz samym JSON-em: []'); await keep(k); useKey(k); },
+    photo: { set: (id, s) => pic.set(id, s), get: id => pic.get(id), del: id => pic.del(id) },
     pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,

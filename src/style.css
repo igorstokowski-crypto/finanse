@@ -273,3 +273,5 @@ textarea{width:100%;font:inherit;padding:12px 14px;border:0;border-radius:12px;b
 .big{font-size:calc(18px*var(--fs,1));line-height:1.45}.panel ul{margin:8px 0;padding-left:20px}.panel ul li{margin:4px 0}details{margin-top:10px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mut)}
 .qr{display:grid;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
 @media(max-width:600px){.tax>div{grid-template-columns:minmax(0,1fr) auto;padding:6px 0}.tax>div>span{grid-column:1/-1}}
+.gwf{display:block;max-width:100%;max-height:70vh;border-radius:12px;margin:0 auto}.li .r small{display:block}
+.pr .sub{min-width:0}.pr .sub .row.sp{flex-wrap:nowrap;align-items:baseline;max-width:100%}.pr .sub .row.sp>span:first-child{flex:1 1 0}.pr .sub .row.sp>.nw{flex:none}.pr .sub .row.sp>span:first-child,.li>span{min-width:0;overflow-wrap:anywhere}main .pr .sub button{background:var(--panel);padding:0 14px;min-height:40px;border-radius:10px}.pr .sub>.row:has(>button){margin:8px 0 6px;gap:8px}
