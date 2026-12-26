@@ -147,7 +147,7 @@
     act: async v => {
       if (v === 'in') return CFG.clientId ? goGoogle() : signIn();
       if (v === 'install') { prompt?.prompt(); prompt = null; }
-      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
+      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; localStorage.removeItem('fin-rc'); await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
     }
   };
   window.claude = { use: async n => n === 'db' ? dbReady : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } } : null };

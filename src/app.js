@@ -216,8 +216,8 @@ const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q
 
 const V = {
   zakupy() {
-    const on = ZK[ui.zk] ? ui.zk : 'paragony', L = on === 'paragony' ? receipts() : [], now = today(), t = L.filter(g => g.d.startsWith(now));
-    return `<h1>${t.length ? `Zakupy: ${zl(sum(t, g => g.sum))} w tym miesiącu` : 'Zakupy'}</h1><div class="chips">${Object.entries(ZK).map(([k, n]) => act('zk', n, { 'data-v': k, 'aria-pressed': String(k === on) })).join('')}</div>${ZV[on]()}`;
+    const on = ZK[ui.zk] ? ui.zk : 'paragony', L = on === 'paragony' ? receipts() : [];
+    return `<h1>${L.length ? `Zakupy: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}` : 'Zakupy'}</h1><div class="chips">${Object.entries(ZK).map(([k, n]) => act('zk', n, { 'data-v': k, 'aria-pressed': String(k === on) })).join('')}</div>${ZV[on]()}`;
   },
   zapytaj() {
     if (!ai) return `<h1>Zapytaj</h1><section class="panel"><p class="mut">Do pytań potrzebny jest darmowy klucz Gemini.</p><div class="row">${act('aiset', 'Dodaj klucz', {}, 'pri')}</div></section>`;
@@ -256,7 +256,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     const now = today(), ms0 = Object.keys(S.tx).filter(m => S.tx[m].length).sort()[0] || now, lo = [ms0, now, S.settings.start].sort()[0], m = ui.wm && ui.wm >= lo && ui.wm <= M.add(now, 1) ? ui.wm : now;
     const t = txs(m), out = sum(t, x => x.amt), days = [...new Set(t.map(x => x.d))].sort().reverse(), dshow = ui.txAll ? days : days.filter((d, i) => i < 3 || t.filter(x => x.d > d).length < 14), tip = tips();
     return `<div class="head"><h1>${cap(mn(m))}: wydane ${zl(out)}</h1><div class="row">${act('wm', '‹', { 'data-v': M.add(m, -1), 'aria-label': 'Poprzedni miesiąc', disabled: m <= lo }, 'ic')}${act('wm', '›', { 'data-v': M.add(m, 1), 'aria-label': 'Następny miesiąc', disabled: m > now }, 'ic')}</div></div>
-    <div class="row">${rcBtns()}${bkBtn()}</div>
+    <div class="row">${rcBtns()}${bkBtn()}</div>${rcWait()}
     ${tip.length ? `<section class="panel tips"><h2>Plan rozjeżdża się z wydatkami</h2><div class="list">${tip.map(q => `<div class="li"><span>${esc(q.i.name)}: średnio <b>${n0(q.avg)}</b>, w planie ${n0(q.plan)}<small class="mut" style="display:block">z ${q.n} ${plur(q.n, 'miesiąca', 'miesięcy', 'miesięcy')}</small></span>${act('tip', 'Wpisz ' + n0(q.avg) + ' do planu', { 'data-v': q.i.id, 'data-i': q.avg })}</div>`).join('')}</div><p class="sm mut">Zmiana działa od następnego miesiąca.</p></section>` : ''}
     <div class="two"><section>${days.length ? `<div class="txs">${byDay([...t].reverse().map(x => [x, m]), dshow)}</div>${dshow.length < days.length || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż wszystkie (${t.length})`)}</div>` : ''}` : `<p class="mut">Nic jeszcze nie zapisane w tym miesiącu.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section>
     <div class="rows">${spendPanel(m)}${owePanel()}${todoPanel(m)}</div></div>`;
@@ -597,6 +597,12 @@ function receipts() {
   for (const m in S.tx) for (const x of S.tx[m]) if (x.it?.length || x.rid) { const k = x.rid || x.id, g = G[k] ||= { k, shop: x.shop || 'Sklep', d: x.d, sum: 0, my: 0, parts: [], it: [] }; g.sum += x.full ?? x.amt; g.my += x.amt; g.parts.push({ x, m }); g.it.push(...(x.it || [])); }
   return Object.values(G).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
 }
+// płatności z wyciągów w sklepach, które oddają paragony, a do których paragonu nie ma
+function noRc() {
+  const G = {}; let from = '9', n = 0;
+  for (const x of allTx()) if (x.bid && !x.rid && !x.it?.length) { const s = [['biedronka', 'Biedronka'], ['zabka', 'Żabka'], ['kaufland', 'Kaufland']].find(([k]) => Insights.fold(x.shop || '').includes(k)); if (!s) continue; const g = G[s[1]] ||= [s[1], 0, 0, x.d]; g[1]++; g[2] += x.full ?? x.amt; if (x.d < g[3]) g[3] = x.d; if (x.d < from) from = x.d; n++; }
+  return n ? { n, from, by: Object.values(G).sort((a, b) => b[1] - a[1]) } : null;
+}
 const until = d => { const n = daysTo(d); return n < 0 ? 'minęło ' + dg(d) : n === 0 ? 'dziś ostatni dzień' : `jeszcze ${n} ${plur(n, 'dzień', 'dni', 'dni')}`; };
 const addD = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
 const gwEnd = g => { if (!g.d || !+g.mies) return null; const y = M.add(g.d.slice(0, 7), +g.mies); return `${y}-${D2(Math.min(+g.d.slice(8), dim(y)))}`; }, gwRet = g => g.d && +g.dni ? addD(g.d, +g.dni) : null;
@@ -608,12 +614,13 @@ function listSug() {
 }
 const ZV = {
   paragony() {
-    const L = receipts(), q = Insights.fold(ui.zq || ''), hit = l => q && Insights.fold(l.n).includes(q), all = L.filter(g => !q || Insights.fold(g.shop).includes(q) || g.it.some(hit)), n = ui.zn || 15, sh = {};
-    if (!L.length) return `<section class="panel"><p>Tu zbiorą się wszystkie paragony razem z produktami.</p><div class="row">${rcBtns()}</div></section>`;
+    const L = receipts(), q = Insights.fold(ui.zq || ''), hit = l => q && Insights.fold(l.n).includes(q), all = L.filter(g => !q || Insights.fold(g.shop).includes(q) || g.it.some(hit)), n = ui.zn || 60, sh = {}, miss = noRc();
+    if (!L.length) return `${rcWait()}<section class="panel"><p>Tu zbiorą się wszystkie paragony razem z produktami.</p><div class="row">${rcBtns()}</div></section>`;
     L.forEach(g => { const s = sh[g.shop] ||= [0, 0]; s[0] += g.sum; s[1]++; }); const top5 = Object.entries(sh).sort((a, b) => b[1][0] - a[1][0]).slice(0, 5), found = q ? all.flatMap(g => g.it.filter(hit)) : [];
-    return `<div class="row">${rcBtns()}</div><section class="panel"><input id="zq" data-ui="zq" value="${esc(ui.zq || '')}" placeholder="Szukaj sklepu lub produktu" aria-label="Szukaj sklepu lub produktu">
+    let mon = ''; const head = g => { const m = g.d.slice(0, 7); if (m === mon) return ''; mon = m; const t = all.filter(q => q.d.startsWith(m)); return `<div class="row sp zm"><b>${cap(mn(m))}</b><span class="mut nw">${t.length} ${plur(t.length, 'paragon', 'paragony', 'paragonów')}, ${zl(sum(t, q => q.sum))}</span></div>`; };
+    return `<div class="row">${rcBtns()}</div>${rcWait()}${miss && !q ? `<section class="panel"><h2>Bez paragonu: ${miss.n} ${plur(miss.n, 'zakup', 'zakupy', 'zakupów')} z wyciągu</h2><p>${miss.by.map(([s, k, v, d]) => `${s}: <b>${k}</b> na ${zl(v)}, od ${dg(d)}`).join('<br>')}</p><p class="mut">Rozszerzenie za pierwszym razem pobiera ostatnie 30 dni, a potem 7. Żeby ściągnąć starsze, ustaw w nim „Pobieraj od” na <b>${dg(miss.from)} ${miss.from.slice(0, 4)}</b>. Zapisane już paragony pominę.</p></section>` : ''}<section class="panel"><input id="zq" data-ui="zq" value="${esc(ui.zq || '')}" placeholder="Szukaj sklepu lub produktu" aria-label="Szukaj sklepu lub produktu">
     ${q ? `<p class="mut">${all.length} ${plur(all.length, 'paragon', 'paragony', 'paragonów')}${found.length ? `, znalezione produkty razem ${nf2.format(sum(found, l => l.a))} zł` : ''}.</p>` : ''}
-    <div>${all.slice(0, n).map(g => { const op = ui.zo === g.k, show = op ? g.it : g.it.filter(hit); return `<div class="pr"><button type="button" data-a="zo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(g.shop)}<small>${dg(g.d)} ${g.d.slice(0, 4)}, ${g.it.length} ${plur(g.it.length, 'pozycja', 'pozycje', 'pozycji')}</small></button><span class="r nw"><b>${nf2.format(g.sum)}</b>${g.sum - g.my > .005 ? `<small>moje ${nf2.format(g.my)}</small>` : ''}</span>${show.length || op ? `<div class="sub">${show.map(l => `<div class="row sp"><span>${esc(l.n)}${l.q > 0 && l.q !== 1 ? ` <span class="mut">× ${nfi.format(l.q)}</span>` : ''}</span><span class="nw">${nf2.format(l.a)}</span></div>`).join('')}${op ? `<div class="row">${g.parts.map(({ x, m }) => act('txedit', `Popraw: ${esc(catName(x.cat))} ${nf2.format(x.amt)}`, { 'data-v': x.id, 'data-m': m })).join('')}${act('gwadd', 'Dodaj gwarancję', { 'data-k': g.k })}</div>` : ''}</div>` : ''}</div>`; }).join('') || '<p class="mut">Nic nie pasuje.</p>'}</div>
+    <div>${all.slice(0, n).map(g => { const op = ui.zo === g.k, show = op ? g.it : g.it.filter(hit); return `${head(g)}<div class="pr"><button type="button" data-a="zo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(g.shop)}<small>${dg(g.d)} ${g.d.slice(0, 4)}, ${g.it.length} ${plur(g.it.length, 'pozycja', 'pozycje', 'pozycji')}</small></button><span class="r nw"><b>${nf2.format(g.sum)}</b>${g.sum - g.my > .005 ? `<small>moje ${nf2.format(g.my)}</small>` : ''}</span>${show.length || op ? `<div class="sub">${show.map(l => `<div class="row sp"><span>${esc(l.n)}${l.q > 0 && l.q !== 1 ? ` <span class="mut">× ${nfi.format(l.q)}</span>` : ''}</span><span class="nw">${nf2.format(l.a)}</span></div>`).join('')}${op ? `<div class="row">${g.parts.map(({ x, m }) => act('txedit', `Popraw: ${esc(catName(x.cat))} ${nf2.format(x.amt)}`, { 'data-v': x.id, 'data-m': m })).join('')}${act('gwadd', 'Dodaj gwarancję', { 'data-k': g.k })}</div>` : ''}</div>` : ''}</div>`; }).join('') || '<p class="mut">Nic nie pasuje.</p>'}</div>
     ${all.length > n ? `<div>${act('zmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}</section>
     ${top5.length > 1 && !q ? `<section class="panel"><h2>Gdzie kupujesz</h2><div class="bars">${top5.map(([s, [v, k]]) => bar(`${esc(s)}, ${k} ${plur(k, 'paragon', 'paragony', 'paragonów')}`, zl(v), v / top5[0][1][0] * 100)).join('')}</div></section>` : ''}`;
   },
@@ -1000,8 +1007,15 @@ function top() {
   const eye = hidden ? 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M4 4l16 16' : 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M12 10v4M10 12h4', st = status();
   fill($('top'), ready && !empty ? `<span class="st" role="status">${st === 'Zapisane' ? '<span class="vh">Zapisane</span>' : st}</span>${past.length ? act('undo', '↶', { 'aria-label': 'Cofnij', title: 'Cofnij (Ctrl+Z)' }, 'gh ic') : ''}${next.length ? act('redo', '↷', { 'aria-label': 'Ponów', title: 'Ponów (Ctrl+Shift+Z)' }, 'gh ic') : ''}${ai && FIN ? act('go', ico('zapytaj'), { 'data-v': 'zapytaj', 'aria-label': 'Zapytaj o swoje pieniądze', title: 'Zapytaj' }, 'gh ic') : ''}${act('hide', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${eye}"/></svg>`, { 'aria-label': hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', title: hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', 'aria-pressed': String(hidden) }, 'gh ic')}${act('help', '?', { 'aria-label': 'Podpowiedzi', title: 'Podpowiedzi', 'aria-pressed': String(help) }, 'gh ic')}${act('tx', 'Dodaj wydatek', {}, 'pri')}` : '');
 }
+// Odczytane, a jeszcze niezapisane paragony przetrwają odświeżenie strony (tylko na tym urządzeniu)
+let rcWas = null;
+function rcStash() {
+  if (!FIN) return; const j = JSON.stringify(ui.rc.filter(q => q.st === 'ok'));
+  try { if (rcWas === null) { const L = JSON.parse(localStorage.getItem('fin-rc') || '[]'); if (Array.isArray(L)) ui.rc.unshift(...L.filter(q => q?.id && Array.isArray(q.lines) && !ui.rc.some(z => z.id === q.id))); rcWas = ''; return rcStash(); } if (j !== rcWas) { rcWas = j; if (j === '[]') localStorage.removeItem('fin-rc'); else localStorage.setItem('fin-rc', j); } } catch (e) { rcWas ??= ''; }
+}
+const rcWait = () => { const n = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)).length; return n ? `<div class="note"><span><b>${n} ${plur(n, 'paragon czeka', 'paragony czekają', 'paragonów czeka')} na zapisanie.</b></span>${act('dlg', 'Sprawdź i zapisz', { 'data-v': 'rc' }, 'pri')}</div>` : ''; };
 function render() {
-  if (!ready) return;
+  if (!ready) return; rcStash();
   document.body.dataset.skin = skinOf(); const lt = LIGHT.includes(skinOf()); document.documentElement.style.colorScheme = lt ? 'light' : 'dark'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', SKINS.find(q => q[0] === skinOf())[4]); document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
   const ac = S.settings.accent; document.body.style.cssText = /^#[0-9a-f]{6}$/i.test(ac) ? `--acc:${ac};--on:${lt ? '#ffffff' : '#10201d'}` : '';
   document.body.classList.toggle('hid', hidden);
@@ -1118,7 +1132,7 @@ const A = {
   mjed: () => { ui.ed = !ui.ed; render(); },
   zk: d => { ui.zk = d.v; render(); scrollTo(0, 0); },
   zo: d => { ui.zo = ui.zo === d.v ? null : d.v; render(); },
-  zmore: () => { ui.zn = (ui.zn || 15) + 30; render(); },
+  zmore: () => { ui.zn = (ui.zn || 60) + 100; render(); },
   pmore: () => { ui.pn = (ui.pn || 30) + 50; render(); },
   lsown: d => {
     const n = (d.n || keep('buy')).trim().slice(0, 80); if (!n) return; if (!d.n) drop('buy');
