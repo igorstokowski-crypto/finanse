@@ -608,6 +608,18 @@ function noRc() {
   for (const x of allTx()) if (x.bid && !x.rid && !x.it?.length) { const s = [['biedronka', 'Biedronka'], ['zabka', 'Żabka'], ['kaufland', 'Kaufland']].find(([k]) => Insights.fold(x.shop || '').includes(k)); if (!s) continue; const g = G[s[1]] ||= [s[1], 0, 0, x.d]; g[1]++; g[2] += x.full ?? x.amt; if (x.d < g[3]) g[3] = x.d; if (x.d < from) from = x.d; n++; }
   return n ? { n, from, by: Object.values(G).sort((a, b) => b[1] - a[1]) } : null;
 }
+// produkty z paragonów na dwóch poziomach: konkretny produkt i rodzaj; liczone raz na zmianę danych
+const PC = {}, BAG = /^(opakowan|reklam|torb|torebk|kaucj)/;
+function prodAll() {
+  if (PC.a === S.tx && PC.b === S.prod && PC.c === S.same && PC.d === iso()) return PC.v;
+  const L = rcLines(), M1 = Insights.maps(L, S.prod, S.same), now = iso(), ks = p => [...new Set(p.obs.map(o => Insights.pkey(o.n)))];
+  const TY = Insights.products(L, M1.ty, now), IT = Insights.products(L, M1.it, now), vars = {};
+  for (const p of IT) { p.names = ks(p); p.name = p.n; p.tk = M1.ty[p.names[0]]; p.type = p.tk; vars[p.tk] = (vars[p.tk] || 0) + 1; }
+  for (const p of TY) { p.names = ks(p); p.name = p.k.startsWith('t:') ? cap(S.prod[p.names[0]].t) : p.n; p.tk = p.k; p.vars = vars[p.k] || 1; }
+  const ty = [...new Set(Object.values(S.prod).map(p => p.t).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pl'));
+  Object.assign(PC, { a: S.tx, b: S.prod, c: S.same, d: now }); return PC.v = { L, IT, TY, ty };
+}
+const prodTodo = () => { const N = {}; for (const l of rcLines()) if (l.a > 0 && !/^(kaucja|zakupy$|nieodczytana)/i.test(l.n)) { const k = Insights.pkey(l.n); if (k && !S.prod[k]) N[k] = l.n; } return Object.values(N); };
 const until = d => { const n = daysTo(d); return n < 0 ? 'minęło ' + dg(d) : n === 0 ? 'dziś ostatni dzień' : `jeszcze ${n} ${plur(n, 'dzień', 'dni', 'dni')}`; };
 const addD = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
 const gwEnd = g => { if (!g.d || !+g.mies) return null; const y = M.add(g.d.slice(0, 7), +g.mies); return `${y}-${D2(Math.min(+g.d.slice(8), dim(y)))}`; }, gwRet = g => g.d && +g.dni ? addD(g.d, +g.dni) : null;
@@ -615,7 +627,7 @@ const ZK = { paragony: 'Paragony', produkty: 'Produkty', lista: 'Lista', gwaranc
 // propozycje na listę: to, co kupujesz regularnie i pewnie się kończy
 function listSug() {
   const now = iso(), q = S.lista;
-  return Insights.products(rcLines(), S.same, now).filter(p => p.due && !(q.skip[p.k] > now) && !q.own.some(o => Insights.fold(o.n) === Insights.fold(p.n))).map(p => ({ ...p, ok: !!q.ok[p.k] && q.ok[p.k] > p.last })).filter(p => !p.ok || q.ok[p.k] === now).sort((a, b) => b.late - a.late).slice(0, 25);
+  return prodAll().TY.filter(p => p.due && !BAG.test(Insights.fold(p.name)) && !(q.skip[p.k] > now) && !q.own.some(o => Insights.fold(o.n) === Insights.fold(p.name))).map(p => ({ ...p, n: p.name, ok: !!q.ok[p.k] && q.ok[p.k] > p.last })).filter(p => !p.ok || q.ok[p.k] === now).sort((a, b) => b.late - a.late).slice(0, 25);
 }
 const ZV = {
   paragony() {
@@ -630,22 +642,30 @@ const ZV = {
     ${!q ? recLog() : ''}${top5.length > 1 && !q ? `<section class="panel"><h2>Gdzie kupujesz</h2><div class="bars">${top5.map(([s, [v, k]]) => bar(`${esc(s)}, ${k} ${plur(k, 'paragon', 'paragony', 'paragonów')}`, zl(v), v / top5[0][1][0] * 100)).join('')}</div></section>` : ''}`;
   },
   produkty() {
-    const L = rcLines(), P = Insights.products(L, S.same, iso()), q = Insights.fold(ui.pq || ''), by = ui.ps || 'kwota', f = P.filter(p => (!q || p.obs.some(o => Insights.fold(o.n).includes(q))) && (by !== 'ceny' || p.p?.diff || p.p?.best));
-    const O = { kwota: (a, b) => b.total - a.total, razy: (a, b) => b.days - a.days || b.total - a.total, ceny: (a, b) => Math.abs((b.p.diff || 0) / b.p.last.u) - Math.abs((a.p.diff || 0) / a.p.last.u), nazwa: (a, b) => a.n.localeCompare(b.n, 'pl') };
-    const all = f.sort(O[by] || O.kwota), n = ui.pn || 30, u = o => `${nf2.format(o.u)}${o.kg ? ' za kg' : ''}`, up = P.filter(p => p.p?.diff > .005).length, dn = P.filter(p => p.p?.diff < -.005).length;
-    if (!P.length) return `<section class="panel"><p>Produkty biorę z paragonów.</p><div class="row">${rcBtns()}</div></section>`;
-    return `<section class="panel"><div class="form">${F('Szukaj', `<input id="pq" data-ui="pq" value="${esc(ui.pq || '')}" placeholder="np. kawa" aria-label="Szukaj produktu">`)}${F('Kolejność', `<select id="ps" data-ui="ps" data-v="${by}" aria-label="Kolejność">${[['kwota', 'najwięcej wydane'], ['razy', 'najczęściej kupowane'], ['ceny', 'zmiany cen'], ['nazwa', 'według nazwy']].map(([v, t]) => opt(v, t, by)).join('')}</select>`)}</div>
-    <p class="mut">${P.length} ${plur(P.length, 'produkt', 'produkty', 'produktów')}.${up + dn ? ` Zdrożało ${up}, potaniało ${dn}.` : ''}</p>
-    <div>${all.slice(0, n).map(p => { const op = ui.prow === p.k, d = p.p?.diff, us = p.obs.map(o => o.u), lo = Math.min(...us), hi = Math.max(...us); return `<div class="pr"><button type="button" data-a="prow" data-v="${esc(p.k)}" aria-expanded="${op}">${esc(p.n)}<small>${p.days} ${plur(p.days, 'zakup', 'zakupy', 'zakupów')}, ostatnio ${dg(p.last)}</small></button><span class="r nw"><b>${by === 'ceny' ? u(p.p.last) : nf2.format(p.total)}</b>${d ? `<small class="${d > 0 ? 'bad' : 'good'}">cena ${d > 0 ? '+' : '−'}${nf2.format(Math.abs(d))} (${Math.round(Math.abs(d) / p.p.prev.u * 100)}%)</small>` : ''}</span>${p.p?.best ? `<small class="good" style="grid-column:1/-1">Taniej: ${esc(p.p.best.shop)}, ${u(p.p.best)} (${dg(p.p.best.d)})</small>` : ''}
-      ${op ? `<div class="sub"><p>Razem <b>${nf2.format(p.total)} zł</b>${p.every ? `, zwykle co ${p.every} ${plur(p.every, 'dzień', 'dni', 'dni')}` : ''}.${hi - lo > .005 ? ` Cena od ${nf2.format(lo)} do ${nf2.format(hi)}.` : ''}</p>${[...p.obs].reverse().slice(0, 20).map(o => `<div class="row sp"><span>${dg(o.d)} ${o.d.slice(0, 4)}, ${esc(o.shop)}</span><span class="nw">${u(o)}</span></div>`).join('')}<div class="row">${act('lsown', 'Dodaj do listy', { 'data-n': p.n })}${S.lista.skip[p.k] === '9999' ? act('lsback', 'Znów proponuj na listę', { 'data-v': p.k }, 'gh') : p.every ? act('lsnever', 'Nie proponuj na listę', { 'data-v': p.k }, 'gh') : ''}</div></div>` : ''}</div>`; }).join('') || `<p class="mut">${by === 'ceny' && !q ? 'Zmiany cen pokażą się, gdy ten sam produkt trafi się na dwóch paragonach.' : 'Nie ma takiego produktu.'}</p>`}</div>
-    ${all.length > n ? `<div>${act('pmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}<p class="sm mut">Ceny za sztukę lub kilogram, już po rabatach.</p></section>
-    ${ai ? `<section class="panel"><h2>Te same produkty w różnych sklepach</h2><p class="mut">Sklepy skracają nazwy po swojemu. ${FIN ? 'Gemini' : 'Claude'} może połączyć takie same produkty, żeby dało się porównać ceny. Wysyłam tylko nazwy.</p><div class="row">${act('samego', ui.sameBusy ? 'Dopasowuję…' : 'Dopasuj produkty', { disabled: !!ui.sameBusy })}${Object.keys(S.same).length ? act('same0', 'Rozłącz wszystkie', {}, 'gh') : ''}</div></section>` : ''}`;
+    const { L, IT, TY, ty } = prodAll(), q = Insights.fold(ui.pq || ''), by = ui.ps || 'kwota', solo = by === 'ceny' || ui.pv === 'osobno', todo = prodTodo().length;
+    if (!IT.length) return `<section class="panel"><p>Produkty biorę z paragonów.</p><div class="row">${rcBtns()}</div></section>`;
+    const hit = p => (!q || Insights.fold(p.name || '').includes(q) || p.obs.some(o => Insights.fold(o.n).includes(q) || (S.prod[Insights.pkey(o.n)]?.m && Insights.fold(S.prod[Insights.pkey(o.n)].m).includes(q)))) && (!ui.pt || !solo || p.type === ui.pt);
+    const P = solo ? IT : TY, f = P.filter(p => hit(p) && (by !== 'ceny' || p.p?.diff || p.p?.best));
+    const O = { kwota: (a, b) => b.total - a.total, razy: (a, b) => b.days - a.days || b.total - a.total, ceny: (a, b) => Math.abs((b.p.diff || 0) / b.p.last.u) - Math.abs((a.p.diff || 0) / a.p.last.u), nazwa: (a, b) => a.name.localeCompare(b.name, 'pl') };
+    const all = f.sort(O[by] || O.kwota), n = ui.pn || 30, u = o => { const z = Insights.per(o, S.prod); return `${nf2.format(o.u)}${o.kg ? ' za kg' : z ? ` (${nf2.format(z[0])} za ${z[1]})` : ''}`; }, up = IT.filter(p => p.p?.diff > .005).length, dn = IT.filter(p => p.p?.diff < -.005).length;
+    const list = p => [...p.obs].reverse().slice(0, 15).map(o => `<div class="row sp"><span>${dg(o.d)} ${o.d.slice(0, 4)}, ${esc(o.shop)}${p.names.length > 1 ? `<small class="mut" style="display:block">${esc(o.n)}</small>` : ''}</span><span class="nw">${u(o)}</span></div>`).join('');
+    const btns = p => `<div class="row">${act('lsown', 'Dodaj do listy', { 'data-n': p.name })}${S.lista.skip[p.tk] === '9999' ? act('lsback', 'Znów proponuj na listę', { 'data-v': p.tk }, 'gh') : p.every && !solo ? act('lsnever', 'Nie proponuj na listę', { 'data-v': p.tk }, 'gh') : ''}</div>`;
+    const kinds = p => { const V1 = IT.filter(x => x.tk === p.k).sort((a, b) => b.total - a.total), lim = addD(iso(), -240), B = {}; for (const o of p.obs) if (o.d >= lim) { const z = Insights.per(o, S.prod); if (z) (B[z[1]] ||= []).push([z[0], o]); } const [unit, X] = Object.entries(B).sort((a, b) => b[1].length - a[1].length)[0] || [], c = X?.length > 1 && X.sort((a, b) => a[0] - b[0])[0], shops = {}; (X || []).forEach(([v, o]) => (shops[o.shop] ||= []).push(v));
+      const S1 = Object.entries(shops).map(([s, v]) => [s, sum(v, z => z) / v.length, v.length]).sort((a, b) => a[1] - b[1]);
+      return `${c ? `<p>Najtaniej: <b>${nf2.format(c[0])} zł za ${unit}</b>, ${esc(c[1].shop)}, ${esc(c[1].n)} (${dg(c[1].d)})</p>` : ''}${S1.length > 1 ? `<p class="mut">Średnio za ${unit}: ${S1.map(([s, v]) => `${esc(s)} ${nf2.format(v)}`).join(', ')}</p>` : ''}${V1.length > 1 ? V1.slice(0, 12).map(x => `<div class="row sp"><span>${esc(x.name)}<small class="mut" style="display:block">${x.days} ${plur(x.days, 'zakup', 'zakupy', 'zakupów')}, ostatnio ${u(x.obs.at(-1))}, ${esc(x.shop)}</small></span><span class="nw">${nf2.format(x.total)}</span></div>`).join('') + `<div class="row">${act('ptype', V1.length > 12 ? `Zobacz wszystkie osobno (${V1.length})` : 'Popraw albo rozdziel', { 'data-v': p.k })}</div>` : list(p) + `<div class="row">${act('ptype', 'Popraw', { 'data-v': p.k })}</div>`}`; };
+    const edits = p => `<div class="form">${F('Rodzaj', `<input id="pt-${esc(p.k)}" list="ptypes" data-prt="${esc(p.k)}" autocomplete="off" value="${esc(S.prod[p.names[0]]?.t || '')}" placeholder="np. mleko">`)}${F('To samo co', `<select id="pj-${esc(p.k)}" data-prj="${esc(p.k)}" data-v="" aria-label="Połącz z innym produktem">${opt('', 'wybierz, żeby połączyć', '')}${IT.filter(x => x.k !== p.k && x.tk === p.tk).slice(0, 80).map(x => opt(x.k, `${x.name}, ${x.shop}`, '')).join('')}</select>`)}</div>${p.names.length > 1 ? `<div class="row">${act('psplit', `Rozdziel (${p.names.length} nazwy)`.replace('nazwy', plur(p.names.length, 'nazwa', 'nazwy', 'nazw')), { 'data-v': p.k }, 'gh')}</div>` : ''}`;
+    return `${ui.tidy ? tidyNote() : todo ? `<div class="note"><span><b>${todo} ${plur(todo, 'produkt czeka', 'produkty czekają', 'produktów czeka')} na uporządkowanie.</b><br>${ai ? `${FIN ? 'Gemini' : 'Claude'} dopisze rodzaj, markę i wielkość. Wysyłam tylko nazwy.` : 'Do tego potrzebny jest darmowy klucz Gemini w Ustawieniach.'}</span>${ai ? act('sorts', 'Uporządkuj produkty', {}, 'pri') : ''}</div>` : ''}
+    <section class="panel"><div class="form">${F('Szukaj', `<input id="pq" data-ui="pq" value="${esc(ui.pq || '')}" placeholder="np. kawa albo marka" aria-label="Szukaj produktu">`)}${F('Pokaż', `<select id="pv" data-ui="pv" data-v="${solo ? 'osobno' : 'rodzaje'}" aria-label="Pokaż">${opt('rodzaje', 'rodzajami, np. mleko', solo ? 'osobno' : 'rodzaje')}${opt('osobno', 'każdy produkt osobno', solo ? 'osobno' : 'rodzaje')}</select>`)}${F('Kolejność', `<select id="ps" data-ui="ps" data-v="${by}" aria-label="Kolejność">${[['kwota', 'najwięcej wydane'], ['razy', 'najczęściej kupowane'], ['ceny', 'zmiany cen'], ['nazwa', 'według nazwy']].map(([v, t]) => opt(v, t, by)).join('')}</select>`)}</div>
+    <p class="mut">${solo ? `${IT.length} ${plur(IT.length, 'produkt', 'produkty', 'produktów')}.` : `${TY.length} ${plur(TY.length, 'rodzaj', 'rodzaje', 'rodzajów')}, ${IT.length} ${plur(IT.length, 'produkt', 'produkty', 'produktów')}.`}${up + dn ? ` Zdrożało ${up}, potaniało ${dn}.` : ''}</p>${ui.pt && solo ? `<div class="row"><span>Tylko: <b>${esc(TY.find(t => t.k === ui.pt)?.name || '')}</b></span>${act('ptype', 'Pokaż wszystkie', { 'data-v': '' }, 'gh')}</div>` : ''}<datalist id="ptypes">${ty.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
+    <div>${all.slice(0, n).map(p => { const op = ui.prow === p.k, d = solo && p.p?.diff, us = p.obs.map(o => o.u), lo = Math.min(...us), hi = Math.max(...us); return `<div class="pr"><button type="button" data-a="prow" data-v="${esc(p.k)}" aria-expanded="${op}">${esc(p.name)}<small>${p.days} ${plur(p.days, 'zakup', 'zakupy', 'zakupów')}, ostatnio ${dg(p.last)}${!solo && p.vars > 1 ? `, ${p.vars} ${plur(p.vars, 'produkt', 'produkty', 'produktów')}` : ''}</small></button><span class="r nw"><b>${by === 'ceny' ? u(p.p.last) : nf2.format(p.total)}</b>${d ? `<small class="${d > 0 ? 'bad' : 'good'}">cena ${d > 0 ? '+' : '−'}${nf2.format(Math.abs(d))} (${Math.round(Math.abs(d) / p.p.prev.u * 100)}%)</small>` : ''}</span>${solo && p.p?.best ? `<small class="good" style="grid-column:1/-1">Taniej: ${esc(p.p.best.shop)}, ${u(p.p.best)} (${dg(p.p.best.d)})</small>` : ''}
+      ${op ? `<div class="sub"><p>Razem <b>${nf2.format(p.total)} zł</b>${p.every ? `, zwykle co ${p.every} ${plur(p.every, 'dzień', 'dni', 'dni')}` : ''}.${(solo || p.vars === 1) && hi - lo > .005 ? ` Cena od ${nf2.format(lo)} do ${nf2.format(hi)}.` : ''}</p>${solo ? list(p) + edits(p) : kinds(p)}${btns(p)}</div>` : ''}</div>`; }).join('') || `<p class="mut">${by === 'ceny' && !q ? 'Zmiany cen pokażą się, gdy ten sam produkt trafi się na dwóch paragonach.' : 'Nie ma takiego produktu.'}</p>`}</div>
+    ${all.length > n ? `<div>${act('pmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}<p class="sm mut">Ceny za sztukę lub kilogram, już po rabatach.</p></section>`;
   },
   lista() {
     const G = listSug(), O = S.lista.own, left = G.filter(p => !p.ok), row = (id, a, v, on, n, s, x) => `<div class="li" style="grid-template-columns:52px minmax(0,1fr) 44px"><span class="sw1"><input type="checkbox" id="${esc(id)}" data-a="${a}" data-v="${esc(v)}"${on ? ' checked' : ''} aria-label="${esc(n)}: kupione"></span><span${on ? ' class="mut"' : ''}>${esc(n)}${s ? `<small class="mut" style="display:block">${s}</small>` : ''}</span>${x}</div>`;
     return `<section class="panel"><div class="head"><h2>Do kupienia</h2>${left.length ? `<span class="mut">stałe rzeczy ok. ${zl(sum(left, p => p.typ))}</span>` : ''}</div>
     <div class="row" style="flex-wrap:nowrap"><input id="k-buy" data-keep="buy" data-go="lsown" autocomplete="off" value="${esc(keep('buy'))}" placeholder="Dopisz, np. papier do pieczenia" aria-label="Dopisz do listy" style="flex:1;min-width:0">${act('lsown', 'Dodaj')}</div>
-    <div class="list">${O.map(o => row('lo-' + o.id, 'lsok', o.id, o.ok, o.n, '', act('lsdel', '✕', { 'data-v': o.id, 'aria-label': 'Usuń: ' + o.n }, 'ic gh'))).join('')}${G.map(p => row('ls-' + p.k, 'lssug', p.k, p.ok, p.n, `zwykle co ${p.every} ${plur(p.every, 'dzień', 'dni', 'dni')}, ostatnio ${dg(p.last)}, ${nf2.format(p.p?.best ? p.p.best.u : p.obs.at(-1).u)} w: ${esc(p.p?.best ? p.p.best.shop : p.shop)}`, act('lsskip', '✕', { 'data-v': p.k, 'aria-label': 'Tym razem nie: ' + p.n }, 'ic gh'))).join('')}</div>
+    <div class="list">${O.map(o => row('lo-' + o.id, 'lsok', o.id, o.ok, o.n, '', act('lsdel', '✕', { 'data-v': o.id, 'aria-label': 'Usuń: ' + o.n }, 'ic gh'))).join('')}${G.map(p => row('ls-' + p.k, 'lssug', p.k, p.ok, p.n, `zwykle co ${p.every} ${plur(p.every, 'dzień', 'dni', 'dni')}, ostatnio ${dg(p.last)}: ${esc(p.obs.at(-1).n)}, ${nf2.format(p.obs.at(-1).u)}, ${esc(p.shop)}`, act('lsskip', '✕', { 'data-v': p.k, 'aria-label': 'Tym razem nie: ' + p.n }, 'ic gh'))).join('')}</div>
     ${O.length || G.length ? `<div class="row">${act('lsshare', 'Wyślij listę')}${O.some(o => o.ok) ? act('lsclear', 'Usuń kupione', {}, 'gh') : ''}</div>` : ''}
     <p class="sm mut">${G.length ? 'Podpowiadam rzeczy, które kupujesz regularnie i których termin właśnie wypada. ✕ odkłada produkt do następnego razu.' : 'Gdy kupisz coś w trzech różnych dniach, zacznę podpowiadać, kiedy pewnie znów się przyda.'}</p></section>`;
   },
@@ -1050,7 +1070,7 @@ function rcStash() {
   if (!FIN) return; const j = JSON.stringify(ui.rc.filter(q => q.st === 'ok'));
   try { if (rcWas === null) { const L = JSON.parse(localStorage.getItem('fin-rc') || '[]'); if (Array.isArray(L)) ui.rc.unshift(...L.filter(q => q?.id && Array.isArray(q.lines) && !ui.rc.some(z => z.id === q.id))); rcWas = ''; return rcStash(); } if (j !== rcWas) { rcWas = j; if (j === '[]') localStorage.removeItem('fin-rc'); else localStorage.setItem('fin-rc', j); } } catch (e) { rcWas ??= ''; }
 }
-const tidyNote = () => ui.tidy ? `<div class="note" role="status"><span><b>Rozpoznaję produkty w tle: ${ui.tidy.p}%</b>${ui.tidy.w ? '<br>Gemini kazało chwilę poczekać, zaraz ruszam dalej.' : ''}</span></div>` : '';
+const tidyNote = () => ui.tidy ? `<div class="note" role="status"><span><b>${ui.tidy.t || 'Rozpoznaję produkty'} w tle: ${ui.tidy.p}%</b>${ui.tidy.w ? '<br>Gemini kazało chwilę poczekać, zaraz ruszam dalej.' : ''}</span></div>` : '';
 const rcWait = () => { if (ui.tidy) return tidyNote(); if (ui.recv) return `<div class="note" role="status"><span><b>Rozpoznaję produkty z nowych paragonów: ${ui.recv.p}%</b></span></div>`; const n = rcOks().length; return n ? `<div class="note"><span><b>${n} ${plur(n, 'paragon czeka', 'paragony czekają', 'paragonów czeka')} na zapisanie.</b></span>${act('dlg', 'Sprawdź i zapisz', { 'data-v': 'rc' }, 'pri')}</div>` : ''; };
 function render() {
   if (!ready) return; rcStash();
@@ -1135,7 +1155,7 @@ const A = {
     const q = (d.q || keep('ask')).trim().slice(0, 400); if (!q || ui.asking || !S.settings.aiMoney) return; if (!d.q) drop('ask');
     const c = askCtx(), z = { q }; (ui.chat ||= []).push(z); ui.asking = true; render();
     try {
-      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it }));
+      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it?.map(l => ({ ...l, t: S.prod[Insights.pkey(l.n)]?.t })) }));
       const res = Ai.queries(await aiDo(Ai.plan(q, c), { modelTier: 'quick' })).map(k => ({ q: k, r: Ai.run(k, rows) }));
       const a = Ai.reply(await aiDo(Ai.answer(q, c, res), { deep: true })); if (!a) throw {}; Object.assign(z, a, { res, odd: Ai.odd(a, [c.base, res, q]) });
     } catch (e) { z.err = aiErr(e); }
@@ -1222,17 +1242,30 @@ const A = {
     }
     ui.tidy = null; render(); if (!n) return toast(RCERR[err?.code] || 'Nie udało się. Spróbuj jeszcze raz.');
     toast(`Rozpoznane produkty: ${n}. Do innych kategorii przeszło: ${moved}.${err ? ' Resztę dokończ później, skończył się limit.' : ''}`);
+    if (!err && FIN && prodTodo().length) A.sorts({ auto: 1 });
   },
-  same0: () => edit(s => { s.same = {}; }, 'Rozłączone.'),
-  samego: async () => {
-    const N = {}; for (const x of allTx()) for (const l of x.it || []) if (!/^kaucja/i.test(l.n)) N[Insights.pkey(l.n)] = l.n;
-    const K = Object.keys(N).slice(-300); if (K.length < 2) return toast('Za mało produktów do porównania.');
-    ui.sameBusy = true; render(); let G = null;
-    try { G = await ai.json(Insights.ask(K.map(k => N[k])), {}); } catch (e) { toast(RCERR[e?.code] || 'Nie udało się dopasować. Spróbuj jeszcze raz.'); }
-    ui.sameBusy = false;
-    G = (Array.isArray(G) ? G : []).map(a => Array.isArray(a) ? [...new Set(a.map(Number))].filter(i => K[i] != null) : []).filter(a => a.length > 1);
-    if (!G.length) return render(), toast('Nie widzę takich samych produktów.');
-    edit(s => { for (const a of G) { const to = s.same[K[a[0]]] || K[a[0]]; for (const i of a) if (K[i] !== to) s.same[K[i]] = to; } }, `Połączone produkty: ${G.length}.`);
+  ptype: d => { ui.pt = d.v || null; ui.pv = d.v ? 'osobno' : 'rodzaje'; if (ui.ps === 'ceny') ui.ps = 'kwota'; ui.prow = null; ui.pn = 0; render(); },
+  psplit: d => { const p = prodAll().IT.find(q => q.k === d.v); if (p) edit(s => { for (const k of p.names) s.same[k] = '=' + k; }, 'Rozdzielone.'); },
+  sorts: async d => {
+    if (ui.tidy) return; const all = prodTodo().length; if (!all) return toast('Wszystkie produkty są uporządkowane.');
+    ui.tidy = { p: 0, t: 'Porządkuję produkty' }; let n = 0, err = null, tries = 0, fresh = 0; const tried = new Set(); render();
+    for (;;) {
+      const un = prodTodo().filter(q => !tried.has(q)).slice(0, 80); if (!un.length || !ai) break;
+      try {
+        const cnt = {}; Object.values(S.prod).forEach(p => { if (p.t) cnt[p.t] = (cnt[p.t] || 0) + 1; }); const known = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 300);
+        const got = Insights.described(await ai.json(Insights.describe(un, known), {}), un), k = Object.keys(got); err = null; tries = 0; un.forEach(q => tried.add(q));
+        if (k.length) { fresh += new Set(k.map(q => got[q].t).filter(t => t && !cnt[t])).size; n += k.length; const s = clone(S); Object.assign(s.prod, got); put(s); }
+      } catch (e) { err = e; if (e?.code === 'rate_limited' && FIN && tries++ < 4) { ui.tidy.w = true; render(); await new Promise(r => setTimeout(r, 40000)); ui.tidy.w = false; continue; } break; }
+      ui.tidy.p = Math.min(99, Math.round(tried.size / all * 100)); render();
+    }
+    // na koniec zlewam rodzaje, które różnią się tylko zapisem
+    if (!err && ai && fresh > 1) try {
+      const T = [...new Set(Object.values(S.prod).map(p => p.t).filter(Boolean))].slice(0, 700), to = {};
+      for (const x of await ai.json(Insights.merge(T), { deep: true }) || []) if (Array.isArray(x) && T[+x[0]] && T[+x[1]] && +x[0] !== +x[1] && !to[T[+x[1]]]) to[T[+x[0]]] = T[+x[1]];
+      if (Object.keys(to).length) { const s = clone(S); for (const p of Object.values(s.prod)) if (to[p.t] && !p.h) p.t = to[to[p.t]] || to[p.t]; put(s); }
+    } catch (e) { /* bez tego też działa */ }
+    ui.tidy = null; render(); if (!n) return d.auto || toast(RCERR[err?.code] || 'Nie udało się. Spróbuj jeszcze raz.');
+    if (!d.auto) toast(`Uporządkowane produkty: ${n}.${err ? ' Resztę dokończ później, skończył się limit.' : ''}`);
   },
   vhide: d => edit(s => { const h = s.settings.hide; s.settings.hide = h.includes(d.v) ? h.filter(k => k !== d.v) : [...h, d.v]; }),
   jar: d => open({ t: 'jar', id: d.v }),
@@ -1293,7 +1326,7 @@ const A = {
       }
       s.rules = s.rules.slice(-4000);
     }, ready1.length > 3 ? `Zapisane: ${ready1.length} ${plur(ready1.length, 'paragon', 'paragony', 'paragonów')}, razem ${nf2.format(sum(ready1, q => q.total))} zł.` : `Zapisane: ${ready1.map(q => `${q.shop} ${nf2.format(q.total)} zł`).join(', ')}.`);
-    if (FIN && ai && ready1.some(q => q.lines.some(tidyL))) setTimeout(() => A.tidy({}), 400);
+    if (FIN && ai && ready1.some(q => q.lines.some(tidyL))) setTimeout(() => A.tidy({}), 400); else if (FIN && ai && prodTodo().length) setTimeout(() => A.sorts({ auto: 1 }), 400);
   },
   wm: d => { ui.wm = d.v; render(); },
   tx: d => { const m = d.m && d.m !== today() ? d.m : null; ui.tx = { amt: '', cat: d.c ?? null, note: '', d: m ? lastDay(m) : null }; open({ t: 'tx' }); $('tx-amt')?.focus(); },
@@ -1406,6 +1439,8 @@ document.addEventListener('change', e => {
     const all = [...t.files]; t.value = ''; return take(all);
   }
   if (d.rq) { const q = ui.rc.find(z => z.id === d.rq); if (d.i != null) { q.lines[+d.i].c = t.value; t.dataset.v = t.value; } else if (t.value) { q[d.k] = t.value; t._done = true; } return render(); }
+  if (d.prt != null) { const p = prodAll().IT.find(q => q.k === d.prt), v = t.value.trim().toLowerCase().slice(0, 30); t._done = true; if (p && v) edit(s => { for (const k of p.names) { s.same[k] ||= '=' + p.k; s.prod[k] = { ...s.prod[k], t: v, h: 1 }; } }, 'Rodzaj zapisany.'); return; }
+  if (d.prj != null) { const p = prodAll().IT.find(q => q.k === d.prj); if (p && t.value) edit(s => { for (const k of p.names) s.same[k] = '=' + t.value; const o = prodAll().IT.find(q => q.k === t.value); o?.names.forEach(k => s.same[k] = '=' + t.value); }, 'Połączone.'); return; }
   if (d.gwf) { const f = t.files[0]; t.value = ''; return gwPhoto(f); }
   if (d.gwit) { const g = S.gwar.find(q => q.id === d.gwit), l = t.value !== '' && receipts().find(q => q.k === g.k)?.it[+t.value]; t._done = true; if (l) edit(s => { const x = s.gwar.find(q => q.id === d.gwit); x.n = l.n; x.amt = l.a; }); return; }
   if (d.aif) { const f = t.files[0]; t.value = ''; return aiTake(d.aif, f); }

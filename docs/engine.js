@@ -19,7 +19,7 @@ const Engine = (() => {
     settings: { start: '', end: '', round: 100, infl: 0, raise: 0, cashRate: 0, retRate: 0, cushion: 0, fromActual: false, theme: 'szmaragd', skin: 'blekit', accent: '', tiles: null, panels: null, tabs: null, home: 'start', warnAt: 90, remZus: true, aiMoney: false, remInv: true, rcCat: '', rcLearn: true, cmpOnce: 0, cmpMon: null, cmpDep: null, cmpFee: 0, cmpYrs: 5, ikzeFirm: false, fs: '', den: '', hide: [], name: 'Finanse' },
     accounts: [], receivables: [], groups: [], streams: [], loans: [], supplements: [],
     retirement: { accounts: [], limits: {} }, actuals: {}, history: {}, goals: [], scenarios: [],
-    tx: {}, todo: { tasks: [], done: {} }, rules: [], contracts: [], inc: {}, incm: {}, banks: {}, subs: [], same: {}, gwar: [], lista: { own: [], ok: {}, skip: {} }, jars: [], oki: { accounts: [], rates: { 2027: .85 }, lim: 100000, limS: 25000, ret: 6, yrs: 10, amt: 0, mon: 0, kind: 'inv' },
+    tx: {}, todo: { tasks: [], done: {} }, rules: [], contracts: [], inc: {}, incm: {}, banks: {}, subs: [], same: {}, prod: {}, gwar: [], lista: { own: [], ok: {}, skip: {} }, jars: [], oki: { accounts: [], rates: { 2027: .85 }, lim: 100000, limS: 25000, ret: 6, yrs: 10, amt: 0, mon: 0, kind: 'inv' },
     firm: { start: '', form: 'ryczalt', ulga: true, pref: true, chor: false, etat: false, costs: 0, zusUp: 0, rates: {}, ops: [], prate: {}, safe: false }
   };
   const KEYS = Object.keys(DEFAULTS);

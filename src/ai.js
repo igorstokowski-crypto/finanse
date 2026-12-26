@@ -20,9 +20,9 @@ ${c.before ? `Wcześniejsza rozmowa:\n${c.before}\n` : ''}${DATA}
   const queries = j => (Array.isArray(j?.q) ? j.q : Array.isArray(j) ? j : []).slice(0, 4).filter(x => x && typeof x === 'object').map(x => ({ co: x.co === 'produkty' ? 'produkty' : 'wydatki', od: isD(x.od) ? x.od : '', do: isD(x.do) ? x.do : '', szukaj: list(x.szukaj), sklep: list(x.sklep), kategoria: list(x.kategoria), rodzaj: list(x.rodzaj), grupuj: GROUP.includes(x.grupuj) ? x.grupuj : 'brak' }));
   // rows: { d, amt, shop, cat, note, it }
   function run(q, rows) {
-    let L = q.co === 'produkty' ? rows.flatMap(x => { const s = (x.it || []).reduce((t, l) => t + l.a, 0), k = s ? x.amt / s : 1; return (x.it || []).map(l => ({ d: x.d, amt: l.a * k, shop: x.shop, cat: x.cat, name: l.n, kind: l.k || 'inne' })); }) : rows.map(x => ({ ...x, name: x.shop || x.note || x.cat, kind: '' }));
+    let L = q.co === 'produkty' ? rows.flatMap(x => { const s = (x.it || []).reduce((t, l) => t + l.a, 0), k = s ? x.amt / s : 1; return (x.it || []).map(l => ({ d: x.d, amt: l.a * k, shop: x.shop, cat: x.cat, name: l.n, t: l.t || '', kind: l.k || 'inne' })); }) : rows.map(x => ({ ...x, name: x.shop || x.note || x.cat, kind: '' }));
     const any = (W, t) => !W.length || W.some(w => t.includes(w));
-    L = L.filter(x => (!q.od || x.d >= q.od) && (!q.do || x.d <= q.do) && any(q.sklep, fold(x.shop)) && any(q.kategoria, fold(x.cat)) && (q.co !== 'produkty' || any(q.rodzaj, fold(x.kind))) && any(q.szukaj, fold(`${x.name} ${x.note || ''} ${q.co === 'wydatki' ? x.cat : ''}`)));
+    L = L.filter(x => (!q.od || x.d >= q.od) && (!q.do || x.d <= q.do) && any(q.sklep, fold(x.shop)) && any(q.kategoria, fold(x.cat)) && (q.co !== 'produkty' || any(q.rodzaj, fold(x.kind))) && any(q.szukaj, fold(`${x.name} ${x.t || ''} ${x.note || ''} ${q.co === 'wydatki' ? x.cat : ''}`)));
     const key = { miesiac: x => x.d.slice(0, 7), dzien: x => x.d, sklep: x => x.shop || 'bez sklepu', kategoria: x => x.cat, produkt: x => x.name, rodzaj: x => x.kind || 'bez rodzaju' }[q.grupuj], G = {};
     if (key) for (const x of L) { const g = G[key(x)] ||= [0, 0]; g[0] += x.amt; g[1]++; }
     const time = q.grupuj === 'miesiac' || q.grupuj === 'dzien', gs = Object.entries(G).map(([n, [s, c]]) => [n, r2(s), c]).sort((a, b) => time ? (a[0] < b[0] ? -1 : 1) : b[1] - a[1]);
