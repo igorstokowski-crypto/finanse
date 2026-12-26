@@ -315,3 +315,6 @@ main .pr .sub .pv button{display:grid;grid-template-columns:minmax(0,1fr) auto;g
 .phd{display:flex;gap:14px;align-items:center}.phd p{margin:2px 0 0}.phd .mono{width:48px;height:48px;flex:none}.pdet .good{color:var(--acc)}.pdet .bars i{background:var(--raise)}.pdet>.row{gap:8px}.pfix{display:grid;gap:12px;justify-items:start}.pfix .form{width:100%}
 @media(min-width:1000px){main:has(.pbar){max-width:1440px}main .det .pdet{background:none!important;padding:0}.spl .pp.on{padding:0 12px!important}.kinds{flex-wrap:wrap;overflow:visible}}
 @media(max-width:600px){.pbar{grid-template-columns:1fr 1fr}.pbar>input{grid-column:1/-1}.pbar .seg{display:grid;grid-template-columns:1fr 1fr}.pbar .seg button{padding:0 6px}.pt>div{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 50px 68px;gap:6px}main .pp .sub.pdet{padding:14px 13px;margin-inline:-6px}}
+
+.kt{gap:8px}.kt button{min-height:40px;padding:0 13px;font-size:calc(14px*var(--fs,1));font-weight:500}
+@media(max-width:999px){main .kt{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*clamp(16px,3vw,40px));padding:0 clamp(16px,3vw,40px)}.kt button{flex:none}}

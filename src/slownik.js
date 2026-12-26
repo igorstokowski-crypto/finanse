@@ -7,7 +7,7 @@ const Slownik = (() => {
 opakowanie: reklamowk|torba|torb |butelka pet|puszka zwrot
 papier do drukarki: papier ksero
 kwiaty i rośliny: begoni|bratek|kwiat|iglak|lawend|narcyz|pelargon|roza |roze |tulipan|swierk|aster|aksam|lubin|ziemia ogr
-elektrolity i suplementy: elektrol|plus+z|triggy|allnutr|magnez|witamin|kreatyn|zel go act
+elektrolity i suplementy: elektrol|plus+z|triggy|allnutr|magnez|witamin|kreatyn|zel go act|activ isot
 # chemia i kosmetyki
 ręcznik papierowy: [a-z]* ?asso recz|recznik|velvet turbo
 papier toaletowy: papier|pap toal|velvet pap
@@ -27,10 +27,10 @@ lody: lod |lody|loda|mochi
 żelki: zelki|smiejz|haribo|pico balla|balla
 gumy do żucia: gumy|guma |orbit|winterfresh
 cukierki: cuk (?!diam|drob|wan)|cukierk|halls|skitt|mentos|tic tac|drops|werther|krowk|draz|liz |lizak|mieszanka slod|oblat
-pralinki: pralin|toffifee|kuleczki|smaki vic|papita
+pralinki: pralin|toffifee|kuleczki
 baton: baton|bakalland bp|bat |bato |antybaton|activ prot|activlab sweet|twix|snickers|bounty|milky way|mega grzes|wafel meg grz|klc high pro bat|high pro bat|twist musli|kulki dakt|sba baton
 wafelki: wafel|[0-9]+ pak wafel|princess|prince polo|knoppers
-ciasto i ciastka: herbatnik|biszk|delisana|ciast|cias |babka|panettone|la gran|colomba|rurka|drozdz|mini pacz|rogal|wisnia ciast|panc
+ciasto i ciastka: papita|herbatnik|biszk|delisana|ciast|cias |babka|panettone|la gran|colomba|rurka|drozdz|mini pacz|rogal|wisnia ciast|panc
 kanapka mleczna: kan mlecz|kanapka mlecz
 mus: mus |muscap|high protein mus|riso ?prot
 pudding: pudding|pud |yopro pud|yo ?pr ?o? ?pud|valio pud
@@ -44,24 +44,25 @@ chipsy: chips|czips|fit ?king|fitking|pringles|lays|oven bak|dzik barb
 chrupki: chrup|przysnac|prazynk|pop ?corn
 krakersy i paluszki: krak sol|krakers|kraker|lajk|paluszki|paluchy
 # napoje
-napój energetyczny: dzik en|nap en[er]*|napoj energ|monster|red ?bull|tiger
+napój energetyczny: dzik en|dzik moj|napoj dzik|energetyk|energy drink|black energ|4 ?energy|nap en[er]*|napoj energ|monster|red ?bull|tiger
 napój izotoniczny: 4 move|nap 4 move|oshee|nap lem oshee|activ iso|nap izo|napoj iso|izoton|go activ iso|activ isoto
 napój roślinny: lovege|alpro nap|nie mleko|nap ros|nap ows|napoj ows|napoj bar|nap mig|napoj mig|napoj ryz|czek nap ows|tymb nap
-cola: cola|coke|coca|pepsi|dr pepper|nap co|nap gaz co|napoj co|napoj pep|hoop cola
-napój gazowany: fanta|sprite|hell|ora hell|schw|nap schw|nap gaz|nap sprite|napoj fant|mojito|oranzad|dzik moj|dzik nap
+cola: cola|coke|coca|nap coc|pepsi|nap pep|dr pepper|nap co|nap gaz co|napoj co|napoj pep|hoop cola
+napój gazowany: fanta|sprite|hell|ora hell|schw|nap schw|nap gaz|nap sprite|napoj fant|mojito|oran|ora hel|dzik nap|mirinda|7 ?up|kinley|tonic|tonik|lemoniad|napoj gaz|napoj sprite|napoj schw|napoj miri
 ice tea: nestea|napoj nest|ice tea|fuzetea
 woda: woda|magnesia|muszyn|zywiec zdr
-sok: sok |soki|kubus|tymbark
+sok: sok |soki|kubus|tymbark|smaki victo|nektar |hortex sok|cappy
 kawa zbożowa: kawa zb|inka|kujawianka
 kawa: kawa|classic kawa|espresso
-herbata: herb|her mel|her zie|lipton|big activ|zielnik|novelle|melis|rumian|zestaw herb
+herbata: herb|her mel|her zie|lipton|big activ|zielnik|melis|rumian|zestaw herb
 matcha: matcha
 # alkohol
 cydr: cydr|dobronski
 piwo: piw|kozel|karmi |p karmi|harnas|tyskie
 wino: wino |porta|st gill|prosecco
 # nabiał i jajka
-napój proteinowy: m milc|muller ?milch|muller m |mullerm |nap prot|napoj prot|high protein|shake|valio shake|zott nap|napoj mlecz|napoj kaka|posilek akt
+napój mleczny: muller ?milch|muller m |mullerm |shake|napoj mlecz|nap mlecz|napoj kaka
+napój proteinowy: m milc|muller ?milch (?:\\w+ )*pro|nap prot|napoj prot|high protein|valio shake|zott nap|napoj mlecz\\w* (?:\\w+ )*prot|posilek akt
 skyr pitny: jog\\w* pit\\w* sky|skyr (?:poj )?pit|skyr limo|skyr\\w* (?:\\w+ )*3[36]0 
 skyr: skyr|jog\\w* (?!pit)(?:\\w+ )?skyr
 serek wiejski: serek wie|se wiejs|ser wiejs
@@ -70,7 +71,7 @@ jogurt pitny: jog\\w* pit|gratka
 jogurt: jog |jogurt|yog|kri ?kri|yopro|activia|alpro prot|laciaty prot
 kefir: kefir
 maślanka: maslank
-śmietana: smiet
+śmietana: smiet|rama crem
 mleko zagęszczone: mleko zag
 mleko kokosowe: real thai|mleko kok
 mleko: mleko(?!v)|mleka|mlek |mlekswi|mlek uht|uht|lacf mle|laciate
@@ -92,7 +93,7 @@ kasza dla dzieci: kaszka|sinlac|obia bob|kasz nest
 kasza: kasza|kasz |kas man|natu mix grycz
 ryż: ryz |ryz$
 gnocchi i kluski: maka gno|gnocc|klusk|knedl
-makaron: makar|mak |udon|vermic|spaghet
+makaron: makar|novelle|mak |udon|vermic|spaghet
 mąka: maka
 płatki i musli: platki|pl corn|musl|muesli|crunchy|granol|otreb|owsiank|odm ows
 ketchup: ketch|pudliszk\\w* ketch
@@ -117,10 +118,10 @@ sałatka i surówka: surowk|coleslaw|bukiet sur
 pizza: pizza|pinsa
 pierogi: pierog|perog|bukowka pier|pier z|pier se
 danie gotowe: strogon|virtu|filet sos|ryba w sos|szamamm|lasagne|warzywne klop|warz na|zapiek|filet z kaczki w
-roślinne zamienniki mięsa: roslin|sante kot|sznycel weg|burger rosl
+roślinne zamienniki mięsa: roslin|sante kot|sznycel [wv]eg|burger rosl
 krokiety: krok
 nuggetsy: nugget
-burger: burger|bur got|hamburg
+burger: burger|hamburg
 frytki i talarki: fryt|talark
 kanapka: kanapk|kan rzym|kan pal
 # mięso i ryby
@@ -137,7 +138,7 @@ kiełbasa: kiel z|kiel zyw|kielb|kielbas|morliny kiel|kiel [a-z]* ?kur|frankfurt
 wątróbka: watrob
 mięso mielone: miel|mielon|m miel|m mielon|mieso miel|mieso kot|mie kot|kebab|nazar
 wędlina drobiowa: szy\\w* (?:\\w+ )*(?:z ?)?(?:drob|kur|ind|fil)|szy\\w* \\w*zind|szynk\\w* (?:\\w+ )*indyk|fil\\w* (?:\\w+ )*(?:wedz|piecz|gotow|parz)|filet duda|file pie|kurc got|kurcz got|piers pie|krakus fil|std filet z ?ind|pole drob|poledw\\w* drob|filet gotow
-szynka i wędliny: szy|krajanka|mortadel|poled\\w* sopoc|pastrami|vitello|krakowsk|kaszubsk|twoj smak|carpacc|schab z ?wedz|hiszp|schab szy|sznycel z szyn
+szynka i wędliny: szy|krajanka|mortadel|poled\\w* sopoc|pastrami|vitello|krakowsk|kaszubsk|twoj smak|carpacc|schab ?z ?wedz|hiszp|schab szy|sznycel z szyn
 wołowina: wolow|wol |stek|mostek|zebro|antrykot|rostbef|udziec
 indyk: indyk|(?:fil|mie|poled|sznyc|piers)\\w* (?!(?:\\w+ )*(?:piecz|gotow|wedz|parz))(?:\\w+ )*z?ind
 kurczak: kurcz|kur |skrzyd|cw |cwiart|fil z piersi|filet z piersi|(?:fil|poled|sznyc|medal|rolad|piers)\\w* (?!(?:\\w+ )*(?:piecz|gotow|wedz|parz))(?:\\w+ )*z?kur
@@ -176,7 +177,7 @@ cebula: cebul|szalot|szczypi
 marchew: march
 pietruszka: pietr
 seler: seler
-buraki: burak
+buraki: burak|bur got
 dynia: dynia
 cukinia: cukin
 bakłażan: baklaz
@@ -212,23 +213,23 @@ włoszczyzna: wloszcz|zestaw do kisz
   const flat = s => String(s).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // marki własne Kauflandu stoją na początku i sklejają się z nazwą: „K.Skyr”, „STDFilet”, „KBio.Mleko”
   const OWN = [[/^K-?Classic/i, 'K-Classic'], [/^KLC(?=[.\sA-ZĄĆĘŁŃÓŚŹŻp])/, 'K-Classic'], [/^K-?Bio/i, 'K-Bio'], [/^KFav/, 'K-Favourites'], [/^KGold/, 'K-Favourites Gold'], [/^KVeg/, 'K-take it veggie'], [/^K-?SM(?=\s?[A-ZĄĆĘŁŃÓŚŹŻ])/, 'K-SM'], [/^STD/, 'Stąd Takie Dobre'], [/^SBA(?=\s?[A-Z])/, 'SBA'], [/^K\.\s?/, 'K-Classic']];
-  const BRANDS = 'Activia|ActivLab|Allnutrition|Almette|Alpro|Aviko|Bakalland|Bakello:bakel|Bakoma:bakom|Bobovita:bobov|Bounty|Coca-Cola:coca (?:cola )?|Coca-Cola:coc cola |Coca-Cola:coke |Celiko|Balla|Delikate:delik|Coppini|Danio|Dawtona|Decomoreno|Delecta|Delisana|Delikate:deli |Dobroński|Dr Pepper|Dr. Oetker:(?:dr )?oet|Duda:dud|Dzik|Emporio|Fanta:fanta(?!s)|Fig and|FitKing|Fitos|Fizz Up|Foxy|Fruvita:fruv|Galbani:galb|Garwolin|Gellwe|Go Active:go ?act|Halls|Eurowafel|Słodki Kubek|Słodka Chwila|Kraina Zdrowia:krain[a-z]* zdrow|Goong|Goplana|Good Mood|GoVege|Grześki|Gusto Bello:gus|Haribo|Heidi|Heinz|Helcom|Helio|Hellena:hell|Herbapol|Hoop|Hortex|Iglotex|Inka|Jamar|Kamis|Karmi|Kinder|Kinder:kindek|Knoppers|Konecki|Kotányi:kotany|Kotlin|Kozel|Krakus|Krasnystaw:krasnyst|Kri Kri:kri ?kri|Kubuś|Kucharek|Kupiec|Lajkonik:lajk|Lay’s:lays|Lindahls:lind[ah]|Lion|Lipton|Lisner|Lovege|Lubella|Ludwik|Lurpak|Łaciate:laciat|Łowicz|Magnesia|Magnum:magn|Maeva|M Milc:m milc|Mars|Melvit|Mentos|Milka|Milky Way|Mlekovita|Mleczna Dolina:mleczarnia dol|Monster|Monte|Morliny:morl|Müller:muller|Naturalsi|Nestlé:nest[l ]|Nick’s:nicks |Nick’s:nic |Nimm2|Olewnik|Orbit|Oshee|Oven Baked:oven bak|Pan Ducado|Pepsi|Pilos|Milbona|Mleczna Dolina|Vemondo|Snack Day|Persil|Perwoll|Piątnica:piat|Plusssz:plus+z|President|Princessa|Prince Polo|Pringles|Prymat|Pudliszki:pudl|Queen|Rama|Red Bull:red ?bull|Regina|Robico|Rycki|Sante|Sawi|Schogetten:schoget|Schweppes:schw|Sierpc|Skittles:skitt|Snickers|Sokołów|Sprite|Szamamm|Tao Tao|Tarczyński:tarcz|Tesori|Tic Tac|Tiger|Toffifee|True Dates|Twix|Tymbark:tymb|Valio|Velvet|Virtu|Vitanella:vitan|Wedel|Werther’s:werther|Winiary|Winterfresh|Wital|Włocławek:wlocl|Yopro:yo ?pr ?o|Zott|Żywiec:zywiec(?!k)|Wysoka Grzęda:wysoka grz|4Move:4 move|7 Days'.split('|').map(b => { const [n, k] = b.split(/:(.*)/); return [n, new RegExp('(?<= )(?:' + (k || flat(n).replace(/[^a-z0-9]+/g, ' ').trim()) + ')[a-z]*')]; });
+  const BRANDS = 'Activia|ActivLab|Allnutrition|Almette|Alpro|Aviko|Bakalland|Bakello:bakel|Bakoma:bakom|Bobovita:bobov|Bounty|Coca-Cola:coca (?:cola )?|Coca-Cola:coc cola |Coca-Cola:coke |Celiko|Balla|Delikate:delik|Coppini|Danio|Dawtona|Decomoreno|Delecta|Delisana|Delikate:deli |Delikate:del |Dobroński|Dr Pepper|Dr. Oetker:(?:dr )?oet|Duda:dud|Dzik|Emporio|Fanta:fanta(?!s)|Fig and|FitKing|Fitos|Fizz Up|Foxy|Fruvita:fruv|Galbani:galb|Garwolin|Gellwe|Go Active:go ?act|Halls|Eurowafel|Słodki Kubek|Słodka Chwila|Kraina Zdrowia:krain[a-z]* zdrow|Goong|Goplana|Good Mood|GoVege:go ?vege|GoVege:gv |Grześki|Gusto Bello:gus|Haribo|Heidi|Heinz|Helcom|Helio|Hellena:hell|Herbapol|Hoop|Hortex|Iglotex|Inka|Jamar|Kamis|Karmi|Kinder|Kinder:kindek|Knoppers|Konecki|Kotányi:kotany|Kotlin|Kozel|Krakus|Krasnystaw:krasnyst|Kri Kri:kri ?kri|Kubuś|Kucharek|Kupiec|Lajkonik:lajk|Lay’s:lays|Lindahls:lind[ah]|Lion|Lipton|Lisner|Lovege|Lubella|Ludwik|Lurpak|Łaciate:laciat|Łowicz|Magnesia|Magnum:magn|Maeva|M Milc:m milc|Mars|Melvit|Mentos|Milka|Milky Way|Mlekovita|Mleczna Dolina:mleczarnia dol|Monster|Monte|Morliny:morl|Müller:muller|Naturalsi|Nestlé:nest[l ]|Nick’s:nicks |Nick’s:nic |Nimm2|Olewnik|Orbit|Oshee|Oven Baked:oven bak|Pan Ducado|Pepsi|Pilos|Milbona|Mleczna Dolina|Vemondo|Snack Day|Persil|Perwoll|Piątnica:piat|Plusssz:plus+z|President|Princessa|Prince Polo|Pringles|Prymat|Pudliszki:pudl|Queen|Rama|Red Bull:red ?bull|Regina|Robico|Rycki|Sante|Sawi|Schogetten:schoget|Schweppes:schw|Sierpc|Skittles:skitt|Snickers|Sokołów|Sprite|Szamamm|Tao Tao|Tarczyński:tarcz|Tesori|Tic Tac|Tiger|Toffifee|True Dates|Twix|Tymbark:tymb|Valio|Velvet|Virtu|Vitanella:vitan|Wedel|Werther’s:werther|Winiary|Winterfresh|Wital|Włocławek:wlocl|Yopro:yo ?pr ?o|Zott|Żywiec:zywiec(?!k)|Wysoka Grzęda:wysoka grz|4Move:4 move|Nestea|Isoactive:iso ?active|Mirinda|Felce Azzurra|Neptun|Papita|M&M’s:m m (?!i)|M&M’s:mm |Milla|Basia:basia|Diamant|7 Days'.split('|').map(b => { const [n, k] = b.split(/:(.*)/); return [n, new RegExp('(?<= )(?:' + (k || flat(n).replace(/[^a-z0-9]+/g, ' ').trim()) + ')(?:(?<=[a-z])[a-z]*)?')]; });
   // skróty odmian i smaków → pełne słowo; puste słowo znaczy „pomiń”
-  const WORDS = `truskawka: trus*|tru
-wanilia: wan*
-malina: mal|malin*
+  const WORDS = `truskawka: trus*|tru|strawb*
+wanilia: wan*|vanil*
+malina: mal|malin*|raspb*
 czekolada: czek*|cze
 borówka: bor|borow*
 jagoda: jagod*
-brzoskwinia: brzo*
+brzoskwinia: brzo*|peach*|brz
 mango: mang*|man
-marakuja: mar|marak*|mara
+marakuja: mar|marak*|mara|marac*
 kiwi: kiw*
 wiśnia: wis|wisni*
 karmel: karm*|kar
 kokos: koko*
 pistacja: pist*
-orzech: orz|orze*
+orzech: orz|orze*|nuss*
 masło orzechowe: peanut*
 cytryna: cyt*|citr*|lemon*
 pomarańcza: pomar*|oran*
@@ -236,18 +237,18 @@ jabłko: jab*
 banan: ban|bana*
 ananas: anan*
 limonka: limo*
-mięta: miet*
+mięta: miet*|mint*
 arbuz: arbuz*
 porzeczka: porzecz*
 naturalny: natur*|nat
 zero: zero|zer
 light: ligh*|lekk*
-bez laktozy: lak|lakt*|laktoz*|bezlaktozy
+bez laktozy: lak|lakt*|laktoz*|bezlaktozy|lacf*
 bez cukru: cukr*|cukry
 chudy: chud*|chu
 półtłusty: poltl*
 tłusty: tlus*
-wysokobiałkowy: wysok*|prot*|pro|high|hp|hig|hipro*
+wysokobiałkowy: wysok*|prot*|pro|high|hp|hig|hipro*|bialk*
 wędzony: wedz*
 pieczony: piecz|pieczon*
 gotowany: gotow*|got|parz*
@@ -259,7 +260,32 @@ migdałowy: mig*
 ryżowy: ryz*
 owoce leśne: les|lesn*
 gorzka: gorz*
-biała: bial|biala*|biale*|bialy
+orzech laskowy: hazeln*
+grejpfrut: grap*|grej*
+nektarynka: nek|nekt*
+cebula: ceb|cebul*
+żurawina: zuraw*
+bazylia: bazyl*
+pieprz: pieprzem|pieprzow*
+cynamon: cyn|cyna*
+tropikalny: tropic*|tropik*
+wieloowocowy: mult|multi*
+czarny: czarn*|cerny
+ciasteczko: cias|ciastecz*
+klasyczny: klasyk|classic*
+intense: int|intens*
+original: orig*
+sernikowy: sernik*|serniczek
+bezkofeinowy: bezkof*
+saszetka: sasz*|pouch
+pełnoziarnisty: pel|peln*|pelno*
+wieloziarnisty: wiel
+gryczany: grycz*
+jaglany: jagl*
+spirytusowy: spiryt*
+kukurydziany: kukurydzian*|kuk|kukur
+marchew: marchw*
+biały: bial|biala*|biale*|bialy|bia
 czerwony: czer|czerw*
 żółty: zolt*|zol
 zielony: ziel|zielon*
@@ -278,7 +304,7 @@ pomidor: pomid*
 czosnek: czos*|czosn*
 klinek: klin*|gklin*
 kostka: kost*|gkost*
-UHT: uht*
+UHT: uht*|uhtmlek*
 świeże: swiez*
 bio: bio|kbio
 wołowy: wol|wolow*
@@ -302,12 +328,17 @@ koncentrat: konc|koncent*
 ziołowy: ziol*
 miodowy: miod*
 wielozbożowy: wielozi*|wielozb*
-: bez|b|c|z|ze|i|o|do|w|na|a|and|to|go|dla|luz|kg|szt*|opak*|opa|vf|vac|kw|ie|wg|pol|polsk*|polska|mix|g|gn|ml|l|x|tb|tab|kap|smaku|owoc|pet|lpet|pus|pusz*|lpus*|mytav*|myty|myta|mytyvf|nowy|spozywcz*|deserow*|sztuka|premium|kcal|anty|poj|pak|peczek|pecz*|cm|cukru|slon|slony|slona|sl|amer*|piers|piersi|pier|xxl|myte|paczka|mega|jaja|wyborze|laskow*|kraina|krain|kra|zdrowia|dr|klasyczn*|klasy|klas|p`.split('\n').map(l => { const i = l.indexOf(':'); return [l.slice(0, i), new RegExp('^(?:' + l.slice(i + 1).trim().replace(/\*/g, '[a-z]*') + ')$')]; });
+: bez|b|c|z|ze|zero0|wk|kee|sz|own|sos|sosie|extr|namm|nam|gv|fan|pack|zserem|activ|iso|isoto|izot*|izoton*|pszenn*|nadz|nadzien*|i|o|do|w|na|a|and|to|go|dla|luz|kg|szt*|opak*|opa|vf|vac|kw|ie|wg|pol|polsk*|polska|mix|g|gn|ml|l|x|tb|tab|kap|smaku|owoc|pet|lpet|pus|pusz*|lpus*|mytav*|myty|myta|mytyvf|nowy|spozywcz*|deserow*|sztuka|premium|kcal|anty|poj|pak|peczek|pecz*|cm|cukru|slon|slony|slona|sl|amer*|piers|piersi|pier|xxl|myte|paczka|mega|jaja|wyborze|laskow*|kraina|krain|kra|zdrowia|dr|klasyczn*|klasycz|klasy|klas|p`.split('\n').map(l => { const i = l.indexOf(':'); return [l.slice(0, i), new RegExp('^(?:' + l.slice(i + 1).trim().replace(/\*/g, '[a-z]*') + ')$')]; });
   const FORMS = new Set(WORDS.map(w => w[0]).filter(w => /[yi]$/.test(w) && !/ |^kiwi$|skóry|laktozy/.test(w)));
+  // wyrażenia z kilku słów, sprawdzane przed pojedynczymi; trzecie pole ogranicza je do rodzaju
+  const PH = [[/ (?:ora|oran|oranz\w*) (?:cz|cze|czerw\w*) /, 'oranżada czerwona'], [/ (?:ora|oran|oranz\w*) (?:b|bia|bial\w*) /, 'oranżada biała'], [/ (?:kw|kwa\w+) jab\w* /, 'kwaśne jabłko'], [/ (?:sl|slo|slon\w*) kar\w* /, 'słony karmel'], [/ peanut butter /, 'masło orzechowe'], [/ orz\w* lask\w* /, 'orzech laskowy'], [/ war? rad\w* /, 'Warka Radler'], [/ gr\w* po\w* /, 'grejpfrut pomarańcza', /piwo/], [/ nie mleko /, 'nie-mleko'], [/ bar /, 'barista', /roślinny/], [/ bari\w* /, 'barista'], [/ niesl\w* /, 'niesłodzony'], [/ sl(?:odz\w*)? /, 'słodzony', /roślinny/],
+    [/ man /, 'manna', /^kasza/], [/ mar /, 'marchew', /kapusta/], [/ sos\w* wl\w* /, 'w sosie własnym'], [/ w?ol /, 'w oleju', /tuńczyk/], [/ (?:mag|magn\w*) /, 'magnez', /izoton/], [/ vit /, 'witaminy', /izoton|roślinny/], [/ (?:lem|lemon\w*) /, 'lemoniada', /izoton/], [/ vitamin water /, 'vitamin water'], [/ bia\w* czek\w* /, 'biała czekolada'], [/ bial slon /, 'wysokobiałkowy', /baton/], [/ ko wan\w* /, 'kokos wanilia'], [/ ba tcar nug /, 'karmel nugat'], [/ warz na pat /, 'warzywa na patelnię'], [/ kokt gal\w* /, 'koktajlowe gałązka'], [/ low carb /, 'low carb'], [/ szpar\w* /, 'szparagowa', /fasolka/], [/ papr\w* /, 'papryczkowe', /pomidory/], [/ mlekswiez /, 'świeże'], [/ zero zero /, 'zero']];
+  // te puszki są w sprzedaży tylko w jednej wielkości, a sklepy często jej nie drukują
+  const CAN = { Dzik: 500, Monster: 500 }, LAST = /^(zero|light|bez cukru|bez laktozy)$/;
   const ADJ = { malina: 'malinowe', truskawka: 'truskawkowe' };
   const GEN = /^(jog|jogurt|napoj|nap|gaz|gazow\w*|ener\w*|ene|en|enr|ser|mle|mlek|mleko|kis|kisi|kisiel|her|herb|szy|szyn|pit|pitny|kan|bat|baton|bato|wafel|czek)$/;
   const strip = n => { for (const [r, b] of OWN) if (r.test(n)) { const x = n.replace(r, '').replace(/^[.\s-]+/, ''); if (/[a-ząćęłńóśźż]{2}/i.test(x)) return [b, x]; } return ['', n]; };
-  const cut = n => String(n).replace(/A2\s?A2?/g, 'A2 ').replace(/([a-ząćęłńóśźż])x(\d)/g, '$1 x$2').replace(/([A-ZĄĆĘŁŃÓŚŹŻ]{2})z([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 Z $2').replace(/([a-ząćęłńóśźż])([ZWIOB])([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż])/g, '$1 $2 $3').replace(/([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 $2').replace(/([A-ZĄĆĘŁŃÓŚŹŻ]{2,})([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż])/g, '$1 $2').replace(/([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])(\d)/g, '$1 $2').replace(/(\d)([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])/g, '$1 $2'), split = n => ' ' + flat(cut(n)).replace(/yo pro/g, 'yopro').replace(/[^a-z0-9%]+/g, ' ').trim() + ' ';
+  const cut = n => String(n).replace(/A2\s?A2?/g, 'A2 ').replace(/([Mm])ix(?=\d)/g, '$1ix ').replace(/([a-ząćęłńóśźż])x(\d)/g, '$1 x$2').replace(/RED(?=[a-z])/g, 'RED ').replace(/Z(?=serem|pieprzem|ziarnami|indyk|kurcz)/gi, 'Z ').replace(/([A-ZĄĆĘŁŃÓŚŹŻ]{2})z([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 Z $2').replace(/([a-ząćęłńóśźż])([ZWIOB])([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż])/g, '$1 $2 $3').replace(/([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])/g, '$1 $2').replace(/([A-ZĄĆĘŁŃÓŚŹŻ]{2,})([A-ZĄĆĘŁŃÓŚŹŻ][a-ząćęłńóśźż])/g, '$1 $2').replace(/([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])(\d)/g, '$1 $2').replace(/(\d)([A-Za-zĄĆĘŁŃÓŚŹŻąćęłńóśźż])/g, '$1 $2'), split = n => ' ' + flat(cut(n)).replace(/yo pro/g, 'yopro').replace(/[^a-z0-9%]+/g, ' ').trim() + ' ';
   const best = (L, s) => { let b = null; for (const [t, r] of L) { const m = r.exec(s); if (m && (!b || m.index < b[1] || m.index === b[1] && m[0].length > b[2])) b = [t, m.index, m[0].length]; } return b?.[0] || ''; };
   const wet = t => /napój|cola|ice tea|woda|sok|piwo|cydr|wino|mleko|kefir|pitny|ocet|oliwa|maślanka|płyn|środki do prania/.test(t);
   // wielkość z nazwy: „750g”, „6x0,5l”, a także bez jednostki, jak „…330” albo „…0,75”
@@ -330,20 +361,22 @@ wielozbożowy: wielozi*|wielozb*
     const [own, rest] = strip(n); let s = split(rest); let t = nameless(n) ? '' : best(R, s) || best(W, s); const z = size(n, t), pct = [...flat(rest).matchAll(t === 'mleko' ? /(\d+(?:[.,]\d+)?) ?%|((?:0,5|1,5|3,2|3,5|3,8|3,9))(?!\d| ?m?l)/g : /(\d+(?:[.,]\d+)?) ?%/g)].map(x => (x[1] || x[2]).replace(',', '.') + '%').filter(x => t.startsWith('mleko') || t === 'śmietana' || t === 'ocet' || t === 'czekolada');
     // cienko krojony filet w małym opakowaniu to wędlina
     if (/^(kurczak|indyk)$/.test(t) && z?.[1] === 'g' && z[0] <= 200) { if (!/skrzyd/.test(s)) t = 'wędlina drobiowa'; }
-    const br = BRANDS.find(([, r]) => r.test(s)), m = br?.[0] || own; if (br) s = s.replace(br[1], ' ');
-    const tw = flat(t).split(/[^a-z]+/).filter(x => x.length > 2), w = new Map(pct.map(x => [x, x])), raw = {}, sweet = t === 'pomidory'; for (const x of cut(rest).split(/[^\p{L}\d%]+/u)) raw[flat(x)] = x.toLowerCase();
+    const br = BRANDS.find(([, r]) => r.test(s)), m = br?.[0] || own; if (br) s = s.replace(br[1], ' ').replace(/ +/g, ' ');
+    const tw = flat(t).split(/[^a-z]+/).filter(x => x.length > 2), w = new Map(pct.map(x => [x, x])), raw = {}, sweet = t === 'pomidory'; for (const [re, v, only] of PH) if ((!only || only.test(t)) && re.test(s)) { w.set(flat(v), v); s = s.replace(re, ' '); }
+    for (const x of cut(rest).split(/[^\p{L}\d%]+/u)) raw[flat(x)] = x.toLowerCase();
     for (const x of s.trim().split(/\s+/)) {
       if (!/^[a-z]+$/.test(x) || GEN.test(x) || tw.some(y => x.length > 2 && (y.startsWith(x) || x.startsWith(y.slice(0, 4))))) continue;
       if (t === 'opakowanie' || t === 'bataty') continue; const f = WORDS.find(([, r]) => r.test(x)); if (!(f ? f[0] : x.length > 1)) continue;
-      const v = f ? sweet && ADJ[f[0]] || f[0] : raw[x] || x; w.set(flat(v), v);
+      const v = f ? sweet && ADJ[f[0]] || f[0] : raw[x] || x; if (f && f[0].length > 3 && flat(t).startsWith(flat(v))) continue; w.set(flat(v), v);
     }
-    o = { t, m, w: [...w.keys()].sort(), v: [...w.values()], ...(z ? { r: z[0], j: z[1] } : {}) }; memo.set(n, o); return o;
+    const can = !z && t === 'napój energetyczny' && CAN[m] ? [CAN[m], 'ml'] : z, v = [...w.values()];
+    o = { t, m, w: [...w.keys()].sort(), v: [...v.filter(x => !LAST.test(x)), ...v.filter(x => LAST.test(x))], ...(can ? { r: can[0], j: can[1] } : {}) }; memo.set(n, o); return o;
   }
   const type = n => read(n).t, kindOf = n => KIND[type(n)] || '';
   // „czerwony” → „czerwona” papryka, „czerwone” jabłka
-  const agree = (v, t) => { const e = /(ew|a)$/.test(t = t.split(' ')[0]) ? 'a' : /[oiye]$/.test(t) ? 'e' : ''; return !e || !FORMS.has(v) ? v : /[kg]i$/.test(v) ? v.slice(0, -1) + (e === 'a' ? 'a' : 'ie') : v.slice(0, -1) + e; };
+  const agree = (v, t, w) => { const e = t === 'przyprawy' ? '' : t === 'warzywa i owoce z puszki' ? (/fasola|papryka|kukurydza/.test(w) ? 'a' : 'e') : /(ew|a)$/.test(t = t.split(' ')[0]) ? 'a' : /[oiye]$/.test(t) ? 'e' : ''; return !e || !FORMS.has(v) ? v : /[kg]i$/.test(v) ? v.slice(0, -1) + (e === 'a' ? 'a' : 'ie') : v.slice(0, -1) + e; };
   // czytelna nazwa: „Skyr Piątnica, wanilia, 450 g”
-  const label = n => { const o = read(n); if (!o.t) return n; const z = o.r ? o.j === 'szt' ? o.r + ' szt.' : o.r >= 1000 ? String(o.r / 1000).replace('.', ',') + (o.j === 'g' ? ' kg' : ' l') : `${o.r} ${o.j}` : ''; return [o.t[0].toUpperCase() + o.t.slice(1) + (o.m ? ' ' + o.m : ''), o.v.map(v => agree(v, o.t).replace('.', ',')).join(' '), z].filter(Boolean).join(', '); };
+  const label = n => { const o = read(n); if (!o.t) return n; const z = o.r ? o.j === 'szt' ? o.r + ' szt.' : o.r >= 1000 ? String(o.r / 1000).replace('.', ',') + (o.j === 'g' ? ' kg' : ' l') : `${o.r} ${o.j}` : ''; return [o.t[0].toUpperCase() + o.t.slice(1) + (o.m ? ' ' + o.m : ''), o.v.map(v => agree(v, o.t, o.v.join()).replace('.', ',')).join(' '), z].filter(Boolean).join(', '); };
   // jedzenie i picie zawsze idzie do kategorii spożywczej, więc o nie nie trzeba pytać AI; alkohol bywa poza planem
   const food = n => { const t = type(n); return !!t && !['inne', 'chemia i kosmetyki', 'zwierzęta', 'alkohol'].includes(KIND[t]); };
   // Kaufland dopisuje wagę do nazwy („Banany kg 0,910 KG”), a czasem zostaje z niej sama waga
