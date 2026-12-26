@@ -21,7 +21,7 @@
   // zdjęcia czyta dokładniejszy model, a gdy ma dość lub go nie ma, lżejszy z większym darmowym limitem
   async function gemini(key, prompt, o = {}) {
     const parts = [{ text: prompt }]; for (const b of o.images || []) parts.push({ inlineData: { mimeType: b.type || 'image/jpeg', data: await b64(b) } });
-    const M = o.images ? ['gemini-flash-latest', 'gemini-flash-lite-latest'] : ['gemini-flash-lite-latest', 'gemini-flash-latest']; let err;
+    const M = o.images || o.deep ? ['gemini-flash-latest', 'gemini-flash-lite-latest'] : ['gemini-flash-lite-latest', 'gemini-flash-latest']; let err;
     for (const m of M) try { return await gem1(key, m, parts); } catch (e) { err = e; if (e.code === 'aikey') break; }
     throw err;
   }

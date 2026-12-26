@@ -268,3 +268,8 @@ label.q input{position:absolute;width:1px;height:1px;opacity:0}label.q:focus-wit
 body:is([data-skin=blekit],[data-skin=piasek]) input[type=checkbox]::after{background:#fff}body:is([data-skin=blekit],[data-skin=piasek]) :is(#toast,#tip){background:var(--ink);color:#fff}body:is([data-skin=blekit],[data-skin=piasek]) #toast button{background:#fff;color:var(--ink)}body:is([data-skin=blekit],[data-skin=piasek]) .note.warn{background:#f3cfc8;color:#5a1a10}body:is([data-skin=blekit],[data-skin=piasek]) button:hover{filter:brightness(.96)}
 .tax>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;min-height:44px}.tax b{font-weight:600}
 ol{margin:8px 0;padding-left:22px}ol li{margin:4px 0}.panel a{color:var(--acc)}
+textarea{width:100%;font:inherit;padding:12px 14px;border:0;border-radius:12px;background:var(--field);color:var(--ink);resize:vertical;min-height:52px}
+.hr{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:4px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.hr>div:first-child span{display:block}.hr>p,.hr>p+div{grid-column:1/-1}
+.big{font-size:calc(18px*var(--fs,1));line-height:1.45}.panel ul{margin:8px 0;padding-left:20px}.panel ul li{margin:4px 0}details{margin-top:10px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mut)}
+.qr{display:grid;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+@media(max-width:600px){.tax>div{grid-template-columns:minmax(0,1fr) auto;padding:6px 0}.tax>div>span{grid-column:1/-1}}

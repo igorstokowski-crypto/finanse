@@ -154,13 +154,13 @@ function draw(id) {
 }
 
 // ---------- widoki ----------
-const VIEWS = { start: 'Start', wydatki: 'Wydatki', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
+const VIEWS = { start: 'Start', wydatki: 'Wydatki', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', zapytaj: 'Zapytaj', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
 const view = () => { const h = location.hash.slice(1); return VIEWS[h] ? h : VIEWS[S.settings.home] ? S.settings.home : 'start'; };
 // cztery główne ekrany; pokrewne widoki są zakładkami wewnątrz
-const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['firma', 'suplementy', 'ustawienia']] };
-const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => k === v || !S.settings.hide.includes(k);
+const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['zapytaj', 'firma', 'suplementy', 'ustawienia']] };
+const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => (k !== 'zapytaj' || !!FIN) && (k === v || !S.settings.hide.includes(k));
 const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
-Object.assign(ICO, { plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
+Object.assign(ICO, { zapytaj: 'M4 5h16v11H11l-5 4v-4H4zM8 10h.01M12 10h.01M16 10h.01', plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
 const SKINS = [["granat", "Granat", "#374870", "#ffb38a", "#2b3a5c"], ["sliwka", "Śliwka", "#534872", "#ffd76e", "#443a5e"], ["morski", "Morski", "#30616c", "#8ff0e0", "#25505a"], ["kawa", "Kawa z mlekiem", "#6a5a50", "#ffd9a8", "#5b4c43"], ["blekit", "Jasny błękit", "#d8e0eb", "#1f4fa8", "#c2cedd"], ["piasek", "Piaskowy", "#e5dccf", "#2f6148", "#d5cab9"], ["szary", "Szary", "#555c68", "#aef0ca", "#484e59"], ["slate", "Niebieskoszary", "#414958", "#a9c4ff", "#343b48"], ["sage", "Szarozielony", "#43524c", "#a8e6c1", "#37443f"], ["noc", "Ciemny", "#1a1b1e", "#9db8ff", "#111214"]], LIGHT = ['blekit', 'piasek'], skinOf = () => SKINS.some(q => q[0] === S.settings.skin) ? S.settings.skin : 'blekit';
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
 function subnav(v) {
@@ -192,7 +192,37 @@ const PANELS = { saldo: 'Wolne pieniądze', miesiac: 'Do zrobienia i ostatnie wy
 const panels = () => S.settings.panels || ['saldo', 'miesiac', 'skarb', 'wykres'];
 const tiles = () => S.settings.tiles || Object.keys(TILES).filter(k => k !== 'net' && (k !== 'jars' || S.jars.length));
 
+// ---------- AI ----------
+const keep = k => ui.keep?.[k] || '', drop = k => { if (ui.keep) ui.keep[k] = ''; const e = document.querySelector(`[data-keep="${k}"]`); if (e) e.value = ''; };
+const area = (k, ph, l, go, rows = 2) => `<textarea id="k-${k}" data-keep="${k}"${go ? ` data-go="${go}"` : ''} rows="${rows}" placeholder="${esc(ph)}" aria-label="${esc(l)}">${esc(keep(k))}</textarea>`;
+const pick = (k, t, acc = 'image/*,.pdf,application/pdf') => `<label class="btn">${t}<input type="file" data-aif="${k}" id="aif-${k}" accept="${acc}"></label>`;
+// polskie imiona: przelewy do osób nie idą do AI z nazwiskiem
+const NAMES = new Set('adam adrian agata agnieszka aleksander aleksandra alicja andrzej aneta anna antoni artur barbara bartek bartlomiej bartosz beata bogdan bozena cezary damian daniel daria dariusz dawid dominik dominika dorota edyta elzbieta emilia ewa ewelina filip franciszek gabriela grzegorz hanna henryk hubert igor ilona irena iwona izabela jacek jakub jan janusz jaroslaw jerzy joanna jolanta jozef julia justyna kamil kamila karol karolina katarzyna kinga klaudia konrad krystian krystyna krzysztof lena leszek lukasz maciej magdalena maja malgorzata marcin marek maria mariusz marta martyna mateusz michal mikolaj milena miroslaw monika natalia nikodem norbert ola oliwia oskar patrycja patryk paulina pawel piotr przemyslaw radoslaw rafal renata robert roman ryszard sandra sebastian slawomir stanislaw stefan sylwia szymon tadeusz teresa tomasz urszula weronika wiktor wiktoria wojciech zbigniew zofia zuzanna'.split(' '));
+const anon = t => { const w = Ai.fold(t).split(' '); return w.length > 1 && w.length < 5 && w.some(x => NAMES.has(x)) ? 'osoba prywatna' : t; };
+async function aiDo(prompt, o) { if (!ai) throw { code: 'noai' }; return ai.json(prompt, o || {}); }
+const aiErr = e => RCERR[e?.code] || 'AI nie poradziło sobie z tym. Spróbuj inaczej.';
+async function aiFile(f, max = 3) { const hd = await f.slice(0, 5).text(); if (hd.startsWith('%PDF')) { const p = await R.pdf(f, max); return p.text ? { text: p.text } : { images: p.images }; } return { images: await R.image(f, max) }; }
+function askCtx() {
+  const L = allTx(), now = today(), c = calc(), sh = {}; L.forEach(x => { if (x.shop) { const k = anon(x.shop); sh[k] = (sh[k] || 0) + 1; } });
+  const ms = [...new Set([...Object.keys(S.tx).filter(m => txs(m).length && m <= now).sort().slice(-5), now])], money = m => { const g = {}; txs(m).forEach(x => { const k = catName(x.cat); g[k] = R.r2((g[k] || 0) + x.amt); }); const r = planRow(m), i = income(m); return { miesiac: m, ...(m === now ? { trwa: true } : {}), wydane: R.r2(sum(txs(m), x => x.amt)), kategorie: g, przychod: Math.round(i[0]), skad_przychod: i[1], plan: Object.fromEntries(c.items.filter(q => q.type === 'out' && r.v[q.id]).map(q => [q.name, Math.round(r.v[q.id])])) }; };
+  const b = S.firm.ops.some(o => o.t === 'inv') ? bookNow() : null, nx = M.add(now, 1);
+  const base = { wolne_pieniadze: Math.round(c.now), miesiace: ms.map(money), skarbonki: S.jars.map(j => ({ nazwa: j.name, jest: Math.round(jarBal(j)), cel: +j.goal || null })), saldo_w_planie: c.rows.slice(0, 13).filter((_, i) => i % 3 === 0).map(q => [q.m, Math.round(q.bal)]),
+    ...(b ? { podatki_do_odlozenia: b.left, faktury: b.months.slice(-6).map(q => ({ miesiac: q.m, netto: q.net, vat: q.vat })) } : {}), ...(S.contracts.length ? { firma_za_miesiac: [now, nx].map(m => { const x = c.firm.get(m); return { miesiac: m, faktury_netto: Math.round(x.rev), zus: Math.round(x.zus), podatek: Math.round(x.tax), na_reke: Math.round(x.net), godziny: S.contracts.filter(k => k.mode === 'godz').map(k => Firm.qty(k, m)) }; }) } : {}),
+    limity: Object.fromEntries(['ikze', 'ike'].map(k => { const l = Engine.limit(S, M.year(now), k); return [k, l == null ? null : Math.round(l - (c.limSum[M.year(now) + k] || 0))]; })) };
+  return { today: iso(), from: L.map(x => x.d).sort()[0] || iso(), cats: [...rcCats().map(q => q.name), 'Poza planem'], shops: Object.entries(sh).sort((a, b) => b[1] - a[1]).slice(0, 40).map(q => q[0]), kinds: R.KINDS, base, before: (ui.chat || []).filter(q => q.a).slice(-2).map(q => `Pytanie: ${q.q}\nOdpowiedź: ${q.a}`).join('\n') };
+}
+const ASKS = ['Podsumuj ten miesiąc', 'Na czym najłatwiej zaoszczędzić?', 'Co kupuję najczęściej?', 'Ile wydaję na słodycze i przekąski?', 'Ile zostanie mi z firmy w tym miesiącu?'];
+const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].length ? ': ' + [...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].join(', ') : ''}${q.od ? `, od ${dg(q.od)} ${q.od.slice(0, 4)}` : ''}${q.do ? ` do ${dg(q.do)} ${q.do.slice(0, 4)}` : ''}`;
+
 const V = {
+  zapytaj() {
+    if (!ai) return `<h1>Zapytaj</h1><section class="panel"><p class="mut">Do pytań potrzebny jest darmowy klucz Gemini.</p><div class="row">${act('aiset', 'Dodaj klucz', {}, 'pri')}</div></section>`;
+    if (!S.settings.aiMoney) return `<h1>Zapytaj o swoje pieniądze</h1><section class="panel"><h2>Zanim zaczniesz</h2><p>Żeby odpowiedzieć, wyślę do Gemini sumy z Twoich miesięcy, kategorie, sklepy, produkty, budżet, wolne pieniądze i kwoty z firmy. Bez numerów kont. Nazwiska z przelewów zamieniam na „osoba prywatna”.</p><div class="row">${act('aimoney', 'Zgadzam się', {}, 'pri')}</div></section>`;
+    const L = ui.chat || [];
+    return `<h1>Zapytaj o swoje pieniądze</h1><section class="panel ask">${area('ask', 'np. Ile wydałem na kawę od października?', 'Pytanie', 'ask')}<div class="row">${act('ask', ui.asking ? 'Sprawdzam…' : 'Zapytaj', { disabled: !!ui.asking }, 'pri')}${L.length ? act('ask0', 'Wyczyść', {}, 'gh') : ''}</div><div class="chips">${ASKS.map(q => act('ask', esc(q), { 'data-q': q, disabled: !!ui.asking })).join('')}</div></section>
+    ${L.slice().reverse().map((q, i) => `<section class="panel"><p class="mut">${esc(q.q)}</p>${q.err ? `<p class="bad" role="status">${esc(q.err)}</p>` : q.a ? `<p class="big" role="status">${esc(q.a)}</p>${q.p.length ? `<ul>${q.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${q.odd?.length ? `<p class="mut">Tych liczb nie ma wprost w Twoich danych, model policzył je sam: ${q.odd.map(esc).join(', ')}.</p>` : ''}
+      ${q.res.length ? `<details><summary>Z czego to policzyłem</summary>${q.res.map(z => `<div class="row sp"><span>${esc(askLab(z.q))}</span><b class="nw">${nf2.format(z.r.sum)} zł</b></div>${z.r.groups.length ? `<div class="bars">${z.r.groups.map(([n, s]) => bar(esc(/^\d{4}-\d\d$/.test(n) ? mn(n) : n), nf2.format(s), s / Math.max(...z.r.groups.map(x => x[1]), 1) * 100)).join('')}</div>` : ''}`).join('')}</details>` : ''}` : '<p role="status">Sprawdzam…</p>'}</section>`).join('')}`;
+  },
   start(c) {
     const h = Object.entries(S.history).filter(([m]) => m < c.start).sort(), xs = [...h.map(x => x[0]), ...cut(c.rows).map(r => r.m)];
     const plan = [...h.map(x => +x[1].now), ...cut(c.rows).map(r => r.bal)], real = xs.map(m => m < c.start ? null : c.byM[m]?.act ?? null);
@@ -278,7 +308,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     const addC = act('add', 'Dodaj umowę', { 'data-v': 'contract' }, K.length ? '' : 'pri');
     const cond = `<section class="panel"><h2>Działalność</h2><div class="form">${F('Data rozpoczęcia', DATE('f-start', f.start, 'Data rozpoczęcia działalności', { 'data-d': 'firm.start' }))}${F('Podatek', sel('firm.form', Object.entries(Firm.FORMS), 'Forma opodatkowania'))}${F('Koszty firmy na miesiąc', inp('firm.costs'))}${F('ZUS rośnie co rok (%)', inp('firm.zusUp'))}</div>
       ${[['ulga', 'Ulga na start (6 miesięcy bez składek społecznych)'], ['pref', 'Potem preferencyjny ZUS (24 miesiące)'], ['chor', 'Płacę dobrowolne chorobowe'], ['etat', 'Mam też etat co najmniej na minimalną, więc płacę tylko zdrowotną']].map(([k, t]) => `<label class="sw">${sw('firm.' + k, t)}${t}</label>`).join('')}</section>`;
-    if (!K.length) return `<div class="head"><h1>Firma</h1></div>${S.firm.ops.length ? firmBook() : ''}<section class="panel"><h2>Dodaj swoje umowy B2B</h2><p class="mut">Wystarczy stawka i data początku. Policzę ZUS na każdym etapie, podatek i to, ile zostaje na rękę, a potem podstawię to do planu.</p><div>${addC}</div></section>${S.firm.ops.length ? '' : firmBook()}${cond}`;
+    if (!K.length) return `<div class="head"><h1>Firma</h1></div>${S.firm.ops.length ? firmBook() : ''}<section class="panel"><h2>Dodaj swoje umowy B2B</h2><p class="mut">Wystarczy stawka i data początku. Policzę ZUS na każdym etapie, podatek i to, ile zostaje na rękę, a potem podstawię to do planu.</p><div>${addC}</div>${addK()}</section>${S.firm.ops.length ? '' : firmBook()}${cond}`;
     const x = fm.get(m), ms12 = Array.from({ length: 12 }, (_, i) => M.add(m, i)), forms = Object.entries(Firm.FORMS).map(([k, n]) => { const z = Firm.make(f, K, k); return [k, n, sum(ms12, q => z.get(q).net)]; }).sort((a, b) => b[2] - a[2]);
     const ch = Array.from({ length: 37 }, (_, i) => M.add(now, i)), r0 = c.rows.filter(r => r.m >= m).slice(0, 12), diff = lk || !inc.length ? null : sum(r0, r => c.items.filter(i => i.type === 'in').reduce((t, i) => t + r.v[i.id], 0)) / Math.max(1, r0.length);
     const mean = sum(r0, r => fm.cash(r.m)) / Math.max(1, r0.length), ys = [M.year(now), M.year(now) + 1], RT = [['base', 'Podstawa pełnego ZUS'], ['min', 'Płaca minimalna'], ['h1', 'Zdrowotna ryczałt do 60 tys.'], ['h2', 'Zdrowotna ryczałt do 300 tys.'], ['h3', 'Zdrowotna ryczałt powyżej'], ['lin', 'Limit odliczenia zdrowotnej (liniowy)']];
@@ -289,9 +319,9 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     ${st?.ex ? '<div class="note warn"><span><b>Ta sama praca dla byłego pracodawcy odbiera ulgę na start i preferencyjny ZUS.</b> Liczę od razu pełne składki.</span></div>' : ''}
     ${lk ? '' : `<div class="note"><span><b>Plan jeszcze nie korzysta z tych umów.</b> Z umów wychodzi średnio ${zl(mean)} miesięcznie${diff == null ? '' : `, w planie masz ${zl(diff)}`}.</span></div>`}
     ${sg1 ? `<div class="stage">${sg1.map(([k, n, a, b]) => `<div class="${Firm.stage(st, now) === k ? 'on' : ''}"><b>${n}</b>${b ? `${ms(a)} – ${ms(b)}` : 'od ' + ms(a)}<br>ZUS ${zl(fm.get(a > now ? a : now > b && b ? b : now).zus)}</div>`).join('')}</div>` : ''}
-    ${firmBook()}
+    <div class="two">${[hoursPanel(), firmBook()].filter(Boolean).join('')}</div>
     <section class="panel"><div class="head"><h2>Na rękę przez 3 lata</h2></div>${chart('firma', { label: 'Kwota na rękę z firmy', xs: ch, series: [{ name: 'na rękę', v: ch.map(q => fm.get(q).net), c: 'var(--acc)', area: true }, { name: 'faktury netto', v: ch.map(q => fm.get(q).rev), c: 'var(--c3)' }] })}<div class="leg"><span><i style="background:var(--acc)"></i>na rękę</span><span><i style="background:var(--c3)"></i>faktury netto</span></div></section>
-    <div class="two"><div class="rows"><section class="panel"><h2>Umowy</h2><div class="list">${K.map(k => `<button type="button" class="li item" data-a="dlg" data-v="contract" data-i="${esc(k.id)}" style="grid-template-columns:minmax(0,1fr) auto 14px"><span>${esc(k.name)}<small>${esc(ctxt(k))}</small></span><span class="r nw">${n0(Firm.revenue(k, m))}</span><span class="mut" aria-hidden="true">›</span></button>`).join('')}</div>
+    <div class="two"><div class="rows"><section class="panel"><h2>Umowy</h2><div class="list">${K.map(k => `<button type="button" class="li item" data-a="dlg" data-v="contract" data-i="${esc(k.id)}" style="grid-template-columns:minmax(0,1fr) auto 14px"><span>${esc(k.name)}<small>${esc(ctxt(k))}</small></span><span class="r nw">${n0(Firm.revenue(k, m))}</span><span class="mut" aria-hidden="true">›</span></button>`).join('')}</div>${addK()}
       ${F('Podstaw kwotę na rękę pod pozycję w planie', `<select id="f-link" data-flink="1" data-v="${esc(lk?.id || '')}" aria-label="Pozycja w planie">${opt('', 'nie podstawiaj', lk?.id || '')}${inc.map(q => opt(q.id, q.name, lk?.id || '')).join('')}</select>`)}</section>
       <section class="panel"><h2>Która forma podatku</h2><p class="sm mut">Na rękę przez najbliższe 12 miesięcy, przy Twoich umowach i kosztach.</p><div class="bars">${forms.map(([k, n, v]) => bar(n + (k === f.form ? ' (Twoja)' : ''), zl(v), v / forms[0][2] * 100, k === f.form ? 'var(--acc)' : 'var(--c1)')).join('')}</div><p class="sm mut">Bez wspólnego rozliczenia, ulg i IKZE. Stawkę ryczałtu potwierdź z księgową, zależy od PKWiU.</p></section></div>
     <div class="rows">${cond}${bigL && il < bigL ? `<section class="panel"><h2>Wyższy limit IKZE</h2><p>Prowadząc firmę, możesz wpłacić na IKZE w ${M.year(c.start)} do <b>${nfi.format(bigL)} zł</b>. W aplikacji masz ${nfi.format(il)}.</p><div>${act('ikzefirm', 'Ustaw limity dla firm')}</div></section>` : ''}
@@ -340,7 +370,7 @@ ${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
     const next = S.supplements.filter(x => !x.off && supEnd(x)).sort((a, b) => supEnd(a) < supEnd(b) ? -1 : 1)[0];
     const hd = '<div class="li sup h"><span>Biorę</span><span class="nm"><span>Firma</span><span>Nazwa</span></span><span class="r">Opakowanie</span><span class="r">Dziennie</span><span class="r">Cena</span><span class="r">Starcza</span><span class="r">30 dni</span><span></span></div>';
     const off = S.supplements.filter(x => x.off);
-    return `<div class="head"><h1>Suplementy: ${nf2.format(c.supl)} zł na miesiąc</h1>${act('add', 'Nowa lista', { 'data-v': 'sup', 'data-g': 'Nowa lista ' + (who.length + 1) })}</div>
+    return `<div class="head"><h1>Suplementy: ${nf2.format(c.supl)} zł na miesiąc</h1>${act('add', 'Nowa lista', { 'data-v': 'sup', 'data-g': 'Nowa lista ' + (who.length + 1) })}${ai && FIN ? pick('sup', ui.reading === 'sup' ? 'Czytam…' : 'Dodaj ze zdjęcia', 'image/*') : ''}</div>
     <p class="mut">Ta kwota sama trafia do planu. Wyłącz pozycję, a przejdzie na przerwę. Wpisz, kiedy otwierasz opakowanie, a policzę, kiedy się skończy.</p>${next ? `<p>${daysTo(supEnd(next)) < 0 ? 'Do kupienia' : 'Najszybciej skończy się'}: <b>${esc(next.name)}</b>, ${daysTo(supEnd(next)) < 0 ? 'koniec był ' : ''}${supLeft(next)}.</p>` : ''}
     ${who.map(w => { const its = S.supplements.filter(x => x.who === w && !x.off); return `<section class="panel"><div class="head"><div class="row"><input data-a="who" data-v="${esc(w)}" id="w-${esc(w)}" value="${esc(w)}" aria-label="Nazwa listy" style="width:170px;font-weight:600"><span class="mut">${nf2.format(tot(x => x.who === w && !x.off))} zł / 30 dni</span></div>${act('add', 'Dodaj', { 'data-v': 'sup', 'data-g': w })}</div><div class="list">${its.length ? hd + its.map(line).join('') : '<p class="mut">Wszystko na przerwie.</p>'}</div></section>`; }).join('')}
     ${off.length ? `<section class="panel"><div class="head"><h2>Na przerwie</h2><span class="mut">gdyby wróciły: +${nf2.format(tot(x => x.off))} zł</span></div><div class="list">${hd}${off.map(line).join('')}</div></section>` : ''}`;
@@ -452,7 +482,7 @@ function firmBook() {
 }
 function aiPanel() {
   const n = ai ? Object.values(tidyG()).flat().flatMap(x => x.it.filter(tidyL)).length : 0;
-  return `<section class="panel"><h2>Gemini${ai ? ': włączone' : ''}</h2>${ai ? `<p class="mut">Rozwija skróty z paragonów, dobiera kategorie i czyta zdjęcia. Wysyłam nazwy produktów i sklepów, a przy zdjęciu cały obraz. Kwot z konta, umów i majątku nie wysyłam.</p>
+  return `<section class="panel"><h2>Gemini${ai ? ': włączone' : ''}</h2>${ai ? `<p class="mut">Rozwija skróty z paragonów, dobiera kategorie i czyta zdjęcia. Wysyłam nazwy produktów i sklepów, a przy zdjęciu lub umowie całą treść. Kwoty idą tylko w „Zapytaj”, jeśli się na to zgodzisz.</p>${S.settings.aiMoney ? `<label class="sw">${sw('settings.aiMoney', 'Zapytaj')}Pozwalaj wysyłać kwoty w „Zapytaj”</label>` : ''}
       ${n ? `<p>Zapisane produkty bez rozpoznania: <b>${n}</b></p>` : ''}<div class="row">${n ? act('tidy', ui.tidy ? 'Rozpoznaję…' : 'Rozpoznaj zapisane', { disabled: !!ui.tidy }, 'pri') : ''}${act('aioff', 'Usuń klucz', {}, 'gh')}</div>`
     : `<p class="mut">Darmowy klucz Google rozwinie skróty z paragonów, dobierze kategorie i przeczyta zdjęcia.</p><ol class="mut"><li>Wejdź na <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</li><li>Kliknij „Create API key” i skopiuj klucz. Karty nie podawaj.</li><li>Wklej go tutaj.</li></ol>${F('Klucz Gemini', '<input id="ai-key" type="password" autocomplete="off" spellcheck="false" aria-label="Klucz Gemini">')}${ui.aiMsg ? `<p class="bad" role="status">${esc(ui.aiMsg)}</p>` : ''}<div class="row">${act('aion', ui.aiBusy ? 'Sprawdzam…' : 'Włącz', { disabled: !!ui.aiBusy }, 'pri')}</div>`}</section>`;
 }
@@ -714,6 +744,27 @@ const DATE = (id, v, l, o = {}) => `<input type="date" id="${id}" value="${esc(v
 
 const cell = (i, r) => `<input class="n${i.x.ov?.[r.m] != null ? ' ov' : ''}" inputmode="decimal" autocomplete="off" id="c-${esc(i.id)}-${r.m}" data-c="${esc(i.id)}" data-mm="${r.m}" value="${r.v[i.id] ? nfi.format(Math.round(r.v[i.id] * 100) / 100) : ''}" placeholder="0" aria-label="${esc(i.name)}, ${mn(r.m)}">`;
 const lkB2b = () => S.contracts.length && S.streams.some(x => x.link === 'b2b');
+// podpowiedzi z opłaconych faktur: z ilu godzin wyszły i jaka stawka do nich pasuje
+const avgH = k => { const L = Firm.past(S.firm, k).filter(x => x.h).slice(-3); return L.length ? Math.round(sum(L, x => x.h) / L.length) : null; };
+function fvHint(k) {
+  const L = Firm.past(S.firm, k); if (!L.length || k.mode === 'mies') return '';
+  const g = k.mode === 'godz' && !(Firm.rate(k, L.at(-1).m) > 0) ? Firm.guess(L.map(x => x.net)) : null, u = k.mode === 'godz' ? 'h' : 'dni', a = avgH(k);
+  return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u})` : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
+}
+// godziny w bieżącym miesiącu i w poprzednim, dopóki nie ma za niego faktury
+function hoursPanel() {
+  const K = S.contracts.filter(k => k.mode !== 'mies'), now = today(), pr = M.add(now, -1); if (!K.length) return '';
+  const paid = k => Firm.past(S.firm, k).some(x => x.m === pr), on = (k, m) => (!k.from || k.from <= m) && (!k.to || m <= k.to);
+  const row = (k, m) => { const w = k.hw?.[m], u = k.mode === 'godz' ? 'h' : 'dni', q = Firm.qty(k, m), fin = m < now;
+    return `<div class="hr"><div><b>${esc(k.name)}</b><span class="mut">${fin ? 'cały miesiąc' : w ? `stan na ${dg(w.d)}` : 'ile do dziś?'}</span></div><input class="n" inputmode="decimal" autocomplete="off" id="hw-${k.id}-${m}" data-hw="${k.id}" data-m="${m}" value="${w ? nfi.format(w.h) : ''}" placeholder="0" aria-label="${esc(k.name)}, ${mn(m)}: przepracowane"><span>${u}</span>
+      <p class="mut">${fin && w ? `Faktura: ${nf2.format(Firm.revenue(k, m))} zł netto.` : `Na koniec miesiąca wyjdzie ok. <b>${nfi.format(Math.round(q))} ${u}</b>, czyli ${zl(Firm.revenue(k, m))} netto.`}</p>${ai && FIN && k.mode === 'godz' ? `<div>${act('hrs', 'Z rozpiski', { 'data-v': k.id, 'data-m': m }, 'gh')}</div>` : ''}</div>`; };
+  const L1 = K.filter(k => on(k, pr) && !paid(k)), L2 = K.filter(k => on(k, now)), fm = calc().firm, lo = K.some(k => +k.hmin) ? Firm.make({ ...S.firm, safe: true }, S.contracts).get(M.add(now, 1)).net : null, k0 = K.find(k => k.mode === 'godz' && Firm.rate(k, now) > 0 && on(k, M.add(now, 1))), gl = num(keep('goal') || ''), nd = k0 && gl > 0 ? Firm.need(S.firm, S.contracts, k0.id, M.add(now, 1), gl) : null;
+  return `<section class="panel"><h2>Godziny</h2>${L1.length ? `<h3>${esc(mn(pr))}</h3>${L1.map(k => row(k, pr)).join('')}` : ''}${L2.length ? `<h3>${esc(mn(now))}</h3>${L2.map(k => row(k, now)).join('')}<p>Na rękę za ${mn(now)}: ok. <b>${zl(fm.get(now).net)}</b></p>` : ''}
+    ${lo == null ? '<p class="mut">Wpisz w umowie „Najmniej godzin”, a pokażę też wariant ostrożny.</p>' : `<p>W kolejnym miesiącu na rękę: od <b>${zl(lo)}</b> przy najmniejszej liczbie godzin do <b>${zl(Firm.make({ ...S.firm, safe: false }, S.contracts).get(M.add(now, 1)).net)}</b> przy zwykłej.</p><label class="sw">${sw('firm.safe', 'Licz ostrożnie')}W planie licz ostrożnie, z najmniejszą liczbą godzin</label>`}
+    ${k0 ? `<div class="form">${F('Ile chcesz mieć na rękę w miesiącu?', `<input class="n" inputmode="decimal" autocomplete="off" id="k-goal" data-keep="goal" data-kr="1" value="${esc(keep('goal'))}" placeholder="np. 15000">`)}</div>${gl > 0 ? `<p>${nd == null ? 'Tego nie da się wypracować nawet w 400 godzin.' : nd <= 0 ? 'Tyle dadzą już pozostałe umowy.' : `Potrzebujesz ok. <b>${nfi.format(nd)} h</b> w umowie ${esc(k0.name)}, czyli ${nfi.format(Math.round(nd / Math.max(1, Firm.workdays(M.add(now, 1))) * 10) / 10)} h na dzień roboczy.`}</p>` : ''}` : ''}</section>`;
+}
+const newFrom = () => { const K = S.contracts; return S.firm.ops.some(o => o.t === 'inv') ? bookNow().who.filter(n => !K.some(k => Firm.same(k.name, n))) : []; };
+const addK = () => `<div class="row">${newFrom().map(n => act('fromfv', `Umowa: ${esc(n)}`, { 'data-v': n })).join('')}${ai && FIN ? pick('umowa', ui.reading === 'umowa' ? 'Czytam umowę…' : 'Wczytaj umowę (PDF, zdjęcie)') : ''}</div>${ai && FIN ? '<p class="sm mut">Umowa trafia w całości do Google Gemini. Jeśli obowiązuje Cię poufność, wpisz warunki ręcznie.</p>' : ''}`;
 const ctxt = k => { const s = (k.steps || []).filter(q => !q.from || q.from <= today()).at(-1) || k.steps?.[0]; return `${nfi.format(s?.amt || 0)} zł ${{ mies: 'na miesiąc', godz: 'za godzinę', dzien: 'za dzień' }[k.mode]}, od: ${ms(k.from)}${k.to ? ', do: ' + ms(k.to) : ''}`; };
 function describe(x) {
   if (x.link === 'jar') return 'z zakładki Skarbonki';
@@ -753,11 +804,19 @@ const D = {
   contract({ id }) {
     const k = S.contracts.find(q => q.id === id); if (!k) return ''; const p = `contracts.#${id}`, u = { mies: 'Kwota netto na miesiąc', godz: 'Stawka netto za godzinę', dzien: 'Stawka netto za dzień' }[k.mode], nx = M.add(today(), 1);
     return `${dh(esc(k.name))}<div class="form">${F('Nazwa', txt(p + '.name'))}${F('Rozliczenie', sel(p + '.mode', [['mies', 'stała kwota miesięcznie'], ['godz', 'za godziny'], ['dzien', 'za dni']], 'Rozliczenie'))}</div>
-    <section class="f"><h3>${u}</h3>${steps(p, k)}</section>
-    ${k.mode === 'mies' ? '' : `<div class="form">${F(k.mode === 'godz' ? 'Godzin w miesiącu' : 'Dni w miesiącu', inp(p + '.hours', { t: 'opt', ph: 'z kalendarza' }))}${F('Dni wolnych w roku', inp(p + '.off'))}</div><p class="sm mut">Puste pole: liczę dni robocze z kalendarza${k.mode === 'godz' ? ' po 8 godzin' : ''}. W ${ml(nx)} jest ich ${Firm.workdays(nx)}.</p>`}
+    <section class="f"><h3>${u}</h3>${steps(p, k)}</section>${fvHint(k)}
+    ${k.mode === 'mies' ? '' : `<div class="form">${F(k.mode === 'godz' ? 'Zwykle godzin w miesiącu' : 'Zwykle dni w miesiącu', inp(p + '.hours', { t: 'opt', ph: 'z kalendarza' }))}${F(k.mode === 'godz' ? 'Najmniej godzin' : 'Najmniej dni', inp(p + '.hmin', { t: 'opt', ph: 'nie wiem' }))}${F('Dni wolnych w roku', inp(p + '.off'))}</div><p class="sm mut">Nie musisz znać godzin z góry: tu wpisz tylko orientacyjne, a w trakcie miesiąca uzupełniaj przepracowane w zakładce Firma. Puste pole: liczę dni robocze z kalendarza${k.mode === 'godz' ? ' po 8 godzin' : ''}. W ${ml(nx)} jest ich ${Firm.workdays(nx)}.</p>`}
     <div class="form">${F('Od', mf(p + '.from', 'Początek umowy'))}${F('Ostatni miesiąc', mf(p + '.to', 'Koniec umowy', 'bez końca'))}${F('Płatność', sel(p + '.lag', [[0, 'w tym samym miesiącu'], [1, 'miesiąc później'], [2, 'dwa miesiące później']], 'Płatność'))}${F('VAT', sel(p + '.vat', [[23, '23%'], [8, '8%'], [0, 'bez VAT']], 'VAT'))}${S.firm.form === 'ryczalt' ? F('Stawka ryczałtu', sel(p + '.ry', [[17, '17%'], [15, '15%'], [14, '14%'], [12.5, '12,5%'], [12, '12%'], [10, '10%'], [8.5, '8,5%'], [5.5, '5,5%'], [3, '3%']], 'Stawka ryczałtu')) : ''}</div>
     <label class="sw">${sw(p + '.ex', 'Były pracodawca')}To były pracodawca i ta sama praca co na etacie</label>
     <div class="row">${act('close', 'Gotowe', {}, 'pri')}${act('del', 'Usuń umowę', { 'data-p': p }, 'gh')}</div>`;
+  },
+  qa() {
+    const L = ui.qa || [], cs = [...rcCats().map(q => [q.id, q.name]), ['poza', 'Poza planem']];
+    return `${dh('Sprawdź i zapisz')}${L.map((x, i) => `<div class="qr"><div class="form">${F('Na co', `<input id="qa-n-${i}" data-qa="${i}" data-k="n" value="${esc(x.n)}">`)}${F('Kwota', `<input class="n" inputmode="decimal" id="qa-a-${i}" data-qa="${i}" data-k="amt" value="${nfi.format(x.amt)}">`)}${F('Kiedy', DATE('qa-d-' + i, x.d, 'Data', { 'data-qa': i, 'data-k': 'd' }))}${F('Kategoria', `<select id="qa-c-${i}" data-qa="${i}" data-k="c" data-v="${esc(x.c)}">${cs.map(([v, t]) => opt(v, t, x.c)).join('')}</select>`)}</div>${x.my != null ? `<p class="mut">Twoja część: ${nf2.format(x.my)} zł${x.who ? `, resztę oddaje ${esc(x.who)}` : ''}.</p>` : ''}<div class="row">${act('qadel', 'Usuń', { 'data-v': i }, 'gh')}</div></div>`).join('')}<div class="row">${act('qasave', `Zapisz ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}`, {}, 'pri')}<span class="mut nw">${nf2.format(sum(L, x => x.my ?? x.amt))} zł</span></div>`;
+  },
+  hrs({ id, m }) {
+    const k = S.contracts.find(q => q.id === id), L = ui.hrs; if (!k) return '';
+    return `${dh(`Godziny: ${esc(k.name)}, ${mn(m)}`)}${L ? `<div>${L.map(x => `<div class="row sp" style="min-height:34px"><span>${dg(x.d)}</span><span>${nfi.format(x.h)} h</span></div>`).join('')}</div><p><b>Razem ${nfi.format(R.r2(sum(L, x => x.h)))} h</b> w ${L.length} ${plur(L.length, 'dniu', 'dniach', 'dniach')}.</p><div class="row">${act('hrsave', 'Zapisz godziny', {}, 'pri')}${act('hrs0', 'Od nowa', {}, 'gh')}</div>` : `<p class="mut">Wklej rozpiskę albo wybierz zdjęcie lub zrzut z arkusza. Całość czyta Gemini, a sumuje aplikacja.</p>${area('hrs', 'np. 1.12 8h, 2.12 7:30, 3–5.12 po 8h', 'Rozpiska godzin', '', 5)}<div class="row">${act('hrread', ui.reading ? 'Czytam…' : 'Odczytaj', { disabled: !!ui.reading }, 'pri')}${pick('hrs', 'Zdjęcie lub PDF')}</div>`}`;
   },
   bk() {
     const B = ui.bk; if (!B) return '';
@@ -801,7 +860,8 @@ const D = {
     for (const m in S.tx) for (const x of S.tx[m]) use[x.cat] = (use[x.cat] || 0) + 1;
     const cats = c.items.filter(i => i.type !== 'in' && i.part !== 'buy').sort((a, b) => (use[b.id] || 0) - (use[a.id] || 0) || daily(b) - daily(a));
     const m = (t.d || iso()).slice(0, 7), it = t.cat && item(t.cat), p = it ? planRow(m).v[t.cat] || 0 : 0, was = it ? spent(m, t.cat) - (t.id && t.om === m ? t.oa : 0) : 0;
-    return `${dh(t.id ? 'Popraw wpis' : 'Dodaj wydatek')}${F('Kwota', `<input class="n amt" id="tx-amt" data-tx="amt" inputmode="decimal" autocomplete="off" autofocus placeholder="0" value="${esc(t.amt)}" aria-label="Kwota">`)}${t.id ? '' : `<div class="row">${rcBtns()}</div>`}
+    const quick = t.id || !ai || !FIN ? '' : `<div class="qr">${area('add', 'np. wczoraj taxi 45 i kawa 12', 'Wydatki jednym zdaniem', 'aiadd')}<div class="row">${act('aiadd', ui.adding ? 'Czytam…' : 'Rozpisz', { disabled: !!ui.adding })}<span class="mut">Możesz też podyktować z klawiatury.</span></div></div>`;
+    return `${dh(t.id ? 'Popraw wpis' : 'Dodaj wydatek')}${F('Kwota', `<input class="n amt" id="tx-amt" data-tx="amt" inputmode="decimal" autocomplete="off" autofocus placeholder="0" value="${esc(t.amt)}" aria-label="Kwota">`)}${t.id ? '' : `<div class="row">${rcBtns()}</div>`}${quick}
     <label class="sw"><input type="checkbox" id="tx-split" data-tx="split"${t.split ? ' checked' : ''}>Płaciłem też za znajomych</label>
     ${t.split ? `<div class="rc"><div class="row">${shares('txshare', {}).replace(/<button[^>]*data-k="1".*?<\/button>/, '')}</div><div class="form">${F('Moja część', `<input class="n" id="tx-my" data-tx="my" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(t.my || '')}">`)}${F('Kto oddaje', `<input id="tx-who" data-tx="who" autocomplete="off" value="${esc(t.who || '')}" placeholder="np. Michał">`)}${F('Już oddali', `<input class="n" id="tx-back" data-tx="back" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(t.back || '')}">`)}</div><p class="mut">Do budżetu liczy się tylko Twoja część.${num(t.amt) && num(t.my) != null && t.my ? ` Znajomi mają oddać ${nf2.format(Math.max(0, R.r2(num(t.amt) - num(t.my) - (num(t.back) || 0))))} zł.` : ''}</p></div>` : ''}
     <div class="f"><span>Na co</span><div class="chips">${cats.map(i => act('txcat', esc(i.name), { 'data-v': i.id, 'aria-pressed': String(t.cat === i.id) })).join('')}${act('txcat', 'Poza planem', { 'data-v': '', 'aria-pressed': String(t.cat === '') })}</div></div>
@@ -865,7 +925,7 @@ function fill(el, html) { const t = el.cloneNode(false); t.innerHTML = html; mor
 let hidden = false; try { hidden = localStorage.getItem('fin-hide') === '1'; } catch (e) {}
 function top() {
   const eye = hidden ? 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M4 4l16 16' : 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M12 10v4M10 12h4', st = status();
-  fill($('top'), ready && !empty ? `<span class="st" role="status">${st === 'Zapisane' ? '<span class="vh">Zapisane</span>' : st}</span>${past.length ? act('undo', '↶', { 'aria-label': 'Cofnij', title: 'Cofnij (Ctrl+Z)' }, 'gh ic') : ''}${next.length ? act('redo', '↷', { 'aria-label': 'Ponów', title: 'Ponów (Ctrl+Shift+Z)' }, 'gh ic') : ''}${act('hide', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${eye}"/></svg>`, { 'aria-label': hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', title: hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', 'aria-pressed': String(hidden) }, 'gh ic')}${act('help', '?', { 'aria-label': 'Podpowiedzi', title: 'Podpowiedzi', 'aria-pressed': String(help) }, 'gh ic')}${act('tx', 'Dodaj wydatek', {}, 'pri')}` : '');
+  fill($('top'), ready && !empty ? `<span class="st" role="status">${st === 'Zapisane' ? '<span class="vh">Zapisane</span>' : st}</span>${past.length ? act('undo', '↶', { 'aria-label': 'Cofnij', title: 'Cofnij (Ctrl+Z)' }, 'gh ic') : ''}${next.length ? act('redo', '↷', { 'aria-label': 'Ponów', title: 'Ponów (Ctrl+Shift+Z)' }, 'gh ic') : ''}${ai && FIN ? act('go', ico('zapytaj'), { 'data-v': 'zapytaj', 'aria-label': 'Zapytaj o swoje pieniądze', title: 'Zapytaj' }, 'gh ic') : ''}${act('hide', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${eye}"/></svg>`, { 'aria-label': hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', title: hidden ? 'Pokaż kwoty' : 'Ukryj kwoty', 'aria-pressed': String(hidden) }, 'gh ic')}${act('help', '?', { 'aria-label': 'Podpowiedzi', title: 'Podpowiedzi', 'aria-pressed': String(help) }, 'gh ic')}${act('tx', 'Dodaj wydatek', {}, 'pri')}` : '');
 }
 function render() {
   if (!ready) return;
@@ -943,6 +1003,39 @@ const A = {
   unb2b: d => edit(s => { s.streams.find(q => q.id === d.v).link = ''; }, 'Wróciły kwoty wpisane ręcznie.'),
   ikzefirm: () => edit(s => { for (const [y, v] of [[2026, 16956], [2027, 18059.4]]) (s.retirement.limits[y] ||= {}).ikze = v; }, 'Limity IKZE ustawione.'),
   taxpaid: d => edit(s => { const k = 'firm:' + d.v, a = s.todo.done[d.m] || []; s.todo.done[d.m] = a.includes(k) ? a.filter(z => z !== k) : [...a, k]; }),
+  aiset: () => { ui.st = 'wydatki'; A.go({ v: 'ustawienia' }); },
+  aimoney: () => edit(s => { s.settings.aiMoney = true; }),
+  ask0: () => { ui.chat = []; render(); },
+  ask: async d => {
+    const q = (d.q || keep('ask')).trim().slice(0, 400); if (!q || ui.asking || !S.settings.aiMoney) return; if (!d.q) drop('ask');
+    const c = askCtx(), z = { q }; (ui.chat ||= []).push(z); ui.asking = true; render();
+    try {
+      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it }));
+      const res = Ai.queries(await aiDo(Ai.plan(q, c), { modelTier: 'quick' })).map(k => ({ q: k, r: Ai.run(k, rows) }));
+      const a = Ai.reply(await aiDo(Ai.answer(q, c, res), { deep: true })); if (!a) throw {}; Object.assign(z, a, { res, odd: Ai.odd(a, [c.base, res, q]) });
+    } catch (e) { z.err = aiErr(e); }
+    ui.asking = false; ui.chat = ui.chat.slice(-12); render();
+  },
+  aiadd: async () => {
+    const t = keep('add').trim().slice(0, 1000); if (!t || ui.adding) return; ui.adding = true; render(); let L = [];
+    const c = { cats: rcCats(), today: iso(), day: new Date().toLocaleDateString('pl-PL', { weekday: 'long' }) };
+    try { L = Ai.added(await aiDo(Ai.add(t, c), { modelTier: 'quick' }), c); ui.adding = false; if (!L.length) { render(); return toast('Nie widzę tu żadnej kwoty.'); } drop('add'); ui.qa = L; open({ t: 'qa' }); } catch (e) { ui.adding = false; render(); toast(aiErr(e)); }
+  },
+  qadel: d => { ui.qa.splice(+d.v, 1); if (!ui.qa.length) ui.dlg = null; render(); },
+  qasave: () => {
+    const L = ui.qa; ui.dlg = null; ui.wm = L.map(x => x.d.slice(0, 7)).sort().at(-1);
+    edit(s => { for (const x of L) (s.tx[x.d.slice(0, 7)] ||= []).push({ id: uid(), d: x.d, amt: x.my ?? x.amt, cat: x.c === 'poza' ? '' : x.c, note: x.n, ...(x.my != null ? { full: x.amt, who: x.who || '', back: 0 } : {}) }); }, `Zapisane: ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}.`); ui.qa = null;
+  },
+  fromfv: d => {
+    const L = S.firm.ops.filter(o => o.t === 'inv' && o.nm === d.v), id = uid(), ry = bookNow().rate[d.v] || 12, lag = Math.max(0, Math.min(2, Math.round(sum(L, o => M.diff(o.per, o.d.slice(0, 7))) / L.length)));
+    edit(s => s.contracts.push({ id, name: d.v, mode: 'godz', steps: [{ from: '', amt: 0 }], hours: null, off: 0, from: L.map(o => o.per).sort()[0], to: '', lag, vat: 23, ry, ex: false })); open({ t: 'contract', id });
+  },
+  setrate: d => edit(s => { const k = s.contracts.find(q => q.id === d.v), i = k.steps.findLastIndex(q => !q.from || q.from <= today()); if (i < 0) k.steps.unshift({ from: '', amt: +d.r }); else k.steps[i].amt = +d.r; }, 'Stawka ustawiona.'),
+  sethours: d => edit(s => { s.contracts.find(q => q.id === d.v).hours = +d.h; }, 'Zapisane.'),
+  hrs: d => { ui.hrs = null; open({ t: 'hrs', id: d.v, m: d.m }); },
+  hrs0: () => { ui.hrs = null; render(); },
+  hrread: () => hrRead({ text: keep('hrs').trim().slice(0, 6000) }),
+  hrsave: () => { const { id, m } = ui.dlg, L = ui.hrs, h = R.r2(sum(L, x => x.h)); ui.dlg = null; ui.hrs = null; drop('hrs'); edit(s => { const k = s.contracts.find(q => q.id === id); (k.hw ||= {})[m] = { h, d: m < today() ? lastOf(m) : L.at(-1).d > iso() ? L.at(-1).d : iso() }; }, `Zapisane: ${nfi.format(h)} h.`); },
   bookall: () => { ui.bookAll = !ui.bookAll; render(); },
   rcext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
@@ -1165,6 +1258,10 @@ document.addEventListener('change', e => {
     const all = [...t.files]; t.value = ''; return take(all);
   }
   if (d.rq) { const q = ui.rc.find(z => z.id === d.rq); if (d.i != null) { q.lines[+d.i].c = t.value; t.dataset.v = t.value; } else if (t.value) { q[d.k] = t.value; t._done = true; } return render(); }
+  if (d.aif) { const f = t.files[0]; t.value = ''; return aiTake(d.aif, f); }
+  if (d.kr) { t._done = true; return render(); }
+  if (d.qa != null) { const x = ui.qa[+d.qa]; if (d.k === 'amt') { const v = num(t.value); if (v > 0) { x.amt = R.r2(v); if (x.my >= x.amt) { delete x.my; delete x.who; } } t._done = true; } else if (t.value) x[d.k] = t.value; return render(); }
+  if (d.hw) { const v = num(t.value); t._done = true; if (t.value.trim() && !(v >= 0 && v <= 744)) { toast('Wpisz liczbę godzin.'); return render(); } return edit(s => { const k = s.contracts.find(q => q.id === d.hw); k.hw ||= {}; if (!t.value.trim()) delete k.hw[d.m]; else k.hw[d.m] = { h: v, d: d.m < today() ? lastOf(d.m) : iso() }; }); }
   if (d.prate) return edit(s => { s.firm.prate[d.prate] = +t.value; }, 'Stawka zapisana.');
   if (d.flink) return edit(s => { for (const x of s.streams) { if (x.link === 'b2b') x.link = ''; if (x.id === t.value) x.link = 'b2b'; } }, t.value ? 'Plan korzysta teraz z umów.' : 'Wróciły kwoty wpisane ręcznie.');
   if (d.simcut) { ui.sim.cut = t.value; if (t.value && !ui.sim.cutM) ui.sim.cutM = M.add(today(), 3); return render(); }
@@ -1201,13 +1298,14 @@ document.addEventListener('change', e => {
   edit(s => { const [o, k] = walk(s, d.b); if (v == null && d.t === 'opt') delete o[k]; else o[k] = v ?? 0; });
 });
 document.addEventListener('input', e => {
-  const t = e.target; if (t.dataset.jm) ui.jm[t.dataset.jm] = t.value;
+  const t = e.target; if (t.dataset.jm) ui.jm[t.dataset.jm] = t.value; if (t.dataset.keep) (ui.keep ||= {})[t.dataset.keep] = t.value;
   if (t.dataset.sim && t.type === 'range') { ui.sim[t.dataset.sim] = +t.value; render(); }
   if (t.dataset.tx && t.dataset.tx !== 'd') ui.tx[t.dataset.tx] = t.value;
   if (t.dataset.ui === 'simName') ui.simName = t.value;
 });
 document.addEventListener('focusin', e => { if (e.target.matches('input.n')) e.target.select(); });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && e.target.dataset?.go) { e.preventDefault(); return A[e.target.dataset.go]({}); }
   if (e.key === 'Enter' && e.target.dataset?.tx) { e.preventDefault(); return A.txsave({}); }
   if (e.key === 'Enter' && e.target.matches('input:not([type=checkbox])')) e.target.blur();
   const typing = e.target.matches?.('input:not([type=checkbox],[type=range])');
@@ -1218,6 +1316,27 @@ function take(files) {
   const all = files.slice(0, 20), cs = all.filter(f => /\.(csv|zip|sta|mt940)$/i.test(f.name)), fs = all.filter(f => !cs.includes(f)); if (cs.length) bkRead(cs); if (!fs.length) return;
   for (const f of fs) { const id = uid(); RF[id] = f; ui.rc.push({ id, name: f.name || 'Zdjęcie', st: 'wait' }); }
   open({ t: 'rc' }); rcRead();
+}
+const lastOf = m => `${m}-${D2(dim(m))}`;
+async function hrRead(src) {
+  if (ui.reading || !(src.text || src.images)) return; const m = ui.dlg?.m; ui.reading = 'hrs'; render();
+  try { const L = Ai.worked(await aiDo(Ai.hours(src.text || '', m), src.images ? { images: src.images } : { modelTier: 'quick' }), m); if (L.length) ui.hrs = L; else toast(`Nie widzę godzin z miesiąca ${mn(m)}.`); } catch (e) { toast(aiErr(e)); }
+  ui.reading = null; render();
+}
+// pliki czytane przez AI: umowa, rozpiska godzin, etykieta suplementu
+async function aiTake(k, f) {
+  if (!f || ui.reading) return;
+  if (k !== 'hrs') { ui.reading = k; render(); }
+  try {
+    const src = await aiFile(f); if (k === 'hrs') return hrRead(src);
+    const o = src.images ? { images: src.images } : { deep: true };
+    if (k === 'umowa') {
+      const u = Ai.signed(await aiDo(Ai.contract(src.text || ''), o)); if (!u) throw {}; const id = uid(), { rate, ...x } = u, ry = bookNow().rate[u.name] || 12; ui.reading = null;
+      edit(s => s.contracts.push({ id, ...x, steps: [{ from: '', amt: rate }], from: x.from || today(), ry, ex: false }), 'Umowa odczytana. Sprawdź, czy wszystko się zgadza.'); return open({ t: 'contract', id });
+    }
+    const x = Ai.pill(await aiDo(Ai.label, o)); if (!x) throw {}; ui.reading = null; const g = S.supplements[0]?.who || 'Moje';
+    edit(s => s.supplements.push({ id: uid(), who: g, off: false, ...x, pack: x.pack || 30, dose: x.dose || 1 }), `Dodane: ${x.name}.${x.price ? '' : ' Wpisz jeszcze cenę.'}`);
+  } catch (e) { ui.reading = null; render(); toast(aiErr(e)); }
 }
 // paragony od rozszerzenia przeglądarki; nic nie zapisuje się bez kliknięcia „Zapisz”
 async function takeRec(list) {

@@ -32,21 +32,40 @@ const Firm = (() => {
   // termin w weekend albo święto przechodzi na następny dzień roboczy
   function due(m, day) { const d = new Date(yr(m), mo(m) - 1, day); while (d.getDay() % 6 === 0 || offs(d.getFullYear()).has(`${d.getMonth() + 1}-${d.getDate()}`)) d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
   // dni robocze w Polsce, z wolną Wigilią
-  function workdays(m) {
-    if (wd[m]) return wd[m];
+  function workdays(m, after) {
+    if (!after && wd[m]) return wd[m];
     const y = yr(m), k = mo(m), off = offs(y);
     let n = 0;
-    for (const d = new Date(y, k - 1, 1); d.getMonth() === k - 1; d.setDate(d.getDate() + 1)) if (d.getDay() % 6 && !off.has(`${k}-${d.getDate()}`)) n++;
-    return wd[m] = n;
+    for (const d = new Date(y, k - 1, 1); d.getMonth() === k - 1; d.setDate(d.getDate() + 1)) if ((!after || d.getDate() > +after.slice(8)) && d.getDay() % 6 && !off.has(`${k}-${d.getDate()}`)) n++;
+    return after ? n : wd[m] = n;
+  }
+
+  // godziny albo dni w miesiącu: przepracowane do dziś, a reszta miesiąca w zwykłym tempie
+  function qty(c, m) {
+    const all = workdays(m), typ = +c.hours || Math.max(0, all - (+c.off || 0) / 12) * (c.mode === 'godz' ? 8 : 1), w = c.hw?.[m];
+    return w ? r2(+w.h + (all ? workdays(m, w.d) / all : 0) * typ) : typ;
+  }
+  const rate = (c, m) => { let v = 0; for (const s of c.steps || []) if (!s.from || s.from <= m) v = +s.amt || 0; return v; };
+  // prawdziwe faktury zastępują szacunek; przy liczeniu ostrożnym miesiące bez wpisanych godzin biorą najmniejszą liczbę
+  const same = (a, b) => String(a).toLowerCase().trim() === String(b).toLowerCase().trim();
+  const prep = (f, K) => K.map(c => { const act = {}; for (const o of f.ops || []) if (o.t === 'inv' && same(o.nm, c.name)) act[o.per] = r2((act[o.per] || 0) + o.amt - o.vat); return { ...c, act, ...(f.safe && +c.hmin && c.mode !== 'mies' ? { hours: +c.hmin } : {}) }; });
+  // z ilu godzin wyszły dotychczasowe faktury
+  const past = (f, c) => { const a = prep(f, [c])[0].act; return Object.keys(a).sort().map(m => ({ m, net: a[m], h: rate(c, m) ? r2(a[m] / rate(c, m)) : null })); };
+  // stawka, przez którą dzielą się wszystkie faktury (pełne godziny)
+  function guess(nets) { if (nets.length < 2) return null; const g = nets.map(x => Math.round(x * 100)).reduce(function gcd(a, b) { return b ? gcd(b, a % b) : a; }) / 100; return g >= 30 && g <= 600 ? g : null; }
+  // ile godzin trzeba, żeby w miesiącu m zostało na rękę goal
+  function need(f, K, id, m, goal) {
+    const net = h => make(f, K.map(c => c.id === id ? { ...c, ov: { ...c.ov, [m]: h * rate(c, m) } } : c)).get(m).net; if (net(400) < goal) return null;
+    let a = 0, b = 400; for (let i = 0; i < 14; i++) { const h = (a + b) / 2; net(h) >= goal ? b = h : a = h; } return Math.ceil(b * 2) / 2;
   }
 
   function revenue(c, m) {
     if (!c.from || m < c.from || (c.to && m > c.to)) return 0;
     if (c.ov && c.ov[m] != null) return +c.ov[m];
+    if (c.act && c.act[m] != null) return c.act[m];
     let v = 0; for (const s of c.steps || []) if (!s.from || s.from <= m) v = +s.amt || 0;
     if (c.mode === 'mies') return v;
-    const days = Math.max(0, workdays(m) - (+c.off || 0) / 12);
-    return r2(c.mode === 'godz' ? v * (+c.hours || days * 8) : v * (+c.hours || days));
+    return r2(v * qty(c, m));
   }
 
   // ulga na start: 6 miesięcy, a przy starcie w środku miesiąca ten niepełny dochodzi gratis; potem 24 miesiące preferencyjnych
@@ -65,6 +84,7 @@ const Firm = (() => {
   }
 
   function make(f, contracts, form = f.form) {
+    contracts = prep(f, contracts);
     const st = stages(f, contracts), years = {}, costs = +f.costs || 0;
     function year(y) {
       if (years[y]) return years[y];
@@ -99,7 +119,7 @@ const Firm = (() => {
   // Faktury i zapłacone podatki z konta firmowego; ile jeszcze odłożyć za każdy miesiąc. cover: okresy, z których są wyciągi.
   const RY = [17, 15, 14, 12.5, 12, 10, 8.5, 5.5, 3];
   function book(f, contracts, cover, now) {
-    const ops = f.ops || [], inv = ops.filter(o => o.t === 'inv'), st = stages(f, contracts), low = t => String(t).toLowerCase().trim(), who = [...new Set(inv.map(o => o.nm))], net = o => r2(o.amt - o.vat);
+    const ops = f.ops || [], inv = ops.filter(o => o.t === 'inv'), st = stages(f, contracts), who = [...new Set(inv.map(o => o.nm))], net = o => r2(o.amt - o.vat);
     const paid = (t, m) => { const L = ops.filter(o => o.t === t && o.per === m); return L.length ? r2(L.reduce((s, o) => s + o.amt, 0)) : null; };
     const health = m => { const r = rates(f, yr(m)), c = inv.filter(o => o.per <= m && yr(o.per) === yr(m)).reduce((s, o) => s + net(o), 0); return c <= 60000 ? r.h1 : c <= 300000 ? r.h2 : r.h3; };
     const tax = (m, R) => { const L = inv.filter(o => o.per === m), s = L.reduce((t, o) => t + net(o), 0), d = social(f, st, m) + health(m) / 2; return s ? Math.round(L.reduce((t, o) => t + Math.max(0, net(o) - d * net(o) / s) * R[o.nm] / 100, 0)) : 0; };
@@ -107,7 +127,7 @@ const Firm = (() => {
     // stawki, przy których wyliczony ryczałt zgadza się z tym, co zapłacono
     let fit = null;
     if (f.form === 'ryczalt' && known.length && who.length < 4) { let best = Infinity; const go = (i, R) => { if (i < who.length) return RY.forEach(q => go(i + 1, { ...R, [who[i]]: q })); const e = known.map(m => Math.abs(tax(m, R) / paid('pit', m) - 1)), t = e.reduce((a, b) => a + b, 0); if (Math.max(...e) < .025 && t < best) { best = t; fit = R; } }; go(0, {}); if (fit) for (const n of who) if (!inv.some(o => o.nm === n && known.includes(o.per))) delete fit[n]; }
-    const rate = {}, src = {}; for (const n of who) { const c = contracts.find(k => low(k.name) === low(n)), own = f.prate?.[n]; rate[n] = +(own || c?.ry || fit?.[n] || 12); src[n] = own ? 'own' : c ? 'umowa' : fit?.[n] ? 'fit' : ''; }
+    const rate = {}, src = {}; for (const n of who) { const c = contracts.find(k => same(k.name, n)), own = f.prate?.[n]; rate[n] = +(own || c?.ry || fit?.[n] || 12); src[n] = own ? 'own' : c ? 'umowa' : fit?.[n] ? 'fit' : ''; }
     const cov = (cover || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), from = cov[0]?.[0] || '', inCov = d => cov.some(p => p[0] <= d && d <= p[1]);
     const months = ms.map(m => {
       const n = add(m, 1), L = inv.filter(o => o.per === m), it = [['zus', 20, r2(social(f, st, m) + health(m))], ['pit', 20, f.form === 'ryczalt' ? tax(m, rate) : null], ['vat', 25, r2(L.reduce((s, o) => s + o.vat, 0))]].map(([t, day, est]) => {
@@ -119,6 +139,6 @@ const Firm = (() => {
   }
   // ile firma naprawdę dała w miesiącu: faktury bez VAT minus zapłacony ZUS i podatek
   const earned = (f, m) => r2((f.ops || []).filter(o => o.d.slice(0, 7) === m).reduce((s, o) => s + (o.t === 'inv' ? o.amt - o.vat : o.t === 'vat' ? 0 : -o.amt), 0));
-  return { book, earned, due, RY, make, rates, stages, stage, workdays, revenue, RATES, FORMS, add };
+  return { qty, rate, past, guess, need, same, book, earned, due, RY, make, rates, stages, stage, workdays, revenue, RATES, FORMS, add };
 })();
 if (typeof module !== 'undefined') module.exports = Firm;
