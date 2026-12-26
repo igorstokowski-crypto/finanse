@@ -24,6 +24,7 @@ const Insights = (() => {
   }
 
   // lines: [{n, a, q, shop, d}], same: {nazwa: wspólna nazwa}
+  const sum1 = (a, f) => a.reduce((s, x) => s + f(x), 0);
   const pkey = n => fold(n);
   function prices(lines, same = {}) {
     const G = {};
@@ -118,6 +119,27 @@ ${JSON.stringify(names.map((n, i) => [i, n]))}`;
     return { it, ty };
   }
 
-  return { fixed, prices, products, gaps, versus, even, okiTax, okiSim, describe, described, info, per, maps, pkey, fold };
+  // ten sam koszyk w dwóch sklepach: porównuję tylko to, co jest tym samym (rodzaj i odmiana, w napojach i słodyczach też marka)
+  const SAME = /^(klinek|kostka|plastry|swieze|uht|klastyczny|wysokobialkowy|sciolkowe|krojone|saszetka|rosolowy|klasyczny|original|luz|mlody)$/;
+  function basket(lines, prod, [a, b], now, skip = {}, days = 240) {
+    const from = day(ts(now) - days), G = {}; let all = 0, d0 = now;
+    for (const l of lines) {
+      if (!(l.a > 0 && l.q > 0) || l.d < from || l.d > now || l.shop !== a && l.shop !== b || OUT.test(l.n) || SL.nameless(l.n)) continue;
+      const i = info(l.n, prod); if (i.t === 'opakowanie') continue; all += l.a; if (l.d < d0) d0 = l.d;
+      // puszki tuńczyka mają na paragonie raz wagę po odsączeniu, raz całą
+      if (!i.t || i.t === 'tuńczyk') continue; const o = { n: l.n, u: l.a / l.q, kg: l.q % 1 !== 0 }, p = per(o, prod); if (!p || !(p[0] > 0)) continue;
+      const kind = SL.kind(l.n), w = i.w.split(' ').map(fold).filter(z => z && !SAME.test(z)).sort().join(' '), k = [fold(i.t), w, /^(napoje|alkohol|słodycze i przekąski)$/.test(kind) ? fold(i.m) || '?' + pkey(l.n) : '', p[1]].join('|');
+      const g = G[k] ||= { k, t: i.t, w: i.w, m: '', n: l.n, kind, unit: p[1], [a]: [], [b]: [], x: 0, qty: 0 }; if (k.split('|')[2]) g.m = i.m; g[l.shop].push({ v: p[0], n: l.n, d: l.d, u: r2(o.u), kg: o.kg }); g.x += l.a; g.qty += l.a / p[0];
+    }
+    const mon = Math.max(1, (ts(now) - ts(d0) + 1) / 30.4), L = [];
+    for (const g of Object.values(G)) {
+      if (!g[a].length || !g[b].length) continue; const va = med(g[a].map(q => q.v)), vb = med(g[b].map(q => q.v)), lo = Math.min(va, vb), one = Math.min(g[a].length, g[b].length) < 2, part = s => sum1(g[s], q => 1) / (g[a].length + g[b].length);
+      L.push({ ...g, a: g[a], b: g[b], va: r2(va), vb: r2(vb), q: g.qty / mon, sure: !(one && Math.max(va, vb) / lo >= 1.6), off: !!skip[g.k], win: Math.abs(va - vb) / lo < .03 ? '' : va < vb ? a : b, save: r2(g.qty / mon * Math.abs(va - vb)), pa: part(a) });
+    }
+    const U = L.filter(g => g.sure && !g.off), S = f => r2(sum1(U, f));
+    return { a, b, list: L.sort((x, y) => y.save - x.save), n: U.length, ca: S(g => g.q * g.va), cb: S(g => g.q * g.vb), mix: S(g => g.q * Math.min(g.va, g.vb)), now: S(g => g.q * (g.pa * g.va + (1 - g.pa) * g.vb)), cover: all ? sum1(U, g => g.x) / all : 0, months: mon };
+  }
+
+  return { fixed, prices, products, basket, gaps, versus, even, okiTax, okiSim, describe, described, info, per, maps, pkey, fold };
 })();
 if (typeof module !== 'undefined') module.exports = Insights;

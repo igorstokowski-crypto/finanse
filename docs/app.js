@@ -684,7 +684,7 @@ const prodTodo = () => { const N = {}; for (const l of rcLines()) if (l.a > 0 &&
 const until = d => { const n = daysTo(d); return n < 0 ? 'minęło ' + dg(d) : n === 0 ? 'dziś ostatni dzień' : `jeszcze ${n} ${plur(n, 'dzień', 'dni', 'dni')}`; };
 const addD = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
 const gwEnd = g => { if (!g.d || !+g.mies) return null; const y = M.add(g.d.slice(0, 7), +g.mies); return `${y}-${D2(Math.min(+g.d.slice(8), dim(y)))}`; }, gwRet = g => g.d && +g.dni ? addD(g.d, +g.dni) : null;
-const ZK = { paragony: 'Paragony', produkty: 'Produkty', lista: 'Lista', gwarancje: 'Gwarancje' };
+const ZK = { paragony: 'Paragony', produkty: 'Produkty', koszyk: 'Gdzie taniej', lista: 'Lista', gwarancje: 'Gwarancje' };
 // propozycje na listę: to, co kupujesz regularnie i pewnie się kończy
 function listSug() {
   const now = iso(), q = S.lista;
@@ -760,6 +760,24 @@ const ZV = {
     ${W ? '<div class="spl">' : ''}<section class="panel plist"><p class="mut">${solo ? `${all.length} ${plur(all.length, 'produkt', 'produkty', 'produktów')}, ostatnia cena` : `${all.length} ${plur(all.length, 'rodzaj', 'rodzaje', 'rodzajów')}, razem ${zl(sum(all, p => p.total))}`}${up + dn && !q && !ui.pd && !tn ? `. Zdrożało ${up}, potaniało ${dn}` : ''}</p>
     <div>${all.slice(0, n).map(line).join('') || `<p class="mut">${by === 'ceny' && !q ? 'Zmiany cen pokażą się, gdy ten sam produkt trafi się na dwóch paragonach.' : 'Nie ma takiego produktu.'}</p>`}</div>
     ${all.length > n ? `<div>${act('pmore', `Pokaż więcej (${all.length - n})`)}</div>` : ''}</section>${W ? `<aside class="det">${cur ? `<section class="panel"><div class="phd">${kIco(pKind(cur))}<div><h2>${esc(solo ? pName(cur)[0] : cur.name)}</h2><p class="mut">${esc(solo ? pName(cur)[1] : cap(pKind(cur)))}</p></div></div><div class="pr">${pdet(cur)}</div></section>` : ''}</aside></div>` : ''}`;
+  },
+  koszyk() {
+    const L = rcLines(), sh = {}; for (const l of L) if (l.a > 0 && l.shop && l.d >= addD(iso(), -240)) sh[l.shop] = (sh[l.shop] || 0) + l.a;
+    const N = Object.entries(sh).sort((a, b) => b[1] - a[1]).map(q => q[0]).slice(0, 8); if (N.length < 2) return '<section class="panel"><h2>Gdzie taniej</h2><p class="mut">Porównanie pojawi się, gdy będą paragony z dwóch sklepów z ostatnich 8 miesięcy.</p></section>';
+    const a = N.includes(ui.ka) ? ui.ka : N[0], b = N.includes(ui.kb) && ui.kb !== a ? ui.kb : N.find(x => x !== a), K = Insights.basket(L, S.prod, [a, b], iso(), S.lista.nocmp), d = K.cb - K.ca, W = WIDE.matches;
+    const pickS = (id, v, no) => `<select id="${id}" data-ui="${id}" data-v="${esc(v)}" aria-label="Sklep">${N.filter(x => x !== no).map(x => opt(x, x, v)).join('')}</select>`, mx = Math.max(1, K.ca, K.cb), nm = g => { if (!Slownik.type(g.n)) return cap([g.t, g.m].filter(Boolean).join(' ')); const m = Slownik.read(g.n).m, [h, ...x] = Slownik.label(g.n).split(', '); return [g.m || !m ? h : h.replace(' ' + m, ''), ...x.filter(z => !/^\d[\d,]* (g|kg|ml|l|szt\.)$/.test(z))].join(' ').replace(/ (klinek|kostka|plastry|śwież\S+|UHT|wysokobiałkow\S+|ściółkow\S+|rosołow\S+|saszetka|krojon\S+)(?= |$)/g, ''); };
+    const seen = (n, A) => `<div><b>${esc(n)}</b>${[...new Map(A.slice().reverse().map(q => [q.n + q.u, q])).values()].slice(0, 5).map(q => `<div class="row sp"><span>${esc(q.n)}<small class="mut">${dg(q.d)}</small></span><span class="nw">${nf2.format(q.u)}${q.kg ? '/kg' : ''}</span></div>`).join('')}</div>`;
+    const row = g => { const op = ui.kr === g.k, lo = Math.min(g.va, g.vb), hi = Math.max(g.va, g.vb); return `<div class="pr pp${op ? ' on' : ''}"><button type="button" data-a="krow" data-v="${esc(g.k)}" aria-expanded="${op}">${kIco(KI[g.kind] ? g.kind : 'inne')}<span class="nm">${esc(nm(g))}<small class="nw">${g.win ? `${nf2.format(lo)} zamiast ${nf2.format(hi)} za ${g.unit}` : `${nf2.format(g.va)} i ${nf2.format(g.vb)} za ${g.unit}`}</small></span><span class="r nw">${g.win ? `<b>−${Math.round((1 - lo / hi) * 100)}%</b>${g.save >= .5 && g.sure && !g.off ? `<small>${n0(g.save)} zł/mies.</small>` : ''}` : ''}</span></button>
+      ${op ? `<div class="sub kdet">${seen(a, g.a)}${seen(b, g.b)}<div>${act('knot', g.off ? 'Porównuj znowu' : 'To nie to samo, pomiń', { 'data-v': g.k }, 'gh')}</div></div>` : ''}</div>`; };
+    const box = (t, s, A) => A.length ? `<section class="panel plist"><div class="head"><h2>${t}</h2>${s ? `<b class="nw good">${s}</b>` : ''}</div><div>${A.map(row).join('')}</div></section>` : '', ok = K.list.filter(g => g.sure && !g.off), A = ok.filter(g => g.win === a), B = ok.filter(g => g.win === b), eq = ok.filter(g => !g.win), weak = K.list.filter(g => !g.sure || g.off), sv = X1 => { const v = sum(X1, g => g.save); return v >= 1 ? `do ${zl(v)} mniej na miesiąc` : ''; };
+    const pair = `<div class="row kpair">${pickS('ka', a, b)}<span class="mut">i</span>${pickS('kb', b, a)}</div>`;
+    if (!K.n) return `${pair}<section class="panel"><p class="mut">Nie ma jeszcze tych samych rzeczy kupionych w obu sklepach w ostatnich 8 miesiącach.</p></section>${box('Odłożone', '', weak)}`;
+    const same = Math.abs(d) < Math.max(1, mx * .01), cheap = d > 0 ? a : b;
+    const hero = `<section class="hero panel"><div class="hmain"><span class="mut">${same ? 'Ten sam koszyk kosztuje tyle samo' : `Ten sam koszyk jest tańszy w sklepie ${esc(cheap)} o`}</span><span class="big nw">${zl(same ? mx : Math.abs(d))}</span><span class="mut">na miesiąc</span></div>
+      <div class="bars">${[[a, K.ca], [b, K.cb]].map(([n, v]) => bar('Wszystko: ' + esc(n), zl(v), v / mx * 100, v === Math.min(K.ca, K.cb) ? 'var(--acc)' : 'var(--c3)')).join('')}${bar('<b>Każda rzecz tam, gdzie taniej</b>', `<b>${zl(K.mix)}</b>`, K.mix / mx * 100, 'var(--c1)')}</div>
+      <p>${K.now - K.mix >= 1 ? `Dziś płacisz za to ok. <b class="nw">${zl(K.now)}</b>, więc możesz zejść o <b class="nw">${zl(K.now - K.mix)}</b> na miesiąc.` : 'Już kupujesz prawie wszystko tam, gdzie taniej.'}</p>
+      <p class="mut">Porównuję ${K.n} ${plur(K.n, 'rzecz, którą kupujesz', 'rzeczy, które kupujesz', 'rzeczy, które kupujesz')} w obu sklepach. To ${Math.round(K.cover * 100)}% wydatków w nich z ostatnich 8 miesięcy, reszta nie ma pary.</p></section>`;
+    return `${pair}${hero}<div class="two">${box('Bierz: ' + esc(a), sv(A), A)}${box('Bierz: ' + esc(b), sv(B), B)}</div>${box('Bez różnicy', '', eq)}${weak.length ? `<div>${act('kweak', ui.kw ? 'Ukryj niepewne' : `Pokaż niepewne i pominięte (${weak.length})`, { 'aria-expanded': String(!!ui.kw) })}</div>${ui.kw ? box('Niepewne i pominięte', '', weak) : ''}` : ''}<p class="mut">Ceny za kilogram, litr albo sztukę, po rabatach. Biorę cenę środkową z Twoich paragonów, nie aktualną ofertę sklepu.</p>`;
   },
   lista() {
     const G = listSug(), O = S.lista.own, left = G.filter(p => !p.ok), row = (id, a, v, on, n, s, x) => `<div class="li" style="grid-template-columns:52px minmax(0,1fr) 44px"><span class="sw1"><input type="checkbox" id="${esc(id)}" data-a="${a}" data-v="${esc(v)}"${on ? ' checked' : ''} aria-label="${esc(n)}: kupione"></span><span${on ? ' class="mut"' : ''}>${esc(n)}${s ? `<small class="mut" style="display:block">${s}</small>` : ''}</span>${x}</div>`;
@@ -1349,6 +1367,8 @@ const A = {
   },
   pv: d => { ui.pv = d.v; ui.pt = null; if (d.v === 'rodzaje' && ui.ps === 'ceny') ui.ps = 'kwota'; ui.prow = null; ui.pn = 0; render(); },
   pdz: d => { ui.pd = d.v || null; ui.prow = null; ui.pn = 0; render(); },
+  krow: d => { ui.kr = ui.kr === d.v ? null : d.v; render(); }, kweak: () => { ui.kw = !ui.kw; render(); },
+  knot: d => { ui.kr = null; edit(s => { const o = s.lista.nocmp ||= {}; if (o[d.v]) delete o[d.v]; else o[d.v] = 1; }, S.lista.nocmp?.[d.v] ? 'Wraca do porównania.' : 'Pominięte w porównaniu.'); },
   pfix: () => { ui.pfix = !ui.pfix; render(); }, phis: () => { ui.phis = !ui.phis; render(); },
   pone: d => { ui.pfix = !!d.fix; ui.pt = d.t; ui.pv = 'osobno'; ui.pq = ''; if (ui.ps === 'ceny') ui.ps = 'kwota'; ui.prow = d.v; ui.pn = 300; ui.phis = false; render(); document.querySelector('.pp.on')?.scrollIntoView({ block: 'nearest' }); },
   ptype: d => { ui.pt = d.v || null; ui.pv = d.v ? 'osobno' : 'rodzaje'; if (ui.ps === 'ceny') ui.ps = 'kwota'; ui.prow = null; ui.pn = 0; render(); },

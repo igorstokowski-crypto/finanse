@@ -374,7 +374,7 @@ wielozbożowy: wielozi*|wielozb*
   }
   const type = n => read(n).t, kindOf = n => KIND[type(n)] || '';
   // „czerwony” → „czerwona” papryka, „czerwone” jabłka
-  const agree = (v, t, w) => { const e = t === 'przyprawy' ? '' : t === 'warzywa i owoce z puszki' ? (/fasola|papryka|kukurydza/.test(w) ? 'a' : 'e') : /(ew|a)$/.test(t = t.split(' ')[0]) ? 'a' : /[oiye]$/.test(t) ? 'e' : ''; return !e || !FORMS.has(v) ? v : /[kg]i$/.test(v) ? v.slice(0, -1) + (e === 'a' ? 'a' : 'ie') : v.slice(0, -1) + e; };
+  const agree = (v, t, w) => { const e = t === 'przyprawy' ? '' : t === 'warzywa i owoce z puszki' ? (/fasola|papryka|kukurydza/.test(w) ? 'a' : 'e') : /^(winogrona|jabłka|jajka)/.test(t) ? 'e' : /(ew|a)$/.test(t = t.split(' ')[0]) ? 'a' : /[oiye]$/.test(t) ? 'e' : ''; return !e || !FORMS.has(v) ? v : /[kg]i$/.test(v) ? v.slice(0, -1) + (e === 'a' ? 'a' : 'ie') : v.slice(0, -1) + e; };
   // czytelna nazwa: „Skyr Piątnica, wanilia, 450 g”
   const label = n => { const o = read(n); if (!o.t) return n; const z = o.r ? o.j === 'szt' ? o.r + ' szt.' : o.r >= 1000 ? String(o.r / 1000).replace('.', ',') + (o.j === 'g' ? ' kg' : ' l') : `${o.r} ${o.j}` : ''; return [o.t[0].toUpperCase() + o.t.slice(1) + (o.m ? ' ' + o.m : ''), o.v.map(v => agree(v, o.t, o.v.join()).replace('.', ',')).join(' '), z].filter(Boolean).join(', '); };
   // jedzenie i picie zawsze idzie do kategorii spożywczej, więc o nie nie trzeba pytać AI; alkohol bywa poza planem

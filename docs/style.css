@@ -341,3 +341,10 @@ main .pr .sub .pv button{display:grid;grid-template-columns:minmax(0,1fr) auto;g
 @media(min-width:1000px) and (max-width:1239px){.mjt,.bd{grid-template-columns:minmax(0,1fr)}.mjt .w1,.bd .w1{grid-column:1;grid-row:auto;position:static;max-height:none}.mjt .w2,.bd .w2{grid-row:auto}}
 @media(min-width:1000px){.mjt .w1{position:static;max-height:none;overflow:visible}.mjt .w2,.plw .w2{gap:20px}.mjt .wact{justify-self:start;grid-auto-columns:170px}}
 @media(min-width:1240px){.mjt{grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr)}}
+
+/* Gdzie taniej */
+main:has(.kpair){max-width:1440px}.plist .pp>button{column-gap:13px}.kpair+.hero{max-width:none}
+.kpair{flex-wrap:nowrap;gap:12px}.kpair select{min-height:48px;border-radius:14px;background-color:var(--panel)!important;font-weight:600;max-width:240px}.plist .head b.good{color:var(--acc);font-weight:600}
+main .pp .sub.kdet{display:grid;gap:14px;margin-bottom:14px;padding:14px 16px;border-radius:16px;background:var(--field)!important}.kdet .row.sp{flex-wrap:nowrap;align-items:start;padding:5px 0;gap:12px}.kdet .row.sp>span:first-child{min-width:0;overflow-wrap:anywhere}.kdet small{display:block}
+.two>.plist{align-self:start}
+@media(max-width:600px){main>.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*clamp(16px,3vw,40px));padding:2px clamp(16px,3vw,40px)}main>.chips button{flex:none}}
