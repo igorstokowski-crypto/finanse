@@ -190,7 +190,7 @@ const TILES = {
   ret: ['Emerytalne razem', c => [zl(c.ret), S.retirement.accounts.map(a => a.name).join(' + ')]]
 };
 const lim = (c, k) => { const y = M.year(c.start), L = Engine.limit(S, y, k), w = c.limSum[y + k] || 0; return [L == null ? '—' : zl(L - w), `wpłacone w planie ${y}: ${n0(w)}`, L != null && w > L]; };
-const PANELS = { saldo: 'Wolne pieniądze', miesiac: 'Do zrobienia i ostatnie wydatki', skarb: 'Skarbonki', wykres: 'Wykres salda', liczby: 'Liczby', dalej: 'Najbliższe miesiące i cele' };
+const PANELS = { saldo: 'Ile możesz wydać i wolne pieniądze', miesiac: 'Do zrobienia i ostatnie wydatki', skarb: 'Skarbonki', wykres: 'Wykres salda', liczby: 'Liczby', dalej: 'Najbliższe miesiące i cele' };
 const panels = () => S.settings.panels || ['saldo', 'miesiac', 'skarb', 'wykres'];
 const tiles = () => S.settings.tiles || Object.keys(TILES).filter(k => k !== 'net' && (k !== 'jars' || S.jars.length));
 
@@ -237,21 +237,28 @@ const V = {
     marks.push({ i: xs.length - 1, v: e.bal, t: zl(e.bal) });
     const neg = c.rows.find(r => r.bal < 0), cu = +S.settings.cushion || 0, low = !neg && cu && c.rows.find(r => r.bal < cu);
     const late = today() > c.start, m1 = c.rows[1] ? c.rows[c.rows[0].m < today() ? Math.min(c.rows.length - 1, M.diff(c.start, today())) : 0] : c.rows[0];
+    // komputer: po lewej stan i wpisy, po prawej to, co trzeba zrobić
+    const W = WIDE.matches, quick = `<div class="quick">${act('tx', `<i>${ico('plus')}</i>Wydatek`, { 'aria-label': 'Dodaj wydatek' })}${rcBtns(`<i>${ico('cam')}</i>`)}${bkBtn(`<i>${ico('up')}</i>`)}${act('go', `<i>${ico('pig')}</i>Skarbonki`, { 'data-v': 'skarbonki' })}</div>`;
     const P = {
-      saldo: () => { const q = spentNow(today()), over = q.s > q.p + .5; return `<section class="hero"><p class="mut">${S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze'}</p><p class="big">${zl(c.now)}</p>
-        <button type="button" class="pill${over ? ' over' : ''}" data-a="go" data-v="wydatki">${cap(MN[M.mon(today()) - 1])}: <span class="nw">${n0(q.s)} z ${n0(q.p)} zł</span>${over ? `, <span class="nw">${n0(q.s - q.p)}</span> ponad plan` : ''}</button>
-        <div class="quick">${act('tx', `<i>${ico('plus')}</i>Wydatek`, { 'aria-label': 'Dodaj wydatek' })}${rcBtns(`<i>${ico('cam')}</i>`)}${bkBtn(`<i>${ico('up')}</i>`)}${act('go', `<i>${ico('pig')}</i>Skarbonki`, { 'data-v': 'skarbonki' })}</div></section>`; },
+      saldo: () => {
+        const q = leftNow(), mo = ml(today()).split(' ')[0], over = q.free < -.5, nx = c.byM[M.add(today(), 1)], w = weekNow();
+        const fig1 = (l, v, t, a) => `<button type="button" ${a}><span>${l}</span><b class="nw">${v}</b><small>${t}</small></button>`;
+        const top = !q.p ? ['Wydane w ' + mo, q.s, 'Bez planu na ten miesiąc'] : over ? ['Ponad plan w ' + mo, -q.free, q.bills ? 'razem z rachunkami, które czekają' : `wydane ${zl(q.s)}, plan ${zl(q.p)}`] : ['Możesz jeszcze wydać w ' + mo, q.free, q.days > 1 ? `${q.days} ${plur(q.days, 'dzień', 'dni', 'dni')} do końca, po ok. ${zl(Math.floor(q.free / q.days))} dziennie` : 'ostatni dzień miesiąca'];
+        return `<section class="hero panel"><button type="button" class="hmain" data-a="go" data-v="wydatki"><span class="mut">${top[0]}</span><span class="big nw${over && q.p ? ' bad' : ''}">${zl(top[1])}</span><span class="mut">${top[2]}</span></button>
+          ${q.p ? `<div class="wbar"><i role="img" aria-label="Wydane ${Math.round(q.s / q.p * 100)}% planu" style="--w:${Math.min(100, q.s / q.p * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><span>Wydane <b class="nw">${zl(q.s)}</b></span><span class="mut nw">plan ${zl(q.p)}</span></div>${q.bills ? `<p class="mut">Odłożone na rachunki: <b class="nw">${zl(q.bills)}</b></p>` : ''}</div>` : ''}</section>
+          ${W ? '' : quick}<section class="hfig">${fig1(S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze', zl(c.now), 'na kontach', 'data-a="go" data-v="majatek"')}${fig1('Ten tydzień', zl(w[0]), `zeszły: <span class="nw">${zl(w[1])}</span>`, 'data-a="go" data-v="wydatki"')}${nx ? fig1(`W ${ml(nx.m).split(' ')[0]} w planie`, `<span class="nw ${nx.net < 0 ? 'bad' : ''}">${sg(nx.net)} zł</span>`, 'po wszystkich opłatach', `data-a="month" data-v="${nx.m}"`) : ''}</section>`;
+      },
       wykres: () => `<section class="panel"><div class="head"><h2>Saldo w planie</h2>${seg('range', RANGES, ui.range || '60')}</div>
       ${chart('saldo', { label: 'Saldo miesiąc po miesiącu', xs, series: [{ name: 'saldo w planie', v: plan, c: 'var(--acc)', area: true }, ...(real.some(v => v != null) ? [{ name: 'faktyczne saldo', v: real, c: 'var(--c2)', dots: true }] : [])], marks, h: null, click: m => c.byM[m] && open({ t: 'month', m }) })}
       <p class="sm mut">Saldo z planu. Kliknij w wykres, żeby otworzyć miesiąc.</p></section>`,
-      miesiac: () => `<div class="two feed">${lastPanel()}${todoPanel(today(), 3)}</div>`,
+      miesiac: () => W ? lastPanel() : nextPanel() + lastPanel(),
       skarb: () => S.jars.length ? `<section class="panel"><div class="head"><h2>Skarbonki</h2>${act('go', 'Wszystkie', { 'data-v': 'skarbonki' })}</div><div class="bars">${S.jars.map(j => { const b = jarBal(j); return bar(esc(j.name), n0(b) + (+j.goal ? ' z ' + n0(j.goal) : ''), +j.goal ? b / j.goal * 100 : b > 0 ? 100 : 0, b < 0 ? 'var(--bad)' : `var(--${jc(j)})`, `data-a="jar" data-v="${esc(j.id)}"`); }).join('')}</div></section>` : '',
       liczby: () => `<section class="figs">${tiles().filter(k => TILES[k]).map(k => { const [v, s, b] = TILES[k][1](c); return fig(TILES[k][0].replace('wybranego roku', 'roku'), v, esc(s), b); }).join('')}</section>`,
       dalej: () => `<div class="two"><section class="panel"><h2>Najbliższe miesiące</h2><table><thead><tr><th>Miesiąc</th><th>Zostaje</th><th>Saldo</th></tr></thead><tbody>${c.rows.slice(M.diff(c.start, m1.m)).slice(0, 6).map(r => `<tr data-a="month" data-v="${r.m}"><td>${act('month', cap(mn(r.m)), { 'data-v': r.m }, 'ln')}</td><td class="${r.net < 0 ? 'bad' : ''}">${sg(r.net)}</td><td><b>${n0(r.bal)}</b></td></tr>`).join('')}</tbody></table></section><section class="panel"><div class="head"><h2>Cele</h2>${act('add', 'Dodaj cel', { 'data-v': 'goal' })}</div>${S.goals.length ? `<div class="list">${S.goals.map(g => { const hit = c.now >= g.amt ? c.start : c.rows.find(r => r.bal >= g.amt)?.m; return `<div class="li"><div class="acc3 row" style="display:grid">${txt(`goals.#${g.id}.name`)}${inp(`goals.#${g.id}.amt`, { l: 'Kwota celu' })}${X(`goals.#${g.id}`, 'cel')}</div><div class="bars">${bar(c.now >= g.amt ? 'Masz już tyle' : hit ? 'W planie: ' + mn(hit) : 'Poza zasięgiem planu', g.amt > 0 ? Math.min(100, Math.round(c.now / g.amt * 100)) + '%' : '', g.amt > 0 ? c.now / g.amt * 100 : 0, 'var(--acc)')}</div></div>`; }).join('')}</div>` : '<p class="mut">Np. auto za 60 000. Zobaczysz, w którym miesiącu saldo do tego dojdzie.</p>'}</section></div>`
     };
     return `${late ? `<div class="note"><span><b>${cap(mn(c.start))} już minął.</b> Wpisz stan kont i przejdź do kolejnego miesiąca.</span>${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>` : ''}
     ${neg ? `<div class="note warn"><span><b>W ${ml(neg.m)} zabraknie ${zl(-neg.bal)}.</b></span>${act('month', 'Pokaż miesiąc', { 'data-v': neg.m })}</div>` : low ? `<div class="note warn"><span><b>W ${ml(low.m)} saldo spada poniżej poduszki</b> (${zl(low.bal)} przy progu ${zl(cu)}).</span>${act('month', 'Pokaż miesiąc', { 'data-v': low.m })}</div>` : ''}
-${alerts()}${panels().map(k => P[k]?.() || '').join('')}`;
+${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<div class="row wact">${rcBtns('', 'cam')}${bkBtn('', 'up')}</div>` : ''}${L.includes('miesiac') ? nextPanel() + owePanel() : ''}${L.includes('skarb') ? P.skarb() : ''}`, main = L.filter(k => k !== 'skarb').map(k => P[k]?.() || '').join(''); return side && main ? `<div class="wyd st"><div class="w2">${main}</div><div class="w1">${side}</div></div>` : main + side; })() : panels().map(k => P[k]?.() || '').join('')}`;
   },
 
   wydatki(c) {
@@ -449,10 +456,24 @@ const byDay = (L, days, q, tab) => days.map(d => { const D1 = L.filter(z => z[0]
 const what = L => { const T = [...new Set(L.filter(l => !/^kaucja/i.test(l.n) && !BAG.test(pinfo(l.n).t)).sort((a, b) => b.a - a.a).map(l => pinfo(l.n).t || l.n))]; return T.slice(0, 3).join(', ') + (T.length > 3 ? ` +${T.length - 3}` : ''); };
 function txRow(x, m, day, q, tab) { const f = q && x.it?.filter(l => Insights.fold(l.n).includes(q));
   if (tab) return `<button type="button" class="li tab" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}">${mono(x)}<span>${esc(x.shop || x.note || catName(x.cat))}</span><span class="mut">${esc(x.shop || x.note ? catName(x.cat) : '')}</span><span class="mut">${esc([f?.length ? f.slice(0, 3).map(l => `${l.n} ${nf2.format(l.a)}`).join(', ') : x.it ? what(x.it) : '', x.shop ? x.note : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</span><b class="nw">${nf2.format(x.amt)} zł</b></button>`;
-  return `<button type="button" class="li" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}">${mono(x)}<span>${esc(x.shop || x.note || catName(x.cat))}<small>${esc([day ? dg(x.d) : '', x.shop || x.note ? catName(x.cat) : '', x.shop ? x.note : '', f?.length ? f.slice(0, 2).map(l => `${l.n} ${nf2.format(l.a)}`).join(', ') : x.it ? `${x.it.length} ${plur(x.it.length, 'produkt', 'produkty', 'produktów')}` : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
+  return `<button type="button" class="li" data-a="txedit" data-v="${esc(x.id)}" data-m="${m}">${mono(x)}<span>${esc(x.shop || x.note || catName(x.cat))}<small>${esc([day ? `${+x.d.slice(8)} ${MS[+x.d.slice(5, 7) - 1]}` : '', x.shop || x.note ? catName(x.cat) : '', x.shop ? x.note : '', f?.length ? f.slice(0, 2).map(l => `${l.n} ${nf2.format(l.a)}`).join(', ') : x.it ? day ? `${x.it.length} prod.` : `${x.it.length} ${plur(x.it.length, 'produkt', 'produkty', 'produktów')}` : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : ''].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
 function lastPanel() {
-  const L = [today(), M.add(today(), -1)].flatMap(m => txs(m).map(x => [x, m])).sort((a, b) => a[0].d < b[0].d ? 1 : -1).slice(0, 7);
-  return `<section class="feedl"><div class="head"><h2>Ostatnie</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="txs">${byDay(L, [...new Set(L.map(q => q[0].d))])}</div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
+  const L = [today(), M.add(today(), -1)].flatMap(m => txs(m).map(x => [x, m])).sort((a, b) => a[0].d < b[0].d ? 1 : -1).slice(0, WIDE.matches ? 8 : 5);
+  return `<section class="feedl"><div class="head"><h2>Ostatnie wydatki</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="txs"><div class="card list">${L.map(([x, m]) => txRow(x, m, 1, '', 0)).join('')}</div></div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
+}
+// ile zostało na życie: plan minus wydane i minus rachunki, które jeszcze nie przyszły
+function leftNow() {
+  const m = today(), r = planRow(m), T = txs(m), q = spentNow(m), bills = sum(calc().items.filter(i => i.type !== 'in' && !i.jar && !daily(i) && r.v[i.id] > 0 && !T.some(x => x.cat === i.id)), i => r.v[i.id]);
+  return { ...q, bills, free: q.p - q.s - bills, days: dim(m) - new Date().getDate() + 1 };
+}
+// wydane od poniedziałku i w całym zeszłym tygodniu
+function weekNow() {
+  const a = addD(iso(), -((new Date().getDay() + 6) % 7)), b = addD(a, -7), L = [today(), M.add(today(), -1)].flatMap(txs);
+  return [sum(L.filter(x => x.d >= a && x.d <= iso()), x => x.amt), sum(L.filter(x => x.d >= b && x.d < a), x => x.amt)];
+}
+function nextPanel() {
+  const m = today(), nx = M.add(m, 1), N = dim(m) - new Date().getDate() < 10 ? todos(nx).filter(q => !q.ok && q.amt > 0) : [];
+  return todoPanel(m, 3, N.length ? `<button type="button" class="nxt" data-a="nextm" data-v="${nx}"><span>W ${ml(nx).split(' ')[0]}<small>${N.length} ${plur(N.length, 'opłata', 'opłaty', 'opłat')} z planu</small></span><b class="nw">ok. ${zl(sum(N, q => q.amt))}</b></button>` : '');
 }
 function spendPanel(m) {
   const r = planRow(m), now = today(), known = new Set(calc().items.map(i => i.id));
@@ -547,9 +568,9 @@ function todos(m) {
   if (M.mon(m) === 12) for (const k of ['ikze', 'ike']) { const l = Engine.limit(S, y, k), w = calc().limSum[y + k] || 0; if (l > w && S.streams.some(x => x.lim === k)) L.push({ k: 'lim:' + k, n: `${k.toUpperCase()}: limit na ${y} przepada po 31 grudnia`, s: 'zostało ' + zl(l - w), ok: done.includes('lim:' + k), day: 31 }); }
   return L.sort((a, b) => a.day - b.day);
 }
-function todoPanel(m, max) {
+function todoPanel(m, max, foot = '') {
   const A0 = todos(m), left = A0.filter(q => !q.ok).length, L = max && !ui.tdAll ? A0.filter(q => !q.ok).sort((a, b) => !a.day - !b.day || a.day - b.day).slice(0, max) : A0, more = A0.length - L.length;
-  return `<section class="panel todo"><div class="head"><h2>${m === today() ? 'Do zrobienia' : `Do zrobienia w ${ml(m)}`}</h2>${act('add', 'Dodaj', { 'data-v': 'task', 'data-g': m }, 'gh')}</div>${A0.length ? `<p class="sm mut">${left ? `Zostało ${left} z ${A0.length}. Odhaczenie rachunku zapisuje go w wydatkach.` : 'Wszystko zrobione.'}</p><div class="list">${L.map(q => `<div class="li${q.ok ? ' ok' : ''}"><input type="checkbox" id="td-${m}-${esc(q.k)}" data-a="todo" data-v="${esc(q.k)}" data-m="${m}"${q.ok ? ' checked' : ''} aria-label="${esc(q.n)}">${act('todoopen', `${esc(q.n)}${q.s ? `<small>${esc(q.s)}</small>` : ''}`, { 'data-v': q.k, 'data-m': m }, 'ln')}<span class="nw">${q.amt ? n0(q.amt) : ''}</span></div>`).join('') || '<p class="mut">Wszystko zrobione.</p>'}</div>${max && (more || ui.tdAll) ? `<div>${act('tdall', ui.tdAll ? 'Pokaż mniej' : 'Pokaż wszystkie', {}, 'gh')}</div>` : ''}` : '<p class="mut">Pusto. Rachunki z planu pojawią się tu same, a przypomnienia dodasz ręcznie.</p>'}</section>`;
+  return `<section class="panel todo"><div class="head"><h2>${m === today() ? 'Do zrobienia' : `Do zrobienia w ${ml(m)}`}</h2>${act('add', 'Dodaj', { 'data-v': 'task', 'data-g': m }, 'gh')}</div>${A0.length ? `<p class="sm mut">${left ? `Zostało ${left} z ${A0.length}. Odhaczenie rachunku zapisuje go w wydatkach.` : 'Wszystko zrobione.'}</p><div class="list">${L.map(q => `<div class="li${q.ok ? ' ok' : ''}"><input type="checkbox" id="td-${m}-${esc(q.k)}" data-a="todo" data-v="${esc(q.k)}" data-m="${m}"${q.ok ? ' checked' : ''} aria-label="${esc(q.n)}">${act('todoopen', `${esc(q.n)}${q.s ? `<small>${esc(q.s)}</small>` : ''}`, { 'data-v': q.k, 'data-m': m }, 'ln')}<span class="nw">${q.amt ? n0(q.amt) : ''}</span></div>`).join('') || '<p class="mut">Wszystko zrobione.</p>'}</div>${max && (more || ui.tdAll) ? `<div>${act('tdall', ui.tdAll ? 'Pokaż mniej' : 'Pokaż wszystkie', {}, 'gh')}</div>` : ''}` : '<p class="mut">Pusto. Rachunki z planu pojawią się tu same, a przypomnienia dodasz ręcznie.</p>'}${foot}</section>`;
 }
 
 // Średnia z pełnych miesięcy, w których wydatki były zapisywane.
@@ -1280,6 +1301,7 @@ const A = {
   sumtab: d => { ui.sum = d.v; if (view() === 'podsumowanie') render(); else A.go({ v: 'podsumowanie' }); },
   help: () => { help = !help; try { localStorage.setItem('fin-help', help ? '1' : ''); } catch (e) { } render(); },
   spall: () => { ui.spAll = !ui.spAll; render(); }, tdall: () => { ui.tdAll = !ui.tdAll; render(); },
+  nextm: d => { ui.wm = d.v; A.go({ v: 'wydatki' }); },
   sumgo: d => { ui.sum = d.v ? 'miesiac' : 'oplaty'; if (d.v) ui.wm = d.v; A.go({ v: 'podsumowanie' }); },
   prow: d => { ui.prow = ui.prow === d.v ? null : d.v; ui.phis = false; render(); },
   suboff: d => edit(s => { s.subs.push({ id: uid(), key: d.v, off: true }); }, 'Ukryte.'),
