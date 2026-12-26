@@ -152,6 +152,11 @@
   };
   window.claude = { use: async n => n === 'db' ? dbReady : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } } : null };
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  // nowa wersja: karta otwarta od dawna sama się nie odświeży, więc daj znać
+  if ('serviceWorker' in navigator) {
+    let had = !!navigator.serviceWorker.controller, last = Date.now();
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) banner('Jest nowa wersja aplikacji. <button type="button" onclick="location.reload()">Odśwież</button>'); had = true; });
+    navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 60000) { last = Date.now(); r.update().catch(() => { }); } }), () => { });
+  }
   start();
 })();

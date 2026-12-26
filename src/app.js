@@ -738,10 +738,40 @@ const rcDef = () => { const c = rcCats(); return c.find(x => x.id === S.settings
 const rcKey = r => [r.d, r.total, r.shop.toLowerCase()].join('|');
 // paragon ze sklepu ma własny numer (x), więc dwa takie same zakupy jednego dnia to nie powtórka
 const rcSame = (x, r) => !!r.x && x.xid === r.x || (x.rid === rcKey(r) || !!x.rid?.startsWith(rcKey(r) + '|')) && !(r.x && x.xid);
-const rcDup = r => ui.rc.slice(0, ui.rc.indexOf(r)).some(q => q.st === 'ok' && rcSame({ rid: rcKey(q), xid: q.x }, r)) || Object.values(S.tx).some(a => a.some(x => rcSame(x, r)));
+// indeks zapisanych paragonów: numer ze sklepu, a bez niego dzień, kwota i sklep
+const TI = {}, txIdx = () => { if (TI.a !== S.tx) { TI.a = S.tx; TI.x = new Set(); TI.r = new Set(); TI.n = new Set(); for (const m in S.tx) for (const x of S.tx[m]) { if (x.xid) TI.x.add(x.xid); if (x.rid) { const k = x.rid.split('|').slice(0, 3).join('|'); TI.r.add(k); if (!x.xid) TI.n.add(k); } } } return TI; };
+const inTx = r => { const t = txIdx(), k = rcKey(r); return !!r.x && t.x.has(r.x) || (r.x ? t.n : t.r).has(k); };
+// powtórki w całym oknie naraz
+function rcDups() {
+  const D = new Set(), x = new Set(), all = new Set(), no = new Set();
+  for (const r of ui.rc) { if (r.st !== 'ok') continue; const k = rcKey(r); if (inTx(r) || r.x && x.has(r.x) || (r.x ? no : all).has(k)) D.add(r); if (r.x) x.add(r.x); else no.add(k); all.add(k); }
+  return D;
+}
+const rcDup = r => rcDups().has(r), rcOks = () => { const D = rcDups(); return ui.rc.filter(q => q.st === 'ok' && !D.has(q)); };
 const RCERR = { not_granted: 'Nie ma zgody na użycie Claude na tej stronie.', sampling_disabled: 'Claude jest niedostępny na tym koncie.', rate_limited: 'Limit użycia Claude wyczerpany. Spróbuj później.', image_rejected: 'Nie umiem otworzyć tego zdjęcia. Zapisz je jako JPG.', images_unavailable: 'Odczyt zdjęć jest tu niedostępny.', pdf: 'Nie udało się otworzyć tego PDF-a.', none: 'Nie widzę tu paragonu. Spróbuj wyraźniejszego zdjęcia.', noai: FIN ? 'Nie udało się odczytać sumy. Spróbuj wyraźniejszego zdjęcia albo e-paragonu.' : 'Do tego pliku potrzebny jest Claude, a tu jest niedostępny. E-paragon JSON zadziała bez niego.' };
 if (FIN) Object.assign(RCERR, { rate_limited: 'Darmowy limit Gemini na teraz się skończył. Spróbuj za minutę albo jutro.', aikey: 'Gemini nie przyjmuje klucza. Sprawdź go w Ustawienia, Wydatki i paragony.', ainet: 'Gemini nie odpowiada. Spróbuj za chwilę.' });
 // nazwy produktów na kategorie: jedno pytanie na wiele produktów, żeby nie zużywać limitu
+const rcTodo = () => new Set(Object.values(tidyG()).flat().flatMap(x => x.it.filter(tidyL).map(l => l.n))).size;
+function tidyIn(got) {
+  const def = rcDef(), G = tidyG(), ids = new Set(rcCats().map(c => c.id)), s = clone(S), RM = new Map(s.rules.map(z => [z.n, z])); let moved = 0;
+  for (const m in s.tx) s.tx[m] = s.tx[m].flatMap(x => {
+    if (!x.it || !G[x.rid || x.id]) return [x];
+    const by = {}, whole = x.cat === def && x.full == null && !x.chk;
+    x.it.forEach(l => {
+      const q = tidyL(l) && got[l.n], y = { ...l }; let c = x.cat;
+      if (q) {
+        y.s = 1; if (R.KINDS.includes(q.k)) y.k = q.k; const nn = String(q.n || '').trim().slice(0, 80); if (whole && (ids.has(q.c) || q.c === 'poza')) c = q.c === 'poza' ? '' : q.c;
+        const key = R.norm(l.n), ps = nn ? { [Insights.fold(l.n)]: nn } : {};
+        if (key && s.settings.rcLearn) { const o = RM.get(key); RM.delete(key); RM.set(key, { n: key, c: o && !whole ? o.c : c, k: y.k, s: 1, ps: { ...o?.ps, ...ps } }); }
+        if (nn) y.n = nn; if (c !== x.cat) moved++;
+      }
+      (by[c] ||= []).push(y);
+    });
+    const K = Object.keys(by); if (K.length === 1) return [{ ...x, cat: K[0], it: by[K[0]] }];
+    return K.map((c, i) => ({ ...x, id: i ? uid() : x.id, cat: c, amt: R.r2(sum(by[c], l => l.a)), it: by[c] }));
+  });
+  s.rules = [...RM.values()].slice(-4000); put(s); return moved;
+}
 async function aiSort(names, step) {
   const got = {}, un = [...new Set(names)], cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }]; got.$err = null;
   if (ai) for (let a = 0; a < un.length; a += 100) {
@@ -755,7 +785,8 @@ const tidyL = l => !l.s && (!l.k || l.k === 'inne') && !/^(kaucja|zakupy$|nieodc
 const tidyG = () => { const G = {}; for (const m in S.tx) for (const x of S.tx[m]) if (x.it?.some(tidyL)) (G[x.rid || x.id] ||= []).push(x); return G; };
 // wpis zapamiętany bez AI i bez Twojej zmiany (surowa nazwa, domyślna kategoria) niczego nie mówi o produkcie
 const rcWeak = (q, n) => !q.s && (q.k || 'inne') === 'inne' && q.c === rcDef() && (q.ps?.[Insights.fold(n)] ?? n) === n;
-const rcKnown = n => { const q = S.rules.find(q => q.n === R.norm(n)); return !!q?.ps?.[Insights.fold(n)] && !rcWeak(q, n); };
+const RI = {}, ruleOf = n => { if (RI.a !== S.rules) { RI.a = S.rules; RI.m = new Map(S.rules.map(z => [z.n, z])); } return RI.m.get(R.norm(n)); };
+const rcKnown = n => { const q = ruleOf(n); return !!q?.ps?.[Insights.fold(n)] && !rcWeak(q, n); };
 let rcRun = false;
 async function rcRead() {
   if (rcRun) return; rcRun = true;
@@ -802,7 +833,7 @@ async function rcSort(d, done, got) {
     got ||= await aiSort(d.lines.map(l => l.n).filter(n => !rcKnown(n)));
     d.lines.forEach(l => { const q = got[l.n]; if (q) l.s = 1; l.c = String(q?.c ?? def); l.k = R.KINDS.includes(q?.k) ? q.k : l.k || 'inne'; l.r = l.n; if (typeof q?.n === 'string' && q.n.trim()) l.n = q.n.trim().slice(0, 80); });
   }
-  for (const l of d.lines) { const q = S.settings.rcLearn && S.rules.find(z => z.n === R.norm(l.r || l.n)); if (q && !(l.s && rcWeak(q, l.r || l.n)) && (ids.has(q.c) || q.c === '')) { l.c = q.c || 'poza'; l.n = q.ps?.[Insights.fold(l.r || l.n)] || l.n; if (q.k) l.k = q.k; } if (!ids.has(l.c)) l.c = def; }
+  for (const l of d.lines) { const q = S.settings.rcLearn && ruleOf(l.r || l.n); if (q && !(l.s && rcWeak(q, l.r || l.n)) && (ids.has(q.c) || q.c === '')) { l.c = q.c || 'poza'; l.n = q.ps?.[Insights.fold(l.r || l.n)] || l.n; if (q.k) l.k = q.k; } if (!ids.has(l.c)) l.c = def; }
   const rest = R.r2(d.total - sum(d.lines, l => l.a));
   if (Math.abs(rest) >= .01) d.lines.push({ n: d.lines.length ? 'Nieodczytana różnica' : 'Zakupy', a: rest, c: def, k: 'inne', rest: true });
   return { shop: d.shop || 'Sklep', d: d.date || now, nod: !d.date, total: d.total, lines: d.lines, rest: Math.abs(rest) };
@@ -922,19 +953,20 @@ const D = {
     <div class="row">${act('bksave', sv.length ? `Zapisz ${sv.length} ${plur(sv.length, 'wydatek', 'wydatki', 'wydatków')}` : 'Zapisz', { disabled: B.busy || !(sv.length || have.length || fr.some(o => o.tgt) || inc.length || biz.length || can || ask.some(o => o.c)) }, 'pri')}<span class="mut nw">${nf2.format(sum(sv, bkMy))} zł</span></div>`;
   },
   rc() {
-    const L = ui.rc, ok = L.filter(q => q.st === 'ok' && !rcDup(q)), wait = ui.recv ? `<div class="note" role="status"><span><b>Rozpoznaję produkty z ${ui.recv.n} ${plur(ui.recv.n, 'paragonu', 'paragonów', 'paragonów')}: ${ui.recv.p}%</b><br>Może potrwać kilka minut. Nic nie zginie, nawet jeśli zamkniesz stronę.</span></div>` : ''; if (!L.length) return wait && dh('Paragony') + wait;
+    const L = ui.rc, dup = rcDups(), ok = L.filter(q => q.st === 'ok' && !dup.has(q)), big = ok.length > 6, wait = ui.recv ? `<div class="note" role="status"><span><b>Rozpoznaję produkty z ${ui.recv.n} ${plur(ui.recv.n, 'paragonu', 'paragonów', 'paragonów')}: ${ui.recv.p}%</b><br>Może potrwać kilka minut. Nic nie zginie, nawet jeśli zamkniesz stronę.</span></div>` : ''; if (!L.length) return wait && dh('Paragony') + wait;
     const cs = [...rcCats(), { id: 'poza', name: 'Poza planem' }].map(q => [q.id, q.name]), nm = Object.fromEntries(cs);
-    return `${dh('Paragony')}${wait}${L.map(q => {
+    const by = {}; if (big) ok.forEach(q => { const g = by[q.shop] ||= [0, 0]; g[0]++; g[1] += q.total; }); const ds = ok.map(q => q.d).sort(), save = ok.length ? act('rcsave', ok.length > 1 ? `Zapisz ${ok.length} ${plur(ok.length, 'paragon', 'paragony', 'paragonów')}` : 'Zapisz', {}, 'pri') : '', max = ui.rcAll ? 1e9 : 5;
+    return `${dh('Paragony')}${wait}${big ? `<p>Z okresu od ${dg(ds[0])} ${ds[0].slice(0, 4)} do ${dg(ds.at(-1))} ${ds.at(-1).slice(0, 4)}, razem <b>${zl(sum(ok, q => q.total))}</b></p><div>${Object.entries(by).map(([s, [n, v]]) => `<div class="row sp"><span>${esc(s)}: <b>${n}</b></span><span class="nw">${zl(v)}</span></div>`).join('')}</div><div class="row">${save}</div>${ai ? '<p class="mut">Możesz zapisać od razu. Nazwy i kategorie produktów rozpoznam potem w tle.</p>' : ''}` : ''}${(big ? L.slice(0, max) : L).map(q => {
       if (q.st === 'wait' || q.st === 'work') return `<div class="rc"><b>${esc(q.name)}</b><p class="mut">${q.st === 'work' ? 'Czytam… zwykle do minuty.' : 'Czeka w kolejce.'}</p></div>`;
       if (q.st === 'err') return `<div class="rc"><b>${esc(q.name)}</b><p class="bad">${esc(q.msg)}</p><div class="row">${act('rcagain', 'Spróbuj ponownie', { 'data-v': q.id })}${act('rcdel', 'Usuń', { 'data-v': q.id }, 'gh')}</div></div>`;
       const g = {}; q.lines.forEach(l => g[l.c] = R.r2((g[l.c] || 0) + l.a)); const op = ui.rcOpen === q.id;
       return `<div class="rc"><div class="row sp"><b>${esc(q.shop)}</b><b class="nw">${nf2.format(q.total)} zł</b></div>
         <div class="form">${F('Sklep', `<input id="rs-${q.id}" data-rq="${q.id}" data-k="shop" value="${esc(q.shop)}" aria-label="Sklep">`)}${F(q.nod ? 'Data (nie było jej na paragonie)' : 'Data', DATE('rd-' + q.id, q.d, 'Data', { 'data-rq': q.id, 'data-k': 'd' }))}</div>
-        ${rcDup(q) ? '<p class="bad">Ten paragon już jest. Nie zapiszę go drugi raz.</p>' : ''}${q.rest >= .01 ? `<p class="bad">Pozycje nie sumują się do kwoty. Różnica: ${nf2.format(q.rest)} zł.</p>` : ''}
+        ${dup.has(q) ? '<p class="bad">Ten paragon już jest. Nie zapiszę go drugi raz.</p>' : ''}${q.rest >= .01 ? `<p class="bad">Pozycje nie sumują się do kwoty. Różnica: ${nf2.format(q.rest)} zł.</p>` : ''}
         <p>${Object.entries(g).map(([c, v]) => `${esc(nm[c] || 'Poza planem')} <b>${nf2.format(v)}</b>`).join(', ')}</p>
         <div class="row">${act('rcopen', op ? 'Schowaj pozycje' : `Pokaż pozycje (${q.lines.length})`, { 'data-v': q.id, 'aria-expanded': String(op) })}${act('rcdel', 'Usuń', { 'data-v': q.id }, 'gh')}</div>
         ${op ? `<div>${q.lines.map((l, i) => `<div class="rl"><span>${esc(l.n)}</span><span class="r nw">${nf2.format(l.a)}</span><select id="rl-${q.id}-${i}" data-rq="${q.id}" data-i="${i}" data-v="${esc(l.c)}" aria-label="Kategoria: ${esc(l.n)}">${cs.map(([v, t]) => opt(v, t, l.c)).join('')}</select></div>`).join('')}</div>` : ''}</div>`;
-    }).join('')}<div class="row">${ok.length ? act('rcsave', ok.length > 1 ? `Zapisz ${ok.length} ${plur(ok.length, 'paragon', 'paragony', 'paragonów')}` : 'Zapisz', {}, 'pri') : ''}${rcBtns()}</div>`;
+    }).join('')}<div class="row">${big && L.length > max ? act('rcall', `Przejrzyj wszystkie (${L.length})`) : big && ui.rcAll || !big ? save : ''}${rcBtns()}</div>`;
   },
   group({ id }) {
     const g = S.groups.find(q => q.id === id); if (!g) return ''; const p = `groups.#${id}`, used = S.streams.some(x => x.grp === id) || S.loans.some(l => l.grp === id);
@@ -1018,7 +1050,8 @@ function rcStash() {
   if (!FIN) return; const j = JSON.stringify(ui.rc.filter(q => q.st === 'ok'));
   try { if (rcWas === null) { const L = JSON.parse(localStorage.getItem('fin-rc') || '[]'); if (Array.isArray(L)) ui.rc.unshift(...L.filter(q => q?.id && Array.isArray(q.lines) && !ui.rc.some(z => z.id === q.id))); rcWas = ''; return rcStash(); } if (j !== rcWas) { rcWas = j; if (j === '[]') localStorage.removeItem('fin-rc'); else localStorage.setItem('fin-rc', j); } } catch (e) { rcWas ??= ''; }
 }
-const rcWait = () => { if (ui.recv) return `<div class="note" role="status"><span><b>Rozpoznaję produkty z nowych paragonów: ${ui.recv.p}%</b></span></div>`; const n = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)).length; return n ? `<div class="note"><span><b>${n} ${plur(n, 'paragon czeka', 'paragony czekają', 'paragonów czeka')} na zapisanie.</b></span>${act('dlg', 'Sprawdź i zapisz', { 'data-v': 'rc' }, 'pri')}</div>` : ''; };
+const tidyNote = () => ui.tidy ? `<div class="note" role="status"><span><b>Rozpoznaję produkty w tle: ${ui.tidy.p}%</b>${ui.tidy.w ? '<br>Gemini kazało chwilę poczekać, zaraz ruszam dalej.' : ''}</span></div>` : '';
+const rcWait = () => { if (ui.tidy) return tidyNote(); if (ui.recv) return `<div class="note" role="status"><span><b>Rozpoznaję produkty z nowych paragonów: ${ui.recv.p}%</b></span></div>`; const n = rcOks().length; return n ? `<div class="note"><span><b>${n} ${plur(n, 'paragon czeka', 'paragony czekają', 'paragonów czeka')} na zapisanie.</b></span>${act('dlg', 'Sprawdź i zapisz', { 'data-v': 'rc' }, 'pri')}</div>` : ''; };
 function render() {
   if (!ready) return; rcStash();
   document.body.dataset.skin = skinOf(); const lt = LIGHT.includes(skinOf()); document.documentElement.style.colorScheme = lt ? 'light' : 'dark'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', SKINS.find(q => q[0] === skinOf())[4]); document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
@@ -1131,6 +1164,7 @@ const A = {
   bookall: () => { ui.bookAll = !ui.bookAll; render(); },
   rcext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
+  rcall: () => { ui.rcAll = true; render(); },
   rcdel: d => { ui.rc = ui.rc.filter(q => q.id !== d.v); delete RF[d.v]; render(); },
   rcagain: d => { const q = ui.rc.find(z => z.id === d.v); q.st = RF[d.v] ? 'wait' : 'err'; if (!RF[d.v]) q.msg = 'Strona się odświeżyła. Wybierz plik jeszcze raz.'; render(); rcRead(); },
   txall: () => { ui.txAll = !ui.txAll; render(); },
@@ -1177,21 +1211,17 @@ const A = {
     }, `${q.name}: jest w planie od następnego miesiąca.`);
   },
   tidy: async () => {
-    const def = rcDef(), G = tidyG(), un = Object.values(G).flat().flatMap(x => x.it.filter(tidyL).map(l => l.n)); if (!un.length) return toast('Wszystko jest już uporządkowane.');
-    ui.tidy = true; render(); const got = await aiSort(un), ids = new Set(rcCats().map(c => c.id)), n = Object.keys(got).length - 1; ui.tidy = false;
-    if (!n) return render(), toast(RCERR[got.$err?.code] || 'Nie udało się. Spróbuj jeszcze raz.');
-    let moved = 0;
-    edit(s => {
-      for (const m in s.tx) s.tx[m] = s.tx[m].flatMap(x => {
-        if (!x.it || !G[x.rid || x.id]) return [x];
-        const by = {}, whole = x.cat === def && x.full == null && !x.chk;
-        x.it.forEach(l => { const q = tidyL(l) && got[l.n]; let c = x.cat; const y = { ...l }; if (q) { y.s = 1; if (R.KINDS.includes(q.k)) y.k = q.k; const nn = String(q.n || '').trim().slice(0, 80); if (whole && (ids.has(q.c) || q.c === 'poza')) c = q.c === 'poza' ? '' : q.c; const key = R.norm(l.n), ps = nn ? { [Insights.fold(l.n)]: nn } : {}; if (key && s.settings.rcLearn) { const o = s.rules.find(z => z.n === key); s.rules = s.rules.filter(z => z !== o); s.rules.push({ n: key, c: o && !whole ? o.c : c, k: y.k, s: 1, ps: { ...o?.ps, ...ps } }); } if (nn) y.n = nn; if (c !== x.cat) moved++; } (by[c] ||= []).push(y); });
-        const K = Object.keys(by); if (K.length === 1) return [{ ...x, cat: K[0], it: by[K[0]] }];
-        return K.map((c, i) => ({ ...x, id: i ? uid() : x.id, cat: c, amt: R.r2(sum(by[c], l => l.a)), it: by[c] }));
-      });
-      s.rules = s.rules.slice(-1500);
-    });
-    toast(`Rozpoznane produkty: ${n}. Do innych kategorii przeszło: ${moved}.${got.$err ? ' Resztę dokończ później, skończył się limit.' : ''}`, true);
+    if (ui.tidy) return; if (!rcTodo()) return toast('Wszystko jest już uporządkowane.');
+    ui.tidy = { p: 0 }; let n = 0, moved = 0, err = null, tries = 0; const tried = new Set(), all = rcTodo(); render();
+    // po 100 nazw, każda porcja od razu trafia do zapisu; przy limicie zapytań chwila przerwy i dalej
+    for (;;) {
+      const un = [...new Set(Object.values(tidyG()).flat().flatMap(x => x.it.filter(tidyL).map(l => l.n)))].filter(q => !tried.has(q)).slice(0, 100); if (!un.length || !ai) break;
+      const got = await aiSort(un), k = Object.keys(got).length - 1;
+      if (got.$err) { err = got.$err; if (err.code === 'rate_limited' && FIN && all > 100 && tries++ < 4) { ui.tidy.w = true; render(); await new Promise(r => setTimeout(r, 40000)); ui.tidy.w = false; continue; } break; }
+      err = null; tries = 0; un.forEach(q => tried.add(q)); if (k > 0) { n += k; moved += tidyIn(got); } ui.tidy.p = Math.min(99, Math.round(tried.size / Math.max(all, tried.size) * 100)); render();
+    }
+    ui.tidy = null; render(); if (!n) return toast(RCERR[err?.code] || 'Nie udało się. Spróbuj jeszcze raz.');
+    toast(`Rozpoznane produkty: ${n}. Do innych kategorii przeszło: ${moved}.${err ? ' Resztę dokończ później, skończył się limit.' : ''}`);
   },
   same0: () => edit(s => { s.same = {}; }, 'Rozłączone.'),
   samego: async () => {
@@ -1244,12 +1274,12 @@ const A = {
       const put = (n, c) => { s.rules = s.rules.filter(q => q.n !== n); s.rules.push({ n, c }); };
       for (const o of B.ops) if (o.st === 'cancel') put('#' + o.id, '-');
       for (const o of B.ops) if (!o.st) { if (o.kind === 'out' && s.settings.rcLearn) put(o.key, o.c === 'skip' ? '-' : o.c === 'poza' ? '' : o.c); if (o.kind === 'ask' && o.c === 'skip' || o.tgt === 'no' || o.inc === 'no') put('#' + o.id, '-'); }
-      s.rules = s.rules.slice(-1500);
+      s.rules = s.rules.slice(-4000);
     }, `Zapisane: ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}, ${nf2.format(sum(L, bkMy))} zł.${biz ? ` W zakładce Firma: ${biz} ${plur(biz, 'pozycja', 'pozycje', 'pozycji')}.` : ''}${left ? ` Bez odpowiedzi: ${left}, pokażę je przy następnym wczytaniu.` : ''}`);
   },
   txshare: d => { const v = num(ui.tx.amt); if (!v) return toast('Najpierw wpisz całą kwotę.'); ui.tx.my = nfi.format(R.r2(v / d.k)); render(); },
   rcsave: () => {
-    const L = ui.rc.filter(q => q.st === 'ok' && !rcDup(q)), ready1 = L;
+    const L = rcOks(), ready1 = L;
     ui.rc = ui.rc.filter(q => !L.includes(q)); L.forEach(q => delete RF[q.id]); if (!ui.rc.length) ui.dlg = null;
     edit(s => {
       for (const q of ready1) {
@@ -1261,8 +1291,9 @@ const A = {
         for (const c in g) { const amt = R.r2(sum(g[c], l => l.a)); if (amt) (s.tx[q.d.slice(0, 7)] ||= []).push({ id: uid(), d: q.d, amt, cat: c === 'poza' ? '' : c, note: '', shop: q.shop.trim() || 'Sklep', rid, ...(q.x ? { xid: q.x } : {}), it: g[c].map(l => ({ n: l.n, a: l.a, k: l.k, q: l.q || 1, ...(l.s ? { s: 1 } : {}) })), ...ex(amt) }); }
         if (s.settings.rcLearn) for (const l of q.lines) { const n = R.norm(l.r || l.n); if (l.rest || !n) continue; const o = s.rules.find(z => z.n === n), ps = { ...o?.ps, ...(l.r ? { [Insights.fold(l.r)]: l.n } : {}) }; s.rules = s.rules.filter(z => z !== o); s.rules.push({ n, c: l.c === 'poza' ? '' : l.c, k: l.k, ...(l.s || o?.s ? { s: 1 } : {}), ...(Object.keys(ps).length ? { ps } : {}) }); }
       }
-      s.rules = s.rules.slice(-1500);
+      s.rules = s.rules.slice(-4000);
     }, ready1.length > 3 ? `Zapisane: ${ready1.length} ${plur(ready1.length, 'paragon', 'paragony', 'paragonów')}, razem ${nf2.format(sum(ready1, q => q.total))} zł.` : `Zapisane: ${ready1.map(q => `${q.shop} ${nf2.format(q.total)} zł`).join(', ')}.`);
+    if (FIN && ai && ready1.some(q => q.lines.some(tidyL))) setTimeout(() => A.tidy({}), 400);
   },
   wm: d => { ui.wm = d.v; render(); },
   tx: d => { const m = d.m && d.m !== today() ? d.m : null; ui.tx = { amt: '', cat: d.c ?? null, note: '', d: m ? lastDay(m) : null }; open({ t: 'tx' }); $('tx-amt')?.focus(); },
@@ -1468,14 +1499,16 @@ function takeRec(list, key = uid()) {
 async function recIn(list) {
   for (let i = 0; FIN && !ai && i < 8; i++) await new Promise(r => setTimeout(r, 200)); // klucz Gemini bywa wczytany chwilę po danych
   const n0 = ui.rc.length, L = [], log = {}; let old = 0, bad = 0; const lg = (r, i) => { const g = log[String(r?.shop || 'Sklep').slice(0, 40)] ||= [0, 0, 0, 0, '', '']; g[0]++; if (i) g[i]++; const d = String(r?.date || ''); if (/^\d{4}-\d\d-\d\d$/.test(d)) { if (!g[4] || d < g[4]) g[4] = d; if (d > g[5]) g[5] = d; } };
-  for (const r of list) { const d = R.clean(r, iso()); if (!d) { bad++; lg(r, 3); continue; } const q = { shop: d.shop || 'Sklep', d: d.date || iso(), total: d.total, x: String(r.id || '').slice(0, 80) }; if (rcDup(q) || ui.rc.some(z => z.st === 'ok' && rcSame({ rid: rcKey(z), xid: z.x }, q))) { old++; lg(r, 2); } else L.push([r, q.x, d]); }
+  for (const r of list) { const d = R.clean(r, iso()); if (!d) { bad++; lg(r, 3); continue; } const q = { shop: d.shop || 'Sklep', d: d.date || iso(), total: d.total, x: String(r.id || '').slice(0, 80) }; if (inTx(q) || ui.rc.some(z => z.st === 'ok' && rcSame({ rid: rcKey(z), xid: z.x }, q))) { old++; lg(r, 2); } else L.push([r, q.x, d]); }
   const un = L.flatMap(q => q[2].lines.map(l => l.n)).filter(n => n !== 'Zakupy' && n !== 'Kaucja' && !rcKnown(n));
-  if (ai && un.length) { ui.recv = { n: L.length, p: 0 }; render(); open({ t: 'rc' }); }
-  const got = await aiSort(un, p => { if (ui.recv) { ui.recv.p = p; render(); } }); ui.recv = null;
+  const small = new Set(un).size <= 100; // jedno pytanie do AI; większa paczka idzie od razu, a rozpoznawanie rusza po zapisie
+  if (ai && un.length && small) { ui.recv = { n: L.length, p: 0 }; render(); open({ t: 'rc' }); }
+  const got = !small ? { $err: null } : await aiSort(un, p => { if (ui.recv) { ui.recv.p = p; render(); } }); ui.recv = null;
   for (const [r, x] of L) {
-    try { const q = { id: uid(), name: String(r.shop || 'Paragon'), x, ...await rcOne({ rec: r, got }), st: 'ok' }; ui.rc.push(q); if (rcDup(q)) { ui.rc.pop(); old++; lg(r, 2); } else lg(r, 1); } catch (e) { bad++; lg(r, 3); }
+    try { const q = { id: uid(), name: String(r.shop || 'Paragon'), x, ...await rcOne({ rec: r, got }), st: 'ok' }; if (inTx(q)) { old++; lg(r, 2); } else { ui.rc.push(q); lg(r, 1); } } catch (e) { bad++; lg(r, 3); }
   }
   LS('fin-rc-log', { at: iso(), by: log });
+  { const D = rcDups(); if (D.size) { old += D.size; ui.rc = ui.rc.filter(q => !D.has(q)); } } ui.rcAll = false;
   const n = ui.rc.length - n0, t = [n ? `Nowe paragony: ${n}.` : 'Nie ma nowych paragonów.', old ? `Pominięte, bo już są: ${old}.` : '', bad ? `Nieodczytane: ${bad}.` : '', got.$err ? RCERR[got.$err.code] || 'AI nie odpowiedziało, kategorie są domyślne.' : ''].filter(Boolean).join(' ');
   if (n) open({ t: 'rc' }); else render(); toast(t);
 }
