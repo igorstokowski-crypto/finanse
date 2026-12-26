@@ -6,12 +6,34 @@
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
   let on = false, out = false, user = null, auth = null, fs = null, choose, dbReady = new Promise(r => choose = r), prompt = null, problem = '';
 
+  // ---------- Gemini ----------
+  // Klucz leży na Twoim koncie obok danych (bez konta: na urządzeniu) i nie trafia do kopii zapasowej.
+  const G = 'https://generativelanguage.googleapis.com/v1beta/models/'; let aiKey = '', aiSee = null, keep = async k => { k ? localStorage.setItem('fin-ai', k) : localStorage.removeItem('fin-ai'); };
+  const b64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = no; r.readAsDataURL(b); });
+  async function gem1(key, model, parts) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 90000); let r, j;
+    try { r = await fetch(G + model + ':generateContent', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) }); j = await r.json().catch(() => null); }
+    catch (e) { throw { code: 'ainet' }; } finally { clearTimeout(t); }
+    if (!r.ok) { const s = JSON.stringify(j?.error || ''); throw { code: r.status === 429 ? 'rate_limited' : /API_KEY|API key/i.test(s) || r.status === 401 || r.status === 403 ? 'aikey' : 'ainet', st: r.status }; }
+    const x = (j?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').replace(/^\s*```(?:json)?|```\s*$/g, '').trim();
+    try { return JSON.parse(x); } catch (e) { throw { code: 'ainet' }; }
+  }
+  // zdjęcia czyta dokładniejszy model, a gdy ma dość lub go nie ma, lżejszy z większym darmowym limitem
+  async function gemini(key, prompt, o = {}) {
+    const parts = [{ text: prompt }]; for (const b of o.images || []) parts.push({ inlineData: { mimeType: b.type || 'image/jpeg', data: await b64(b) } });
+    const M = o.images ? ['gemini-flash-latest', 'gemini-flash-lite-latest'] : ['gemini-flash-lite-latest', 'gemini-flash-latest']; let err;
+    for (const m of M) try { return await gem1(key, m, parts); } catch (e) { err = e; if (e.code === 'aikey') break; }
+    throw err;
+  }
+  const useKey = k => { if (k === aiKey) return; aiKey = k; aiSee?.(aiApi()); }, aiApi = () => aiKey ? { json: (p, o) => gemini(aiKey, p, o) } : null;
+
   // ---------- zapis na urządzeniu ----------
   const idb = new Promise((ok, no) => { const r = indexedDB.open('finanse', 1); r.onupgradeneeded = () => r.result.createObjectStore('fin'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const run = async (mode, f) => { const t = (await idb).transaction('fin', mode), q = f(t.objectStore('fin')); return new Promise((ok, no) => { t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
   const localAll = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); };
   const pack = o => ({ metadata: { fromCache: false }, docs: Object.keys(o).map(id => ({ id, data: () => ({ v: o[id] }) })) });
   function localDb() {
+    useKey(localStorage.getItem('fin-ai') || '');
     const subs = [], ch = 'BroadcastChannel' in window ? new BroadcastChannel('finanse') : null, tell = async () => { const s = pack(await localAll()); subs.forEach(f => f(s)); };
     if (ch) ch.onmessage = tell; navigator.storage?.persist?.();
     return { collection: () => ({ onSnapshot: (f, bad) => { subs.push(f); tell().catch(bad); } }), doc: p => ({ set: async x => { await run('readwrite', s => s.put(x.v, p.split('/')[1])); await tell(); ch?.postMessage(1); } }) };
@@ -27,8 +49,9 @@
       return Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j));
     };
     const sent = p => { let done = false; p.then(() => { done = true; problem = ''; }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
+    keep = k => k ? sent(col.doc('klucz').set({ v: k })) : sent(col.doc('klucz').delete());
     return {
-      collection: () => ({ onSnapshot: (f, bad) => col.onSnapshot(q => { const o = {}; q.docs.forEach(d => { const v = read(d); if (v !== undefined) o[d.id] = v; }); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
+      collection: () => ({ onSnapshot: (f, bad) => col.onSnapshot(q => { const o = {}; let key = ''; q.docs.forEach(d => { if (d.id === 'klucz') { key = d.data().v || ''; return; } const v = read(d); if (v !== undefined) o[d.id] = v; }); if (!q.metadata.fromCache || key) useKey(key); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
       doc: p => ({ set: x => {
         const id = p.split('/')[1], ref = col.doc(id);
         if (!id.startsWith('tx_')) return sent(ref.set({ v: JSON.stringify(x.v) }));
@@ -112,6 +135,8 @@
   }
 
   window.FIN = {
+    watchAi: f => { aiSee = f; f(aiApi()); },
+    aiKey: async k => { if (k) await gemini(k, 'Odpowiedz samym JSON-em: []'); await keep(k); useKey(k); },
     pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,

@@ -67,7 +67,7 @@ const Bank = (() => {
       } else if (!out) { kind = 'in'; note = scrub(desc); }
       else if (/autopay|payu|przelewy24|tpay|paypal/.test(all) || !other && !card || mine(desc)) { kind = 'ask'; if (mine(desc) || !nm) nm = 'Przelew bez odbiorcy'; }
       else { kind = 'out'; if (/^(auchan)$/i.test(desc) || !other) nm = shop(scrub(desc)); }
-      ops.push({ id: hash(key + '|' + n), bank: name, d: x.d, amt: Math.abs(x.amt), kind, nm: nm.slice(0, 60), note: note.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm) });
+      ops.push({ id: hash(key + '|' + n), bank: name, ...(card ? { card: 1 } : {}), d: x.d, amt: Math.abs(x.amt), kind, nm: nm.slice(0, 60), note: note.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm) });
     }
     return { name, ops, fx, per };
   }
@@ -101,7 +101,7 @@ const Bank = (() => {
       if (x.code === '8010') {
         const c = (x.s['23'] || '').trim(), raw = (x.s['20'] || '').trim().replace(/^(https?:\/\/)?www\./i, ''), nm = shop(firmName(scrub(raw)) || 'Płatność kartą').slice(0, 60);
         if (/^20\d{6}$/.test(c)) o.d = `${c.slice(0, 4)}-${c.slice(4, 6)}-${c.slice(6)}`;
-        return x.out ? done('out', nm, { mcc: (x.s['24'] || '').trim() }) : done('friend', nm, { ret: true });
+        return x.out ? done('out', nm, { card: 1, mcc: (x.s['24'] || '').trim() }) : done('friend', nm, { ret: true });
       }
       const nm = shop(scrub(firmName(x.who || txt)) || 'Przelew').slice(0, 60); return done(x.out ? 'out' : 'in', nm);
     });
