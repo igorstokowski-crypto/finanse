@@ -50,7 +50,7 @@ const Firm = (() => {
   const same = (a, b) => String(a).toLowerCase().trim() === String(b).toLowerCase().trim();
   const prep = (f, K) => K.map(c => { const act = {}; for (const o of f.ops || []) if (o.t === 'inv' && same(o.nm, c.name)) act[o.per] = r2((act[o.per] || 0) + o.amt - o.vat); return { ...c, act, ...(f.safe && +c.hmin && c.mode !== 'mies' ? { hours: +c.hmin } : {}) }; });
   // z ilu godzin wyszły dotychczasowe faktury
-  const past = (f, c) => { const a = prep(f, [c])[0].act; return Object.keys(a).sort().map(m => ({ m, net: a[m], h: rate(c, m) ? r2(a[m] / rate(c, m)) : null })); };
+  const past = (f, c) => { const a = prep(f, [c])[0].act; return Object.keys(a).sort().map(m => { const h = rate(c, m) ? r2(a[m] / rate(c, m)) : null, x = h > (c.mode === 'godz' ? 320 : 31); return { m, net: a[m], h: x ? null : h, x }; }); }; // x: za dużo jak na godziny, np. premia albo projekt
   // stawka, przez którą dzielą się wszystkie faktury (pełne godziny)
   function guess(nets) { if (nets.length < 2) return null; const g = nets.map(x => Math.round(x * 100)).reduce(function gcd(a, b) { return b ? gcd(b, a % b) : a; }) / 100; return g >= 30 && g <= 600 ? g : null; }
   // ile godzin trzeba, żeby w miesiącu m zostało na rękę goal

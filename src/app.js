@@ -749,7 +749,7 @@ const avgH = k => { const L = Firm.past(S.firm, k).filter(x => x.h).slice(-3); r
 function fvHint(k) {
   const L = Firm.past(S.firm, k); if (!L.length || k.mode === 'mies') return '';
   const g = k.mode === 'godz' && !(Firm.rate(k, L.at(-1).m) > 0) ? Firm.guess(L.map(x => x.net)) : null, u = k.mode === 'godz' ? 'h' : 'dni', a = avgH(k);
-  return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u})` : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
+  return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u})` : x.x ? ' (poza stawką, nie liczę do średniej)' : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
 }
 // godziny w bieżącym miesiącu i w poprzednim, dopóki nie ma za niego faktury
 function hoursPanel() {
