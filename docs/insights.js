@@ -140,6 +140,17 @@ ${JSON.stringify(names.map((n, i) => [i, n]))}`;
     return { a, b, list: L.sort((x, y) => y.save - x.save), n: U.length, ca: S(g => g.q * g.va), cb: S(g => g.q * g.vb), mix: S(g => g.q * Math.min(g.va, g.vb)), now: S(g => g.q * (g.pa * g.va + (1 - g.pa) * g.vb)), cover: all ? sum1(U, g => g.x) / all : 0, months: mon };
   }
 
-  return { fixed, prices, products, basket, gaps, versus, even, okiTax, okiSim, describe, described, info, per, maps, pkey, fold };
+  // gdzie taniej kupić pozycję z listy; seen = nazwy z paragonów od najnowszej, bez nich dopasowuję wpisany tekst
+  // wpis ogólny („skyr”) dostaje sklep tylko wtedy, gdy wszystkie odmiany z różnicą są tańsze w tym samym, inaczej podział na odmiany
+  function cheaper(K, text, seen, prod) {
+    const ok = K.list.filter(g => g.sure && !g.off), out = (g, i) => g.win ? { shop: g.win, g, first: !i } : null;
+    if (seen) { for (const [i, n] of seen.entries()) { const g = ok.find(g => [...g.a, ...g.b].some(o => pkey(o.n) === n)); if (g) return out(g, i); } return null; }
+    const i = info(text, prod); if (!i.t) return null;
+    const ws = x => fold(x).split(' ').filter(z => z && !SAME.test(z)), L = ok.filter(g => g.t === i.t && (!i.m || !g.m || fold(g.m) === fold(i.m)) && ws(i.w).every(z => ws(g.w).includes(z)));
+    const Q = L.filter(g => g.win).sort((x, y) => y.x - x.x);
+    return !Q.length ? null : L.length === 1 ? out(Q[0], 0) : Q.some(g => g.win !== Q[0].win) ? { split: Q.slice(0, 3) } : { shop: Q[0].win, first: true };
+  }
+
+  return { fixed, prices, products, cheaper, basket, gaps, versus, even, okiTax, okiSim, describe, described, info, per, maps, pkey, fold };
 })();
 if (typeof module !== 'undefined') module.exports = Insights;
