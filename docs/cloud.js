@@ -14,7 +14,7 @@
     const c = new AbortController(), t = setTimeout(() => c.abort(), 90000); let r, j;
     try { r = await fetch(G + model + ':generateContent', { method: 'POST', signal: c.signal, headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) }); j = await r.json().catch(() => null); }
     catch (e) { throw { code: 'ainet' }; } finally { clearTimeout(t); }
-    if (!r.ok) { const s = JSON.stringify(j?.error || ''); throw { code: r.status === 429 ? 'rate_limited' : /API_KEY|API key/i.test(s) || r.status === 401 || r.status === 403 ? 'aikey' : 'ainet', st: r.status }; }
+    if (!r.ok) { const s = JSON.stringify(j?.error || ''); throw { code: r.status === 429 ? 'rate_limited' : /API_KEY|API key/i.test(s) || r.status === 401 || r.status === 403 ? 'aikey' : 'ainet', st: r.status, ...(r.status === 429 && /per ?day/i.test(s) ? { day: 1 } : {}) }; }
     const x = (j?.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').replace(/^\s*```(?:json)?|```\s*$/g, '').trim();
     try { return JSON.parse(x); } catch (e) { throw { code: 'ainet' }; }
   }

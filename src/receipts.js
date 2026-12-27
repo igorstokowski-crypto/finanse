@@ -1,6 +1,6 @@
 // Paragony: odczyt e-paragonu JSON, przygotowanie PDF-ów i zdjęć, polecenie dla Claude. Bez stanu aplikacji.
 const Receipts = (() => {
-  const KINDS = ['mięso i ryby', 'nabiał i jajka', 'warzywa i owoce', 'pieczywo', 'gotowe jedzenie', 'słodycze i przekąski', 'napoje', 'alkohol', 'suche i przyprawy', 'chemia i kosmetyki', 'zwierzęta', 'elektronika', 'inne'];
+  const KINDS = ['mięso i ryby', 'nabiał i jajka', 'warzywa i owoce', 'pieczywo', 'gotowe jedzenie', 'słodycze i przekąski', 'napoje', 'alkohol', 'suche i przyprawy', 'chemia i kosmetyki', 'zwierzęta', 'elektronika', 'zdrowie i suplementy', 'dom i ogród', 'ubrania i dodatki', 'sport i auto', 'gry i hobby', 'inne'];
   const PDF = (typeof window !== 'undefined' && window.FIN?.pdf) || 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
   const norm = n => String(n).toLowerCase().replace(/\d+([.,]\d+)?\s*(kg|g|ml|l|szt|x)?\b/g, ' ').replace(/[^\p{L}]+/gu, ' ').trim().slice(0, 60);
   const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
@@ -120,10 +120,11 @@ const Receipts = (() => {
   }
 
   const cats = c => c.map(x => `${x.id} = ${x.name}`).join('\n');
-  const ask = (c, today, text) => `Odczytaj polski paragon ze sklepu${text ? ' (tekst poniżej)' : ' ze zdjęcia. Jeśli obrazów jest kilka, to kolejne kawałki tego samego paragonu od góry do dołu, z małą zakładką: pozycji z zakładki nie licz dwa razy'}.
-Odpowiedz samym JSON-em: {"shop":"Biedronka","date":"RRRR-MM-DD","total":0.00,"lines":[{"n":"nazwa","a":0.00,"q":1,"c":"id kategorii","k":"rodzaj"}]}
+  const ask = (c, today, text) => `Odczytaj paragon ze sklepu${text ? ' (tekst poniżej)' : ' ze zdjęcia. Jeśli obrazów jest kilka, to kolejne kawałki tego samego paragonu od góry do dołu, z małą zakładką: pozycji z zakładki nie licz dwa razy'}.
+Odpowiedz samym JSON-em: {"shop":"Biedronka","date":"RRRR-MM-DD","cur":"PLN","total":0.00,"lines":[{"n":"nazwa","a":0.00,"q":1,"c":"id kategorii","k":"rodzaj"}]}
 Zasady:
 - total to kwota do zapłaty (SUMA PLN). a to wartość pozycji po rabacie: rabat lub opust odejmij od pozycji, której dotyczy.
+- cur to waluta paragonu, trzy litery. Kwoty zostaw w tej walucie, nie przeliczaj.
 - q to liczba sztuk albo waga w kg z paragonu (np. 2 albo 0.308).
 - Kaucję za butelki dodaj jako osobną pozycję. Nie dodawaj wierszy z VAT, płatnością ani resztą.
 - Suma wszystkich a ma dać total. Jeśli czegoś nie da się odczytać, pomiń to, nie zgaduj.
@@ -147,7 +148,7 @@ ${JSON.stringify(names.map((n, i) => [i, n]))}`;
     const s = r2(lines.reduce((t, l) => t + l.a, 0)), total = Number.isFinite(+j.total) && +j.total > 0 ? r2(+j.total) : s;
     if (!total) return null;
     const date = /^\d{4}-\d\d-\d\d$/.test(j.date) && j.date <= today && j.date > '2015' ? j.date : '';
-    return { shop: String(j.shop || '').slice(0, 40), date, total, lines };
+    return { shop: String(j.shop || '').slice(0, 40), date, total, lines, ...(/^(?!PLN)[A-Z]{3}$/.test(j.cur || '') ? { cur: j.cur } : {}) };
   }
   return { KINDS, norm, fiscal, text, image, pdf, ask, sort, clean, shopOf, r2, rough };
 })();

@@ -47,14 +47,14 @@ ${c.before ? `<rozmowa>${c.before}</rozmowa>\n` : ''}<pytanie>${q}</pytanie>
   }
 
   // ---------- wydatek wpisany zdaniem ----------
-  const add = (t, c) => `Wypisz wydatki z notatki. ${JSONY} Układ: [{"amt":12.50,"d":"RRRR-MM-DD","n":"na co, krótko","c":"id kategorii","my":null,"who":""}]
-- amt to cała zapłacona kwota. Gdy ktoś jeszcze się składa, my to część autora notatki, a who to kto oddaje. Inaczej my: null.
+  const add = (t, c) => `Wypisz wydatki z notatki. ${JSONY} Układ: [{"amt":12.50,"cur":"PLN","d":"RRRR-MM-DD","n":"na co, krótko","c":"id kategorii","my":null,"who":""}]
+- amt to cała zapłacona kwota, cur to jej waluta (bez podanej: PLN). Nie przeliczaj. Gdy ktoś jeszcze się składa, my to część autora notatki, a who to kto oddaje. Inaczej my: null.
 - Brak daty: dziś. „Wczoraj”, „w piątek” to najbliższy taki dzień w przeszłości.
 - c z listy (lewa strona znaku =), a gdy nic nie pasuje: "poza". Pozycje bez kwoty pomiń.
 ${c.cats.map(x => `${x.id} = ${x.name}`).join('\n')}
 Dziś jest ${c.day}, ${c.today}. ${DATA}
 <notatka>${t}</notatka>`;
-  const added = (j, c) => (Array.isArray(j) ? j : []).slice(0, 30).map(x => { const amt = r2(+x?.amt), my = x?.my == null ? null : r2(+x.my); return { amt, d: isD(x?.d) && x.d <= c.today && x.d > '2015' ? x.d : c.today, n: str(x?.n, 60), c: c.cats.some(q => q.id === String(x?.c)) ? String(x.c) : 'poza', ...(my != null && my >= 0 && my < amt ? { my, who: str(x.who, 40) } : {}) }; }).filter(x => x.amt > 0 && x.amt < 1e6);
+  const added = (j, c) => (Array.isArray(j) ? j : []).slice(0, 30).map(x => { const amt = r2(+x?.amt), my = x?.my == null ? null : r2(+x.my); return { amt, ...(/^(?!PLN)[A-Z]{3}$/.test(x?.cur || '') ? { cur: x.cur } : {}), d: isD(x?.d) && x.d <= c.today && x.d > '2015' ? x.d : c.today, n: str(x?.n, 60), c: c.cats.some(q => q.id === String(x?.c)) ? String(x.c) : 'poza', ...(my != null && my >= 0 && my < amt ? { my, who: str(x.who, 40) } : {}) }; }).filter(x => x.amt > 0 && x.amt < 1e6);
 
   // ---------- umowa B2B ----------
   const contract = t => `Wyciągnij warunki z umowy B2B${t ? '' : ' ze zdjęć'}. ${JSONY} Układ:

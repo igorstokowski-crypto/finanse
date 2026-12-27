@@ -390,3 +390,5 @@ main .kmt button{background:none;padding:0 4px;margin:0 -4px;min-height:38px;min
 .zwr{color:var(--mut)}.zwr b{font-weight:500;color:var(--acc)}
 @media(max-width:600px){.bk>.gh{grid-column:1/-1;justify-self:start}}
 .li.tech{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}.li.tech>.row{grid-column:1/-1}.li.tech small{display:block;color:var(--mut)}.li.bigx{display:block;padding:12px 0}.li.bigx p{margin:4px 0}.li.bigx main .chips,.li.bigx .chips{flex-wrap:wrap;margin:8px 0;padding:0}
+
+.amtr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}.amtr>:only-child{grid-column:1/-1}.amtr select{min-height:52px}

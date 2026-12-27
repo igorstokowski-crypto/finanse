@@ -55,19 +55,19 @@ const Bank = (() => {
     const accNo = (head.match(/(?:\d ?){26}/) || [''])[0].replace(/ /g, ''), seen = {}; let fx = 0;
     const ops = [];
     for (const x of body) {
-      const cur = x.g(c.cur).toUpperCase(); if (/^[A-Z]{3}$/.test(cur) && cur !== 'PLN') { fx++; continue; }
+      const cur = x.g(c.cur).toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '';
       const out = x.amt < 0, desc = x.g(c.desc), type = fold(x.g(c.type)), other = c.from >= 0 ? x.g(out ? c.to : c.from) : x.g(c.who), all = fold([type, desc, other].join(' '));
-      const key = [accNo || name, x.d, x.amt, fold(desc + ' ' + other)].join('|'), n = seen[key] = (seen[key] || 0) + 1;
-      const p2p = /p2p|przelew na telefon/.test(all), card = /^transakcja [\d.,]+ pln/i.test(desc) || /zakup|platnosc|card|purchase/.test(type + ' ' + fold(desc)) && !p2p;
+      const key = [accNo || name, x.d, x.amt, fold(desc + ' ' + other), ...(fc ? [fc] : [])].join('|'), n = seen[key] = (seen[key] || 0) + 1;
+      const p2p = /p2p|przelew na telefon/.test(all), org = desc.match(/transakcja ([\d ]+[.,]\d\d) ([A-Z]{3})\b/i), card = /^transakcja [\d.,]+ [a-z]{3}\b/i.test(desc) || /zakup|platnosc|card|purchase/.test(type + ' ' + fold(desc)) && !p2p;
       let kind, nm = shop(scrub(other || desc) || 'Przelew'), note = '';
-      if (/lokat[ay]/.test(all) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
+      if (fc && /wymian|exchange/.test(all) || /lokat[ay]/.test(all) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
       else if (p2p) {
         const w = desc.match(/\bOd (\p{Lu}[\p{L} ]+)$/u), t = scrub(desc.replace(/\bOd \p{Lu}[\p{L} ]+$/u, '').replace(/Dla [\p{L} ]+$/u, '').replace(/przelew na telefon|przelew środków|BLIK/gi, ' ')).replace(/^[ .]+/, '');
         kind = out ? 'ask' : 'friend'; const q = w ? title(w[1]).split(' ') : []; nm = q.length ? q[0] + (q.length > 1 ? ' ' + q.at(-1) : '') : 'Przelew na telefon'; note = t;
       } else if (!out) { kind = 'in'; note = scrub(desc); }
       else if (/autopay|payu|przelewy24|tpay|paypal/.test(all) || !other && !card || mine(desc)) { kind = 'ask'; if (mine(desc) || !nm) nm = 'Przelew bez odbiorcy'; }
       else { kind = 'out'; if (/^(auchan)$/i.test(desc) || !other) nm = shop(scrub(desc)); }
-      ops.push({ id: hash(key + '|' + n), bank: name, ...(card ? { card: 1 } : {}), d: x.d, amt: Math.abs(x.amt), kind, nm: nm.slice(0, 60), note: note.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm) });
+      ops.push({ id: hash(key + '|' + n), bank: name, ...(fc ? { cur: fc } : org && !/pln/i.test(org[2]) ? { fx: { c: org[2].toUpperCase(), a: Math.abs(money(org[1])) } } : {}), ...(card ? { card: 1 } : {}), d: x.d, amt: Math.abs(x.amt), kind, nm: nm.slice(0, 60), note: note.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm) });
     }
     return { name, ops, fx, per };
   }
