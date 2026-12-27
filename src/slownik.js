@@ -379,6 +379,9 @@ wielozbożowy: wielozi*|wielozb*
   const label = n => { const o = read(n); if (!o.t) return n; const z = o.r ? o.j === 'szt' ? o.r + ' szt.' : o.r >= 1000 ? String(o.r / 1000).replace('.', ',') + (o.j === 'g' ? ' kg' : ' l') : `${o.r} ${o.j}` : ''; return [o.t[0].toUpperCase() + o.t.slice(1) + (o.m ? ' ' + o.m : ''), o.v.map(v => agree(v, o.t, o.v.join()).replace('.', ',')).join(' '), z].filter(Boolean).join(', '); };
   // jedzenie i picie zawsze idzie do kategorii spożywczej, więc o nie nie trzeba pytać AI; alkohol bywa poza planem
   const food = n => { const t = type(n); return !!t && !['inne', 'chemia i kosmetyki', 'zwierzęta', 'alkohol'].includes(KIND[t]); };
+  // sprzęt: tylko rozpoznanie, nazwa zostaje taka, jaką podał sklep
+  const TECH = /sluchawk|smartfon|iphone|\bgalaxy (a|s|z|m|tab|watch|buds)|redmi|laptop|macbook|notebook|\btablet(?!k)|\bipad|smartwatch|smartband|apple watch|airpods|airtag|power ?bank|ladowark|\bkab(el|la) |\busb\b|hdmi|klawiatur|myszk|mysz (bezp|gam|kom|opt|log|raz)|\bmonitor (\d|led|lcd|gam|dell|lg|sam|aoc)|telewizor|smart tv|glosnik|soundbar|pendrive|\bdysk (ssd|hdd|zew|prz)|\bssd\b|karta (pamie|graf|micro)|\brouter|\bkonsol|playstation|\bps5\b|\bxbox|nintendo|drukark[ai] |\btoner|\bkamer[ak]|aparat (fot|cyf)|obiektyw|\bdron\b|chromecast|odkurzacz|ekspres (do kaw|cis)|air ?fryer|frytkownic|czajnik el|suszark[ai] do wlos|prostownic|golark|szczoteczka (son|ele)|\bblender|\bmikser|robot (kuch|sprz|odk)|mikrofal|\bzelazko|\blodowka|\bpralka|\bzmywarka|szklo hart|smart ?plug/, NOTECH = /worki|wklad|tablet(k|e)|kapsulk|zabawk|chusteczk|papier/;
+  const tech = n => { const s = String(n || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return TECH.test(s) && !NOTECH.test(s) && !food(n); };
   // Kaufland dopisuje wagę do nazwy („Banany kg 0,910 KG”), a czasem zostaje z niej sama waga
   const nameless = n => /^Na wagę[:,]/.test(n);
   function line(l) {
@@ -386,6 +389,6 @@ wielozbożowy: wielozi*|wielozb*
     if (b) return { ...l, n: b[1], q: +b[2] };
     return { ...l, n: a[1] || 'Na wagę' + (/^(mięso|warzywa)/.test(l.k || '') ? ': ' + l.k : ', bez nazwy'), q: +a[2].replace(',', '.') || l.q };
   }
-  return { read, label, type, kind: kindOf, food, size, line, nameless, split, types: [...new Set(R.map(t => t[0]))] };
+  return { read, label, type, kind: kindOf, food, tech, size, line, nameless, split, types: [...new Set(R.map(t => t[0]))] };
 })();
 if (typeof module !== 'undefined') module.exports = Slownik;
