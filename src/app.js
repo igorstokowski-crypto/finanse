@@ -533,9 +533,21 @@ function nextPanel() {
 const BASIC = new Set(['mięso i ryby', 'nabiał i jajka', 'warzywa i owoce', 'pieczywo', 'suche i przyprawy']);
 const lKind = l => Slownik.kind(l.n) || (KI[l.k] ? l.k : 'inne'), lGrp = l => { const t = pinfo(l.n).t; if (BAG.test(t) || /^(kaucja|puszka zwrotna|torba)/i.test(l.n)) return 'Kaucje i torby'; const k = lKind(l); return BASIC.has(k) ? 'Zwykłe zakupy' : t === 'napój energetyczny' ? 'Napoje energetyczne' : k === 'napoje' ? 'Inne napoje' : cap(k); };
 const NOIT = 'Bez paragonu', part = (x, g) => { if (!x.it?.length) return g === NOIT ? x : null; const it = x.it.filter(l => lGrp(l) === g), all = sum(x.it, l => l.a); return it.length ? { ...x, it, amt: R.r2(sum(it, l => l.a) * (all ? x.amt / all : 1)) } : null; };
-function kinds(m, cat) {
+function kindSum(m, cat) {
   const o = {}, b = {}; for (const x of txs(m)) if (txCat(x) === cat) { if (!x.it?.length) { o[NOIT] = (o[NOIT] || 0) + x.amt; continue; } const all = sum(x.it, l => l.a), f = all ? x.amt / all : 1; for (const l of x.it) { const g = lGrp(l), k = lKind(l); o[g] = (o[g] || 0) + l.a * f; if (g === 'Zwykłe zakupy') b[k] = (b[k] || 0) + l.a * f; } }
-  const L = Object.entries(o).filter(q => q[1] >= .5).sort((x, y) => (x[0] === NOIT) - (y[0] === NOIT) || y[1] - x[1]); return L.filter(q => q[0] !== NOIT).length > 2 ? { L, b: Object.entries(b).sort((x, y) => y[1] - x[1]) } : null;
+  return [o, b];
+}
+function kinds(m, cat) {
+  const [o, b] = kindSum(m, cat), L = Object.entries(o).filter(q => q[1] >= .5).sort((x, y) => (x[0] === NOIT) - (y[0] === NOIT) || y[1] - x[1]); return L.filter(q => q[0] !== NOIT).length > 2 ? { L, b: Object.entries(b).sort((x, y) => y[1] - x[1]) } : null;
+}
+// te same grupy przez kilka miesięcy; trwający miesiąc nie wchodzi do średniej, bo zaniżałby ją
+function kindMonths(m) {
+  const n = +ui.kmn || (WIDE.matches ? 6 : 3), now = today(), ms1 = Array.from({ length: n }, (_, i) => M.add(m, i - n + 1)).filter(q => txs(q).length); if (Object.keys(S.tx).filter(q => S.tx[q].length).length < 2 || !ms1.length) return '';
+  const full = ms1.filter(q => q !== now), F1 = full.length ? full : ms1, mean = f => sum(F1, f) / F1.length, T = Object.fromEntries(ms1.map(q => { const o = {}; for (const x of txs(q)) { const k = txCat(x); o[k] = (o[k] || 0) + x.amt; } return [q, o]; }));
+  const cell = (v, q, k, g) => `<td${q === now ? ' class="now"' : ''}>${v >= .5 ? act('kmgo', n0(v), { 'data-m': q, 'data-c': k, 'data-g': g }, 'ln') : '<span class="mut">–</span>'}</td>`, row = (name, f, k, g) => `<tr class="${g ? 'sub' : 'cat'}"><th scope="row">${esc(name)}</th>${ms1.map(q => cell(f(q), q, k, g)).join('')}<td class="avg">${n0(mean(f))}</td></tr>`;
+  const cats = [...new Set(ms1.flatMap(q => Object.keys(T[q])))].map(k => [k, q => T[q][k] || 0]).sort((a, b) => (a[0] === '') - (b[0] === '') || sum(ms1, b[1]) - sum(ms1, a[1])), body = cats.map(([k, f]) => { const K = Object.fromEntries(ms1.map(q => [q, kindSum(q, k)[0]])), G = ms1.some(q => kinds(q, k)) ? [...new Set(ms1.flatMap(q => Object.keys(K[q])))].map(g => [g, q => K[q][g] || 0]).filter(([, h]) => ms1.some(q => h(q) >= .5)).sort((a, b) => (a[0] === NOIT) - (b[0] === NOIT) || sum(ms1, b[1]) - sum(ms1, a[1])) : [];
+    return row(k === '' ? 'Poza planem' : catName(k), f, k, '') + G.map(([g, h]) => row(g, h, k, g)).join(''); }).join(''), tot = q => sum(Object.values(T[q]), v => v);
+  return `<section class="panel" id="kmonths"><div class="head"><h2>Miesiąc po miesiącu</h2>${seg('kmn', [[3, '3 mies.'], [6, '6 mies.'], [12, '12 mies.']], n)}</div><div class="scroll"><table class="kmt"><thead><tr><th></th>${ms1.map(q => `<th${q === now ? ' class="now"' : ''}>${MS[M.mon(q) - 1]}${M.mon(q) === 1 || q === ms1[0] && M.year(q) !== M.year(now) ? `<small>${M.year(q)}</small>` : ''}</th>`).join('')}<th>Średnio</th></tr></thead><tbody>${body}<tr class="sumr"><th scope="row">Razem</th>${ms1.map(q => `<td${q === now ? ' class="now"' : ''}>${n0(tot(q))}</td>`).join('')}<td class="avg">${n0(mean(tot))}</td></tr></tbody></table></div><p class="mut">Kliknij kwotę, żeby zobaczyć, co to było.${full.length && full.length < ms1.length ? ` Średnia bez bieżącego miesiąca, bo jeszcze trwa.` : ''}</p></section>`;
 }
 function spendPanel(m) {
   const r = planRow(m), now = today(), known = new Set(calc().items.map(i => i.id));
@@ -548,7 +560,7 @@ function spendPanel(m) {
   return `<section class="panel wsum${open ? '' : ' cut'}"><div><p class="mut">Wydane</p><p class="wbig nw">${zl(ts + jr)}</p></div>
     ${tp ? `<div class="wbar"><i role="img" aria-label="${Math.round(ts / tp * 100)}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(ts - tp)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(tp - ts)}`}</b><span class="mut nw">plan ${zl(tp)}</span></div></div>` : ''}
     ${!open ? '' : shown.length || off || jr ? `<div class="bars">${shown.map(q => bar(`<b>${esc(q.i.name)}</b><small>${q.p ? say(q) : 'bez planu'}</small>`, `<b>${n0(q.s)}</b>${q.p ? ` <span class="mut">z ${n0(q.p)}</span>` : ''}`, q.p ? q.s / q.p * 100 : 100, !q.p ? 'var(--c3)' : q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', pick(q.i.id)) + sub(q)).join('')}${off ? bar('<b>Poza planem</b>', `<b>${n0(off)}</b>`, 100, 'var(--c4)', pick('')) : ''}${jr ? bar('<b>Ze skarbonek</b><small>nie obciąża budżetu</small>', `<b>${n0(jr)}</b>`, 100, 'var(--c2)') : ''}</div>` : '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>'}
-    ${WIDE.matches ? '' : act('wopen', ui.wo ? 'Zwiń ▴' : 'Na co poszło ▾', { 'aria-expanded': String(!!ui.wo) }, 'gh')}${open && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}</section>`;
+    ${open && kindMonths(m) ? `<div>${act('kmopen', 'Porównaj miesiące', {}, 'gh')}</div>` : ''}${WIDE.matches ? '' : act('wopen', ui.wo ? 'Zwiń ▴' : 'Na co poszło ▾', { 'aria-expanded': String(!!ui.wo) }, 'gh')}${open && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}</section>`;
 }
 
 // ---------- skarbonki ----------
@@ -675,6 +687,7 @@ const SUM = {
     return `${monthNav(m, lo, now)}${tabs}
     ${!t.length ? `<section class="panel"><p class="mut">Nie ma jeszcze wydatków z tego miesiąca.</p><div class="row">${rcBtns()}${bkBtn()}</div></section>` : ''}
     <section class="figs">${inn ? fig('Weszło', zl(inn), src) : ''}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${!inn ? '' : fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > 0 ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(bud > plan ? 'Ponad plan' : 'Do planu brakuje', zl(Math.abs(plan - bud)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : ''), bud > plan)}</section>
+    ${kindMonths(m)}
     ${miss.length ? `<div class="note"><span><b>Dane mogą być niepełne.</b> ${miss.map(esc).join('. ')}.</span></div>` : ''}
     <div class="two"><div class="rows">${over.length ? `<section class="panel"><h2>Ponad plan</h2><div class="bars">${over.map(([k, a, b]) => bar(`${esc(catName(k))}: <span class="nw">${n0(a)} z ${n0(b)}</span>`, `<span class="bad">+${n0(a - b)}</span>`, 100, 'var(--bad)')).join('')}</div></section>` : ''}
       ${ch.length ? `<section class="panel"><h2>Co się zmieniło</h2><p class="sm mut">Porównanie: ${esc(cmp)}.</p><div class="bars">${ch.map(([k, v]) => bar(esc(catName(k)), sg(v), Math.abs(v) / mx * 100, v > 0 ? 'var(--c4)' : 'var(--acc)')).join('')}</div></section>` : ''}
@@ -1525,7 +1538,10 @@ const A = {
     }, ready1.length > 3 ? `Zapisane: ${ready1.length} ${plur(ready1.length, 'paragon', 'paragony', 'paragonów')}, razem ${nf2.format(sum(ready1, q => q.total))} zł.` : `Zapisane: ${ready1.map(q => `${q.shop} ${nf2.format(q.total)} zł`).join(', ')}.`);
     if (FIN && ai && ready1.some(q => q.lines.some(tidyL))) setTimeout(() => A.tidy({}), 400); else if (FIN && ai && prodTodo().length) setTimeout(() => A.sorts({ auto: 1 }), 400);
   },
-  wm: d => { ui.wm = d.v; ui.wc = ui.wk = null; render(); }, wall: () => { ui.wc = ui.wk = null; render(); }, wopen: () => { ui.wo = !ui.wo; render(); },
+  wm: d => { ui.wm = d.v; ui.wc = ui.wk = null; render(); }, kmn: d => { ui.kmn = +d.v; render(); },
+  kmopen: () => { ui.sum = 'miesiac'; A.go({ v: 'podsumowanie' }); setTimeout(() => $('kmonths')?.scrollIntoView({ block: 'start' }), 80); },
+  kmgo: d => { ui.wm = d.m; ui.wc = d.c; ui.wk = d.g || null; ui.wq = ''; ui.txAll = true; A.go({ v: 'wydatki' }); if (!WIDE.matches) setTimeout(() => document.querySelector('.w2')?.scrollIntoView({ block: 'start' }), 80); },
+  wall: () => { ui.wc = ui.wk = null; render(); }, wopen: () => { ui.wo = !ui.wo; render(); },
   wcat: d => { ui.wc = ui.wc === d.v && !ui.wk ? null : d.v; ui.wk = null; ui.wq = ''; render(); if (ui.wc != null && !WIDE.matches) document.querySelector('.w2')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
   wkind: d => { const on = ui.wk === d.v && ui.wc === d.c; ui.wk = on ? null : d.v; ui.wc = on ? null : d.c; ui.wq = ''; render(); if (ui.wc != null && !WIDE.matches) document.querySelector('.w2')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
   zmiss: () => { ui.zmiss = !ui.zmiss; render(); },
