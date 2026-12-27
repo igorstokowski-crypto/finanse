@@ -24,6 +24,31 @@ const Engine = (() => {
   };
   const KEYS = Object.keys(DEFAULTS);
 
+  // ---------- łączenie zmian z kilku urządzeń ----------
+  // diff opisuje, co zmieniło się z a na b, a patch nakłada to na wersję, w której mogło się zmienić coś innego.
+  // s: nowa wartość, x: usunięte, o: pola obiektu, l: pozycje listy po id, r: kolejność listy
+  const isO = v => !!v && typeof v === 'object' && !Array.isArray(v), isL = v => Array.isArray(v) && v.every(x => isO(x) && x.id != null) && new Set(v.map(x => x.id)).size === v.length;
+  const same = (a, b) => { if (a === b) return true; if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i])); if (!isO(a) || !isO(b)) return false; for (const k in { ...a, ...b }) if (!same(a[k], b[k])) return false; return true; };
+  function diff(a, b) {
+    if (same(a, b)) return undefined;
+    if (b === undefined) return { x: 1 };
+    if (isO(a) && isO(b)) { const o = {}; for (const k in { ...a, ...b }) { const d = diff(a[k], b[k]); if (d) o[k] = d; } return { o }; }
+    if (isL(a) && isL(b)) {
+      const A = new Map(a.map(x => [x.id, x])), B = new Map(b.map(x => [x.id, x])), l = [], ids = b.map(x => x.id), keep = [...a.map(x => x.id).filter(i => B.has(i)), ...ids.filter(i => !A.has(i))];
+      for (const i of new Set([...A.keys(), ...B.keys()])) { const d = diff(A.get(i), B.get(i)); if (d) l.push([i, d]); }
+      return { l, ...(keep.some((x, i) => x !== ids[i]) ? { r: ids } : {}) };
+    }
+    return { s: b };
+  }
+  function patch(v, p) {
+    if (!p) return v; if (p.x) return undefined; if ('s' in p) return p.s;
+    if (p.o) { const o = isO(v) ? { ...v } : {}; for (const k in p.o) { const n = patch(o[k], p.o[k]); if (n === undefined) delete o[k]; else o[k] = n; } return o; }
+    const M = new Map((isL(v) ? v : []).map(x => [x.id, x]));
+    for (const [i, d] of p.l) { if (d.o && !M.has(i)) continue; const n = patch(M.get(i), d); if (n === undefined) M.delete(i); else M.set(i, n); }
+    const L = [...M.values()]; if (!p.r) return L;
+    const at = new Map(p.r.map((x, i) => [x, i])); let last = -1; return L.map(x => [at.has(x.id) ? last = at.get(x.id) : last + .5, x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  }
+
   function normalize(raw) {
     const s = {};
     for (const k of KEYS) {
@@ -172,6 +197,6 @@ const Engine = (() => {
     for (const yy of Object.keys(s.retirement.limits).sort()) if (+yy <= y && s.retirement.limits[yy][k] != null) v = +s.retirement.limits[yy][k];
     return v != null && k === 'ikze' && s.settings.ikzeFirm ? r2(v * 1.5) : v;
   }
-  return { jarFlow, M, sum, normalize, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
+  return { jarFlow, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

@@ -36,35 +36,58 @@
   const pack = o => ({ metadata: { fromCache: false }, docs: Object.keys(o).map(id => ({ id, data: () => ({ v: o[id] }) })) });
   function localDb() {
     useKey(localStorage.getItem('fin-ai') || '');
-    const subs = [], ch = 'BroadcastChannel' in window ? new BroadcastChannel('finanse') : null, tell = async () => { const s = pack(await localAll()); subs.forEach(f => f(s)); };
+    let say = 0; const subs = [], ch = 'BroadcastChannel' in window ? new BroadcastChannel('finanse') : null, tell = async () => { const s = pack(await localAll()); subs.forEach(f => f(s)); };
     if (ch) ch.onmessage = tell; navigator.storage?.persist?.();
-    return { collection: () => ({ onSnapshot: (f, bad) => { subs.push(f); tell().catch(bad); } }), doc: p => ({ set: async x => { await run('readwrite', s => s.put(x.v, p.split('/')[1])); await tell(); ch?.postMessage(1); } }) };
+    return { collection: () => ({ onSnapshot: (f, bad) => { subs.push(f); tell().catch(bad); } }), doc: p => ({ set: async x => { await run('readwrite', s => s.put(x.v, p.split('/')[1])); clearTimeout(say); say = setTimeout(() => ch?.postMessage(1), 60); } }) };
   }
 
   // ---------- zapis w chmurze ----------
   // Sekcja to jeden dokument. Wydatki miesiąca mają osobne pole na każdy wpis, więc wpisy dodane na dwóch urządzeniach bez internetu się nie nadpiszą.
   function cloudDb() {
-    const F = firebase.firestore, col = fs.collection('users').doc(user.uid).collection('fin'), known = {}, order = {};
+    const F = firebase.firestore, col = fs.collection('users').doc(user.uid).collection('fin'), known = {}, order = {}, vals = {}, hist = {}, fly = {}, isTx = id => id.startsWith('tx_');
+    // Każde urządzenie numeruje swoje zapisy (pole h) i pamięta, co zmieniło. Gdy w chmurze brakuje mojego numeru, bo zapis nie doszedł
+    // albo inne urządzenie nadpisało go starszą wersją, nakładam swoje zmiany jeszcze raz.
+    let dev = localStorage.getItem('fin-dev'); if (!dev) localStorage.setItem('fin-dev', dev = 'u' + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, '0')).join(''));
+    let own = {}; try { const o = JSON.parse(localStorage.getItem('fin-own') || '{}'); if (o.uid === user.uid) own = o.log || {}; } catch (e) { }
+    const save = () => { try { localStorage.setItem('fin-own', JSON.stringify({ uid: user.uid, log: own })); } catch (e) { try { localStorage.removeItem('fin-own'); } catch (x) { } } };
+    const heal = (id, x, pending) => {
+      const o = own[id], have = x.h?.[dev] || 0; if (!o) return vals[id];
+      if (have >= o.n) { if (isTx(id) && !pending) { delete own[id]; save(); } return vals[id]; }
+      if (!x.h && !isTx(id)) return vals[id];
+      setTimeout(redo, 0, id); return late(id, have);
+    };
+    const late = (id, have) => { let v = vals[id]; for (const [n, p] of own[id].log) if (n > have) v = Engine.patch(v, p); return v; };
+    // zapisuje brakujące zmiany, ale dopiero gdy nic mojego nie jest w drodze
+    const redo = id => { const have = hist[id]?.[dev] || 0; if (!fly[id] && own[id] && have < own[id].n) write(id, late(id, have), 0, 1); };
     const read = d => {
-      const x = d.data(); if (!d.id.startsWith('tx_')) return x.v == null ? undefined : JSON.parse(x.v);
-      const e = x.e || {}; known[d.id] = {}; for (const k in e) { known[d.id][k] = e[k].j; order[k] = e[k].n; }
-      return Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j));
+      const x = d.data(), id = d.id; hist[id] = x.h || {};
+      if (!isTx(id)) { if (x.v == null) return undefined; vals[id] = JSON.parse(x.v); return heal(id, x, d.metadata.hasPendingWrites); }
+      const e = x.e || {}; known[id] = {}; for (const k in e) { known[id][k] = e[k].j; order[k] = e[k].n; }
+      vals[id] = Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j)); return heal(id, x, d.metadata.hasPendingWrites);
     };
     const sent = p => { let done = false; p.then(() => { done = true; problem = ''; }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
     pic = { set: async (id, s) => { let bad = null; await Promise.race([col.doc('zdj_' + id).set({ v: s }).catch(e => { bad = e; }), new Promise(r => setTimeout(r, navigator.onLine ? 15000 : 50))]); if (bad) throw bad; }, get: async id => (await col.doc('zdj_' + id).get()).data()?.v, del: id => col.doc('zdj_' + id).delete().catch(() => { }) };
     keep = k => k ? sent(col.doc('klucz').set({ v: k })) : sent(col.doc('klucz').delete());
     return {
-      collection: () => ({ onSnapshot: (f, bad) => col.where(F.FieldPath.documentId(), '<', 'zdj_').onSnapshot(q => { const o = {}; let key = ''; q.docs.forEach(d => { if (d.id === 'klucz') { key = d.data().v || ''; return; } const v = read(d); if (v !== undefined) o[d.id] = v; }); if (!q.metadata.fromCache || key) useKey(key); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
-      doc: p => ({ set: x => {
-        const id = p.split('/')[1], ref = col.doc(id);
-        if (!id.startsWith('tx_')) return sent(ref.set({ v: JSON.stringify(x.v) }));
-        const was = known[id] || {}, e = {}, now = {}, ch = []; let n = Date.now() * 100;
-        for (const t of x.v) { const j = JSON.stringify(t); now[t.id] = j; order[t.id] ??= n++; if (was[t.id] !== j) { e[t.id] = { n: order[t.id], j }; ch.push(t.id); } }
-        for (const k in was) if (!(k in now)) { e[k] = F.FieldValue.delete(); ch.push(k); }
-        known[id] = now; if (!ch.length) return Promise.resolve();
-        return sent(ref.set({ e }, { mergeFields: ch.map(k => new F.FieldPath('e', k)) }));
-      } })
+      again: true, // po własnym zapisie sprawdź jeszcze raz, co przyszło w trakcie
+      collection: () => ({ onSnapshot: (f, bad) => col.where(F.FieldPath.documentId(), '<', 'zdj_').onSnapshot(q => { const o = {}; let key = ''; q.docs.forEach(d => { if (d.id === 'klucz') { key = d.data().v || ''; return; } const v = read(d); if (v !== undefined) o[d.id] = v; }); for (const id in own) if (isTx(id) && !(id in o)) { vals[id] = []; known[id] = {}; hist[id] = {}; o[id] = heal(id, {}, true); } if (!q.metadata.fromCache || key) useKey(key); f({ ...pack(o), metadata: { fromCache: q.metadata.fromCache && q.empty } }); }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do danych. Sprawdź reguły w Firebase.' : 'Nie udało się połączyć z chmurą.'; banner(); bad(e); }) }),
+      doc: p => ({ set: x => write(p.split('/')[1], x.v, x.b) })
     };
+    function write(id, v, b, again) {
+      if (vals[id] === undefined && b !== undefined) vals[id] = b; // sekcji nie ma jeszcze w chmurze: punktem wyjścia są ustawienia domyślne
+      const ref = col.doc(id), p = Engine.diff(vals[id], v), o = own[id]; if (!p && !again) return Promise.resolve();
+      const n = Math.max(o?.n || 0, hist[id]?.[dev] || 0) + 1; own[id] = { n, log: [...(o?.log || []), ...(p && !again ? [[n, p]] : [])].slice(-60) }; save();
+      hist[id] = { ...hist[id], [dev]: n }; vals[id] = v; let job;
+      if (!isTx(id)) job = ref.set({ v: JSON.stringify(v), h: hist[id] });
+      else {
+        const was = known[id] || {}, e = {}, now = {}, ch = []; let k0 = Date.now() * 100;
+        for (const t of v) { const j = JSON.stringify(t); now[t.id] = j; order[t.id] ??= k0++; if (was[t.id] !== j) { e[t.id] = { n: order[t.id], j }; ch.push(t.id); } }
+        for (const k in was) if (!(k in now)) { e[k] = F.FieldValue.delete(); ch.push(k); }
+        known[id] = now; job = ref.set({ e, h: { [dev]: n } }, { mergeFields: [...ch.map(k => new F.FieldPath('e', k)), new F.FieldPath('h', dev)] });
+      }
+      fly[id] = (fly[id] || 0) + 1; job.then(() => { fly[id]--; setTimeout(redo, 500, id); }, () => { fly[id]--; if (own[id]) { own[id].log = own[id].log.filter(q => q[0] !== n); if (own[id].n === n) delete own[id]; save(); } });
+      return sent(job);
+    }
   }
   // pierwsze logowanie: dane z urządzenia trafiają na konto, o ile konto jest puste
   async function upload(db) {
@@ -72,6 +95,16 @@
     const q = await fs.collection('users').doc(user.uid).collection('fin').get({ source: 'server' }).catch(() => null);
     if (q && q.empty) { for (const k in L) if (isPic(k)) await pic.set(k.slice(4), L[k]); else if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
   }
+
+  // Biblioteka Firebase po wewnętrznym błędzie milknie aż do odświeżenia. Zmiany są zapisane na urządzeniu, więc strona może wrócić sama.
+  let broke = false;
+  const crash = e => {
+    if (broke || !/FIRESTORE.*INTERNAL ASSERTION/.test(e?.message || '')) return; broke = true;
+    const last = +sessionStorage.getItem('fin-crash') || 0, idle = () => document.hidden || !document.querySelector('dialog[open]') && !document.activeElement?.matches?.('input,textarea,select');
+    problem = 'Synchronizacja się zatrzymała. Zmiany są zapisane na tym urządzeniu.'; banner(esc(problem) + ' <button type="button" onclick="location.reload()">Odśwież</button>');
+    if (Date.now() - last > 120000) { const t = setInterval(() => { if (!idle()) return; clearInterval(t); sessionStorage.setItem('fin-crash', Date.now()); location.reload(); }, 1500); }
+  };
+  addEventListener('error', e => crash(e.error || e)); addEventListener('unhandledrejection', e => crash(e.reason));
 
   // ---------- logowanie bez wyskakującego okna ----------
   // Strona przechodzi do Google i wraca z tokenem po „#”. Zdejmujemy go z adresu, zanim aplikacja odczyta z niego widok.
@@ -147,7 +180,7 @@
     act: async v => {
       if (v === 'in') return CFG.clientId ? goGoogle() : signIn();
       if (v === 'install') { prompt?.prompt(); prompt = null; }
-      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; ['fin-rc', 'fin-rec', 'fin-rc-log'].forEach(k => localStorage.removeItem(k)); await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
+      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; ['fin-rc', 'fin-rec', 'fin-rc-log', 'fin-own'].forEach(k => localStorage.removeItem(k)); await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
     }
   };
   window.claude = { use: async n => n === 'db' ? dbReady : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } } : null };

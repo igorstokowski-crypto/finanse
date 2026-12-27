@@ -361,3 +361,4 @@ main .fold{padding:0;gap:0;align-self:start}main .fold .fh{display:flex;justify-
 .sud{display:grid;gap:14px;background:var(--field);border-radius:16px;padding:16px;margin:2px 0 14px}.sud .op{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;color:var(--mut)}.form.f3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sud input:not([type=checkbox]){background:var(--panel)!important;width:100%}.sud .op input{width:150px!important}@media(min-width:1000px){.sud{max-width:820px}}
 @media(max-width:600px){.steps .li{grid-template-columns:minmax(0,1fr) 44px}.steps .mf{grid-column:1/-1}}
 .sul button>span:first-child{min-width:0;overflow-wrap:anywhere}.sul button .r{flex:none}.sul button{min-width:0}@media(min-width:1000px){.fg:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}.fg>.fold:has([aria-expanded=true]){grid-column:1/-1}}
+.py.ok{color:var(--acc)}.py.no{color:var(--bad)}main .chips.pay{margin:0;padding:0;flex-wrap:wrap}
