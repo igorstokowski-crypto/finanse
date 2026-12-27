@@ -1024,21 +1024,21 @@ async function mailList() {
     q.box = String((await FIN.mail.get('profile')).emailAddress || '');
     const L = [], ids = new Set();
     for (const k of ['allegro', 'fv']) {
-      const r = await FIN.mail.get('messages?' + new URLSearchParams({ maxResults: 60, q: `${Mail.Q[k]} newer_than:${q.days}d` })), M1 = (r.messages || []).filter(m => !ids.has(m.id)); M1.forEach(m => ids.add(m.id)); if (r.nextPageToken) q.more = true;
-      for (let i = 0; i < M1.length; i += 8) L.push(...(await Promise.all(M1.slice(i, i + 8).map(m => FIN.mail.get(`messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`)))).map(m => Mail.item(m, /@([\w-]+\.)*allegro\.pl\b/i.test(m.payload?.headers?.find(h => h.name === 'From')?.value || '') ? 'allegro' : k)));
+      const M1 = []; let pg = '', qq = Mail.Q[k]; do { const r = await FIN.mail.get('messages?' + new URLSearchParams({ maxResults: 100, q: `${qq} newer_than:${q.days}d`, ...(pg.trim() ? { pageToken: pg } : {}) })); for (const m of r.messages || []) if (!ids.has(m.id)) { ids.add(m.id); M1.push(m); } pg = r.nextPageToken || ''; if (k === 'allegro' && !M1.length && qq !== Mail.Q.allegro2) { qq = Mail.Q.allegro2; pg = ' '; } } while (pg && M1.length < 200); if (pg) q.more = true;
+      for (let i = 0; i < M1.length; i += 8) { L.push(...(await Promise.all(M1.slice(i, i + 8).map(m => FIN.mail.get(`messages/${encodeURIComponent(m.id)}?format=full&fields=${encodeURIComponent(Mail.FIELDS)}`)))).map(m => Mail.item(m, /@([\w-]+\.)*allegro\.pl\b/i.test(m.payload?.headers?.find(h => h.name === 'From')?.value || '') ? 'allegro' : k))); q.n = L.length; if (i % 40 === 0) render(); }
     }
-    const seen = mailSeen(); q.L = L.sort((a, b) => a.d < b.d ? 1 : -1).map(m => ({ ...m, seen: seen.has(m.id), buy: m.kind === 'fv' || Mail.buy(m.s) })); q.L.forEach(m => { m.on = m.buy && !m.seen; }); q.st = 'ok';
+    const seen = mailSeen(); q.L = L.sort((a, b) => a.d < b.d ? 1 : -1).map(m => { const r = m.kind === 'fv' ? Mail.rate(m.s, m.n) : ''; return { ...m, r, seen: seen.has(m.id), buy: m.kind === 'fv' ? !!r : Mail.buy(m.s) }; }); q.L.forEach(m => { m.on = m.buy && !m.seen; }); q.st = 'ok';
   } catch (e) { q.st = 'err'; q.err = mailSay(e); q.url = e?.url; q.old = e?.code === 'gmold'; }
   render();
 }
 async function mailOne({ id, kind }) {
-  const m = await FIN.mail.get('messages/' + encodeURIComponent(id) + '?format=full'), now = iso(), it = Mail.item(m, kind), cats = [...rcCats()], ids = new Set(cats.map(c => c.id)); let text = '', images = null;
+  const m = await FIN.mail.get('messages/' + encodeURIComponent(id) + '?format=full'), now = iso(), it = Mail.item(m, kind), cats = [...rcCats()], ids = new Set(cats.map(c => c.id)); let text = '', images = null, mb = false;
   if (kind === 'fv') {
-    const p = Mail.pdfs(m)[0]; if (!p || p.size > 12e6) throw { say: 'Nie ma tu faktury PDF, którą umiem otworzyć.' };
-    const a = await FIN.mail.get(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(p.id)}`), z = await R.pdf(new File([Mail.bytes(a.data)], p.n, { type: 'application/pdf' }), Math.min(aiImg || 1, 4)); text = Mail.redact(z.text || ''); images = text ? null : z.images;
+    const p = Mail.pdfs(m).find(z => z.id && !z.no && z.size < 12e6), bt = Mail.body(m); mb = !p?.y && Mail.amount(bt); if (mb) text = Mail.redact(bt); else { if (!p) throw { say: 'Nie ma tu faktury ani kwoty.' };
+    const a = await FIN.mail.get(`messages/${encodeURIComponent(id)}/attachments/${encodeURIComponent(p.id)}`), z = await R.pdf(new File([Mail.bytes(a.data)], p.n, { type: 'application/pdf' }), Math.min(aiImg || 1, 4)); text = Mail.redact(z.text || ''); images = text ? null : z.images; if (text && !Mail.amount(text)) throw { say: 'Ten załącznik to nie faktura. Nic nie wysłałem do Gemini.' }; }
   } else text = Mail.redact(Mail.body(m));
   if (!text && !images) throw { say: 'Ta wiadomość jest pusta.' };
-  const j = await aiDo(Mail.ask(kind, cats, R.KINDS, text.slice(0, 14000), it.d), images ? { images } : { deep: true }), o = Mail.meta(j), d = R.clean(j, now);
+  const j = await aiDo(Mail.ask(mb ? 'mail' : kind, cats, R.KINDS, text.slice(0, 14000), it.d), images ? { images } : { deep: true }), o = Mail.meta(j), d = R.clean(j, now);
   if (o.typ === 'inne' || !d) throw { say: 'To nie wygląda na zakup.' };
   if (o.cur !== 'PLN') throw { say: `Kwota jest w ${o.cur}: ${nf2.format(d.total)}. Prawdziwą kwotę w złotych weźmiesz z wyciągu.` };
   const by = Mail.fold(o.buyer); if (by && S.contracts.some(k => k.name.length > 2 && by.includes(Mail.fold(k.name)))) throw { say: 'To Twoja faktura dla klienta, a nie wydatek.' };
@@ -1217,23 +1217,24 @@ const D = {
   mail() {
     const q = ui.mail; if (!q) return ''; const h = dh('Zakupy z Gmaila');
     if (!ai) return `${h}<p>Do odczytania maili potrzebny jest darmowy klucz Gemini, ten sam co do paragonów.</p><div class="row">${act('aiset', 'Dodaj klucz', {}, 'pri')}</div>`;
-    if (q.st === 'load') return `${h}<p role="status">Szukam wiadomości…</p>`;
+    if (q.st === 'load') return `${h}<p role="status">Szukam wiadomości…${q.n ? ` Sprawdzone: ${q.n}.` : ''}</p>`;
     if (q.st === 'err') return `${h}<p class="bad" role="alert">${esc(q.err)}</p>${q.url ? `<p>Otwórz stronę, wybierz projekt „finanse” i kliknij „Włącz”. Potem odczekaj minutę.</p>` : ''}<div class="row">${q.url ? `<a class="btn pri" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">Otwórz stronę Google</a>` : ''}${q.old ? act('mailgo', 'Połącz z Gmailem', {}, 'pri') : act('mailre', 'Spróbuj ponownie')}</div>`;
     if (q.st !== 'ok') return `${h}${q.err ? `<p class="bad" role="alert">${esc(q.err)}</p>` : ''}<p>Znajdę w Twoim Gmailu potwierdzenia zakupów z Allegro i faktury w PDF. Wybierzesz, które wczytać.</p><p><b>Masz kilka skrzynek?</b> Wybierz jedną na ekranie Google, wczytaj zakupy, a potem kliknij „Inna skrzynka”.</p>
       <ul class="pl"><li>Mogę tylko czytać. Niczego nie wyślę, nie zmienię i nie skasuję.</li><li>Zgoda Google obejmuje całą skrzynkę, ale szukam tylko maili od Allegro i maili z fakturą PDF.</li><li>Treść wybranych wiadomości i faktur czyta Google Gemini, bez adresów e-mail, telefonów i numerów kont. Zostają w niej nazwiska i adresy.</li><li>Dostęp wygasa po godzinie i znika po zamknięciu aplikacji.</li></ul>
       <p class="mut">Google może ostrzec, że aplikacja nie jest zweryfikowana. To Twoja własna aplikacja: wybierz „Zaawansowane” i przejdź dalej.</p><div class="row">${act('mailgo', 'Połącz z Gmailem', {}, 'pri')}</div>`;
-    const n = q.L.filter(m => m.on).length, row = m => `<label class="ml${m.seen ? ' seen' : ''}"><input type="checkbox" data-mail="${esc(m.id)}"${m.on ? ' checked' : ''}><span><b>${esc(m.s)}</b><small>${m.kind === 'fv' ? esc(m.f) + ', ' : ''}${dg(m.d)}${m.seen ? ', już wczytane' : ''}</small></span></label>`;
-    const sec = (k, t) => { const L = q.L.filter(m => m.kind === k && m.buy); return `<section class="f"><div class="row sp"><h3>${t} (${L.length})</h3>${L.filter(m => !m.seen).length > 1 ? act('mailall', L.some(m => !m.seen && !m.on) ? 'Zaznacz wszystkie' : 'Odznacz wszystkie', { 'data-v': k }, 'gh') : ''}</div>${L.map(row).join('') || '<p class="mut">Nic nie znalazłem w tym okresie.</p>'}</section>`; }, oth = q.L.filter(m => !m.buy);
+    const n = q.L.filter(m => m.on).length, row = m => `<label class="ml${m.seen ? ' seen' : ''}"><input type="checkbox" data-mail="${esc(m.id)}"${m.on ? ' checked' : ''}><span><b>${esc(m.s)}</b><small>${m.kind === 'fv' ? esc(m.f) + ', ' : ''}${dg(m.d)}${m.seen ? ', już wczytane' : ''}${m.kind === 'fv' && m.n?.length ? `<br>${esc(m.n.slice(0, 2).join(', ').slice(0, 90))}${m.n.length > 2 ? ` +${m.n.length - 2}` : ''}` : ''}</small></span></label>`;
+    const sec = (k, t) => { const L = q.L.filter(m => m.kind === k && m.buy); return `<section class="f"><div class="row sp"><h3>${t} (${L.length})</h3>${L.filter(m => !m.seen).length > 1 ? act('mailall', L.some(m => !m.seen && !m.on) ? 'Zaznacz wszystkie' : 'Odznacz wszystkie', { 'data-v': k }, 'gh') : ''}</div>${L.map(row).join('') || '<p class="mut">Nic nie znalazłem w tym okresie.</p>'}</section>`; }, OT = [['allegro', 'Inne maile od Allegro'], ['fv', 'Inne załączniki PDF']].map(([k, t]) => [k, t, q.L.filter(m => m.kind === k && !m.buy)]).filter(z => z[2].length);
     const busy = ui.rc.some(z => z.st === 'wait' || z.st === 'work');
-    return `${h}<div class="row sp mbox"><span class="mut">Skrzynka: <b>${esc(q.box)}</b></span>${act('mailgo', 'Inna skrzynka', { disabled: busy })}</div>${busy ? '<p class="mut">Skrzynkę zmienisz, gdy skończę czytać zaznaczone maile.</p>' : ''}${seg('maildays', [[30, '30 dni'], [90, '3 mies.'], [365, 'rok']], q.days)}${q.more ? '<p class="mut">Pokazuję 60 najnowszych z każdego rodzaju.</p>' : ''}${sec('allegro', 'Allegro')}${sec('fv', 'Faktury')}
-      ${oth.length ? `<div>${act('mailoth', `${q.oth ? '▴' : '▾'} Inne maile od Allegro (${oth.length})`, { 'aria-expanded': String(!!q.oth) }, 'gh')}</div>${q.oth ? oth.map(row).join('') : ''}` : ''}
-      <div class="row mlb">${act('mailread', n ? `Wczytaj zaznaczone (${Math.min(n, 40)})` : 'Zaznacz wiadomości', { disabled: !n }, 'pri')}</div>`;
+    return `${h}<div class="row sp mbox"><span class="mut">Skrzynka: <b>${esc(q.box)}</b></span>${act('mailgo', 'Inna skrzynka', { disabled: busy })}</div>${busy ? '<p class="mut">Skrzynkę zmienisz, gdy skończę czytać zaznaczone maile.</p>' : ''}${seg('maildays', [[30, '30 dni'], [90, '3 mies.'], [365, 'rok']], q.days)}${q.more ? '<p class="mut">Jest ich dużo, więc sprawdziłem 200 najnowszych z każdego rodzaju. Po starsze wybierz krótszy okres albo wczytaj te.</p>' : ''}${sec('allegro', 'Allegro')}${sec('fv', 'Faktury i rachunki')}
+      ${OT.map(([k, t, L]) => `<div>${act('mailoth', `${q.oth === k ? '▴' : '▾'} ${t} (${L.length})`, { 'data-v': k, 'aria-expanded': String(q.oth === k) }, 'gh')}</div>${q.oth === k ? L.map(row).join('') : ''}`).join('')}
+      <div class="row mlb">${act('mailread', n ? `Wczytaj zaznaczone (${Math.min(n, 40)})` : 'Zaznacz wiadomości', { disabled: !n }, 'pri')}${n > 40 ? `<span class="mut">Zostanie ${n - 40} na potem.</span>` : ''}</div>`;
   },
   rc() {
     const L = ui.rc, dup = rcDups(), ok = rcOks(), big = ok.length > 6, wait = ui.recv ? `<div class="note" role="status"><span><b>Rozpoznaję produkty z ${ui.recv.n} ${plur(ui.recv.n, 'paragonu', 'paragonów', 'paragonów')}: ${ui.recv.p}%</b><br>Może potrwać kilka minut. Nic nie zginie, nawet jeśli zamkniesz stronę.</span></div>` : ''; if (!L.length) return wait && dh('Paragony') + wait;
     const cs = [...rcCats(), { id: 'poza', name: 'Poza planem' }].map(q => [q.id, q.name]), nm = Object.fromEntries(cs);
     const by = {}; if (big) ok.forEach(q => { const g = by[q.shop] ||= [0, 0]; g[0]++; g[1] += q.total; }); const ds = ok.map(q => q.d).sort(), save = ok.length ? act('rcsave', ok.length > 1 ? `Zapisz ${ok.length} ${plur(ok.length, 'paragon', 'paragony', 'paragonów')}` : 'Zapisz', {}, 'pri') : '', max = ui.rcAll ? 1e9 : 5;
-    return `${dh('Paragony')}${wait}${big ? `<p>Z okresu od ${dg(ds[0])} ${ds[0].slice(0, 4)} do ${dg(ds.at(-1))} ${ds.at(-1).slice(0, 4)}, razem <b>${zl(sum(ok, q => q.total))}</b></p><div>${Object.entries(by).map(([s, [n, v]]) => `<div class="row sp"><span>${esc(s)}: <b>${n}</b></span><span class="nw">${zl(v)}</span></div>`).join('')}</div><div class="row">${save}</div>${ai ? '<p class="mut">Możesz zapisać od razu. Nazwy i kategorie produktów rozpoznam potem w tle.</p>' : ''}` : ''}${(big ? L.slice(0, max) : L).map(q => {
+    const er = L.filter(q => q.st === 'err').length;
+    return `${dh('Paragony')}${wait}${er > 1 ? `<div>${act('rcclean', `Usuń nieodczytane (${er})`)}</div>` : ''}${big ? `<p>Z okresu od ${dg(ds[0])} ${ds[0].slice(0, 4)} do ${dg(ds.at(-1))} ${ds.at(-1).slice(0, 4)}, razem <b>${zl(sum(ok, q => q.total))}</b></p><div>${Object.entries(by).map(([s, [n, v]]) => `<div class="row sp"><span>${esc(s)}: <b>${n}</b></span><span class="nw">${zl(v)}</span></div>`).join('')}</div><div class="row">${save}</div>${ai ? '<p class="mut">Możesz zapisać od razu. Nazwy i kategorie produktów rozpoznam potem w tle.</p>' : ''}` : ''}${(big ? L.slice(0, max) : L).map(q => {
       if (q.st === 'wait' || q.st === 'work') return `<div class="rc"><b>${esc(q.name)}</b><p class="mut">${q.st === 'work' ? 'Czytam… zwykle do minuty.' : 'Czeka w kolejce.'}</p></div>`;
       if (q.st === 'err') return `<div class="rc"><b>${esc(q.name)}</b><p class="bad">${esc(q.msg)}</p><div class="row">${act('rcagain', 'Spróbuj ponownie', { 'data-v': q.id })}${act('rcdel', 'Usuń', { 'data-v': q.id }, 'gh')}</div></div>`;
       const g = {}; q.lines.forEach(l => g[l.c] = R.r2((g[l.c] || 0) + l.a)); const op = ui.rcOpen === q.id;
@@ -1449,7 +1450,8 @@ const A = {
   maildays: d => { ui.mail.days = +d.v; mailList(); },
   mailon: d => { const m = ui.mail.L.find(q => q.id === d.v); if (m) m.on = !m.on; render(); },
   mailall: d => { const L = ui.mail.L.filter(m => m.kind === d.v && m.buy && !m.seen), on = L.some(m => !m.on); L.forEach(m => { m.on = on; }); render(); },
-  mailoth: () => { ui.mail.oth = !ui.mail.oth; render(); },
+  mailoth: d => { ui.mail.oth = ui.mail.oth === d.v ? '' : d.v; render(); },
+  rcclean: () => { ui.rc = ui.rc.filter(q => { if (q.st === 'err') delete RF[q.id]; return q.st !== 'err'; }); if (!ui.rc.length) ui.dlg = null; render(); },
   mailread: () => {
     const L = ui.mail.L.filter(m => m.on && !ui.rc.some(q => q.gm === m.id)).slice(0, 40); if (!L.length) return; for (const m of L) { const id = uid(); RF[id] = { mail: m }; ui.rc.push({ id, name: m.s, st: 'wait', gm: m.id }); m.on = false; m.seen = true; } open({ t: 'rc' }); rcRead();
   },
