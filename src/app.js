@@ -657,7 +657,7 @@ function todos(m) {
   // znamy prawdziwe faktury za poprzedni miesiąc, więc zastępują szacunek z umów
   const bk = S.settings.remZus && S.firm.ops.length && bookNow().months.find(q => q.m === pr);
   if (bk) for (const x of bk.it) if (x.st !== 'none') { const k = 'firm:' + x.t, i = L.findIndex(q => q.k === k); if (i >= 0) L.splice(i, 1); L.push({ k, n: { zus: 'Zapłać ZUS', pit: 'Zapłać podatek', vat: 'Zapłać VAT i wyślij JPK' }[x.t], s: x.st === 'paid' ? 'zapłacone' : 'do ' + dg(x.d), amt: x.amt, ok: x.st === 'paid' || done.includes(k), day: +x.d.slice(8) }); }
-  if (M.mon(m) === 12) for (const k of ['ikze', 'ike']) { const l = Engine.limit(S, y, k), w = calc().limSum[y + k] || 0; if (l > w && S.streams.some(x => x.lim === k)) L.push({ k: 'lim:' + k, n: `${k.toUpperCase()}: limit na ${y} przepada po 31 grudnia`, s: 'zostało ' + zl(l - w), ok: done.includes('lim:' + k), day: 31 }); }
+  if (M.mon(m) === 12) for (const k of ['ikze', 'ike']) { const l = Engine.limit(S, y, k), w = calc().limSum[y + k] || 0; if (w > 0 && l > w && S.streams.some(x => x.lim === k)) L.push({ k: 'lim:' + k, n: `${k.toUpperCase()}: limit na ${y} przepada po 31 grudnia`, s: 'zostało ' + zl(l - w), ok: done.includes('lim:' + k), day: 31 }); }
   return L.sort((a, b) => a.day - b.day);
 }
 function todoPanel(m, max, foot = '') {
@@ -666,14 +666,19 @@ function todoPanel(m, max, foot = '') {
 }
 
 // Średnia z pełnych miesięcy, w których wydatki były zapisywane.
+function shopFrom(id, last) {
+  if (last.length < 2) return ''; const F = {}, C = {}; for (const m of Object.keys(S.tx)) for (const x of txs(m)) { const n = Insights.fold(x.shop || ''); if (!n || x.cat !== id) continue; if (!F[n] || x.d < F[n]) F[n] = x.d; if (last.includes(m)) ((C[n] ||= {})[m] ||= new Set()).add(x.rid || x.id); }
+  return Object.keys(C).filter(n => last.every(m => C[n][m]?.size >= 4)).map(n => +F[n].slice(8) > 5 ? M.add(F[n].slice(0, 7), 1) : F[n].slice(0, 7)).sort().pop() || '';
+}
 function tips() {
   const now = today(), ms1 = Object.keys(S.tx).filter(m => m < now && txs(m).some(x => !x.chk)).sort();
   if (ms1.length && Math.min(...txs(ms1[0]).filter(x => !x.chk).map(x => +x.d.slice(8))) > 5) ms1.shift();
   const nx = M.add(now, 1), r = planRow(nx);
   return calc().items.filter(i => daily(i) && !i.x.link && !i.x.months?.length).map(i => {
-    const own = ms1.filter(m => spent(m, i.id) > 0), use = ms1.filter(m => m >= own[0]).slice(-6);
+    // miesiące bez stałego sklepu zaniżają średnią, więc liczę od pierwszego pełnego miesiąca z kompletem
+    const own = ms1.filter(m => spent(m, i.id) > 0), use = ms1.filter(m => m >= own[0] && m >= shopFrom(i.id, ms1.slice(-2))).slice(-6), cur = spent(now, i.id);
     const avg = use.length ? Math.round(sum(use, m => spent(m, i.id)) / use.length / 10) * 10 : 0, plan = r.v[i.id];
-    return { i, n: use.length, avg, plan, go: own.length >= 2 && Math.abs(avg - plan) > Math.max(20, plan * .07) };
+    return { i, n: use.length, avg, plan, go: use.length >= 2 && !(avg < plan && cur > avg) && Math.abs(avg - plan) > Math.max(20, plan * .07) };
   }).filter(q => q.go);
 }
 // ---------- podsumowanie, stałe opłaty, ceny ----------
@@ -1089,7 +1094,7 @@ async function aiSort(names, step) {
   const got = {}, un = [...new Set(names)].filter(n => !rcFood(n) || !(got[n] = { k: Slownik.kind(n) })), cats = [...rcCats(), { id: 'poza', name: 'Poza planem (nie pasuje do żadnej)' }]; got.$err = null;
   if (ai) for (let a = 0; a < un.length; a += 100) {
     const L = un.slice(a, a + 100); step?.(Math.round(a / un.length * 100));
-    try { const q = await ai.json(R.sort(cats, L), { modelTier: 'quick' }); if (Array.isArray(q)) q.forEach((x, i) => { const n = x?.i != null ? L[+x.i] : q.length === L.length ? L[i] : null; if (n) got[n] = x; }); } catch (e) { got.$err = e; break; }
+    try { const q = await ai.json(R.sort(cats, L), { modelTier: 'quick' }); if (Array.isArray(q)) q.forEach((x, i) => { const n = x?.i != null ? L[+x.i] : q.length === L.length ? L[i] : null; if (n) got[n] = netBad(x.c, n) ? { ...x, c: webOther() } : x; }); } catch (e) { got.$err = e; break; }
   }
   return got;
 }
@@ -1105,8 +1110,27 @@ function webOf(n) {
 }
 // rabat i dostawa idą za najdroższym produktem, żeby nie robić osobnego wydatku na minusie
 const webTail = (L, set) => { const top = L.filter(l => !EXTRA.test(l.n) && !l.rest).sort((p, q) => q.a - p.a)[0]; if (top) for (const l of L) if (EXTRA.test(l.n) || l.rest) set(l, top); };
+// Kategoria „Internet” to abonament, a nie zakupy w sklepie internetowym
+const NETOK = /internet(?!ow)|abonament|swiatlow|mb ?\/ ?s|telekom|\borange\b|\bupc\b|netia|vectra|\binea\b|t-mobile|\bplay\b|\bplus\b|supermedia|router/, netBad = (c, t, shop) => !!c && /^internet/.test(Insights.fold(catName(c))) && !NETOK.test(Insights.fold(t + ' ' + (shop || ''))) && ruleOf('@' + (shop || ''))?.c !== c;
+// Zakupy z faktur i maili sklepów: rodzaj z nazwy, a gdy nic nie mówi, to ze sklepu
+const MSHOP = [['gry i hobby', /empik|ksiegar|bonito|swiat ?ksiaz|taniaksiazka|tantis|rebel|multikin|cinema|helios|finat|bilet|steam|teatr/], ['ubrania i dodatki', /medicine|zalando|reserved|zara|h&m|house|cropp|sinsay|mohito|4f|adidas|nike|ccc|eobuwie|modivo|answear|deichmann|vinted|decathlon/], ['chemia i kosmetyki', /rossmann|hebe|sephora|douglas|notino|drogeri/], ['zdrowie i suplementy', /aptek|ostrovit|gemini|doz\b/], ['zwierzęta', /zooplus|zooart|maxi ?zoo|kakadu/], ['dom i ogród', /ikea|castorama|leroy|\bobi\b|jysk|pepco/]], SERV = /oplat|akcyz|energi|dystrybuc|kurier|abonament|internet|\bdna\b|przesylk|zlecen/, MTAIL = /^(kod rabat|rabat|znizk|dostaw|przesylk|wysylk|nieodczytana)/, CAN = /^(butelka|puszka) \d+ ?ml$/i;
+function mailK(n, shop) {
+  const t = Insights.fold(n); if (/\brekawy? kompres|koszul|jeans|\bchino|sukienk|marynark|sweter/.test(t)) return 'ubrania i dodatki'; if (/energy gel/.test(t)) return 'zdrowie i suplementy'; if (/szklank|pill box/.test(t)) return 'dom i ogród'; if (SERV.test(t)) return '';
+  return Slownik.net(n) || MSHOP.find(q => q[1].test(Insights.fold(shop || '')))?.[0] || '';
+}
+const mailC = (k, n) => (k === 'zdrowie i suplementy' && (/energy gel/i.test(n) || SUPL.test(Insights.fold(n))) && rcCats().find(c => /suplem/.test(Insights.fold(c.name)))?.id) || (k && rcCats().find(c => WCAT[k]?.test(Insights.fold(c.name)))?.id) || webOther();
+// poprawia rodzaj i kategorię linii; c to dotychczasowa kategoria ('' albo 'poza' = poza planem)
+function mailL(l, shop, c) {
+  if (CAN.test(l.n)) return { ...l, n: 'Kaucja: ' + l.n.toLowerCase(), c }; if (MTAIL.test(Insights.fold(l.n)) || l.rest) return { ...l, c, tail: 1 };
+  const k = l.k && l.k !== 'inne' ? l.k : mailK(l.n, shop) || 'inne', out = !c || c === 'poza';
+  return { ...l, k, c: netBad(c, l.n, shop) || out && k !== 'inne' ? mailC(k, l.n) : c };
+}
+function mailAll(L, shop) { const Q = L.map(l => mailL(l, shop, l.c)); Q.forEach((q, i) => { if (!q.tail) return; const top = Q.filter((z, j) => !z.tail && (L[j].c || '') === (L[i].c || '')).sort((a, b) => b.a - a.a)[0] || Q.filter(z => !z.tail).sort((a, b) => b.a - a.a)[0]; if (top) { q.c = top.c; q.k = top.k; } }); return Q.map(({ tail, ...q }) => q); }
+const isMail = x => /^(fv|gm):/.test(x.xid || '') && x.it?.length && !WEB.test(x.shop || '') && !Bank.food(x.shop || '');
+const mailWants = x => isMail(x) && !x.pr && x.it.some(l => !l.w) && mailAll(x.it.map(l => ({ ...l, c: x.cat })), x.shop).filter((q, i) => q.n !== x.it[i].n || q.k !== (x.it[i].k || 'inne') || q.c !== x.cat && !(q.c === 'poza' && !x.cat)).length;
+const netWeb = x => isWeb(x) && !x.pr && x.full == null && netBad(x.cat, x.it.map(l => l.n).join(' '));
 const isWeb = x => WEB.test(x.shop || '') && /^(allegro|amazon):/.test(x.xid || '') && x.it?.length;
-const WX = {}, webTodo = () => { if (WX.a !== S.tx) { WX.a = S.tx; WX.n = sum(allTx(), x => isWeb(x) && x.full == null && !x.pr ? x.it.filter(l => !l.w).length : 0); } return WX.n; };
+const WX = {}, webTodo = () => { if (WX.a !== S.tx) { WX.a = S.tx; WX.n = sum(allTx(), x => isWeb(x) && x.full == null && !x.pr ? x.it.filter(l => !l.w).length || (netWeb(x) ? 1 : 0) : 0) + sum(allTx(), x => mailWants(x) || 0); } return WX.n; };
 // zamówienia zapisane wcześniej: porządkuję tylko to, co leży w domyślnej kategorii 
 function webFix(s) {
   const def = rcDef(), G = {}; let moved = 0; for (const m in s.tx) for (const x of s.tx[m]) if (isWeb(x)) (G[gKey(x)] ||= { m, P: [] }).P.push(x);
@@ -1117,11 +1141,21 @@ function webFix(s) {
     const h = P.find(x => x.zs), { za, zw, zs, ...x0 } = P[0], N = Object.keys(by).map((c, i) => ({ ...x0, id: P[i]?.id || `${P[0].id}w${i}`, cat: c, amt: R.r2(sum(by[c], l => l.a)), it: by[c] }));
     const i = s.tx[m].indexOf(P[0]); s.tx[m] = s.tx[m].filter(x => !P.includes(x)); s.tx[m].splice(i, 0, ...N); if (h) { N[0].zs = h.zs; zApply(s, k); }
   }
+  for (const m in s.tx) for (const x of s.tx[m]) if (netWeb(x)) { const w = webOf(x.it[0].n); x.cat = w ? w.c : webOther(); if (x.cat === 'poza') x.cat = ''; moved++; }
+  // rachunki z maili: części po zwrocie albo podziale zostają na miejscu, zmieniam im tylko rodzaj
+  const F = {}; for (const m in s.tx) for (const x of s.tx[m]) if (isMail(x)) (F[gKey(x)] ||= { m, P: [] }).P.push(x);
+  for (const k in F) {
+    const { m, P } = F[k]; if (!P.some(mailWants) || P.some(x => !s.tx[m].includes(x))) continue; const Q = P.map(x => mailAll(x.it.map(l => ({ ...l, c: x.cat })), x.shop)), clean = ({ c, ...l }) => ({ ...l, w: 1, s: 1 }), cat = c => c === 'poza' ? '' : c;
+    if (P.some(x => x.full != null || x.zs || x.bid || x.fx)) { P.forEach((x, i) => { x.it = Q[i].map(clean); const C = [...new Set(Q[i].map(q => cat(q.c)))]; if (C.length === 1 && C[0] !== x.cat) { x.cat = C[0]; moved++; } }); continue; }
+    const by = {}; Q.forEach((L, i) => L.forEach(l => { const c = cat(l.c); if (c !== P[i].cat) moved++; (by[c] ||= []).push(clean(l)); }));
+    if (Object.values(by).some(L => sum(L, l => l.a) < 0)) continue;
+    const N = Object.keys(by).map((c, i) => ({ ...P[0], id: P[i]?.id || `${P[0].id}w${i}`, cat: c, amt: R.r2(sum(by[c], l => l.a)), it: by[c] })), i = s.tx[m].indexOf(P[0]); s.tx[m] = s.tx[m].filter(x => !P.includes(x)); s.tx[m].splice(i, 0, ...N);
+  }
   return moved;
 }
-const webNote = () => (n => n ? `<div class="note"><span><b>${n} ${plur(n, 'produkt', 'produkty', 'produktów')} z Allegro i Amazona ${plur(n, 'czeka', 'czekają', 'czeka')} na dopasowanie.</b> Bez AI trafiły do kategorii ${esc(catName(rcDef()))}. Ułożę je bez Gemini.</span>${act('webfix', 'Uporządkuj', {}, 'pri')}</div>` : '')(webTodo());
+const webNote = () => (n => n ? `<div class="note"><span><b>${n} ${plur(n, 'produkt', 'produkty', 'produktów')} z zakupów przez internet ${plur(n, 'czeka', 'czekają', 'czeka')} na dopasowanie.</b> Ułożę je bez Gemini.</span>${act('webfix', 'Uporządkuj', {}, 'pri')}</div>` : '')(webTodo());
 
-const webLine = () => (n => n ? `<div class="ib"><span><b>${n} ${plur(n, 'produkt', 'produkty', 'produktów')} do ułożenia</b><small>z Allegro i Amazona, bez Gemini</small></span>${act('webfix', 'Uporządkuj')}</div>` : '')(webTodo());
+const webLine = () => (n => n ? `<div class="ib"><span><b>${n} ${plur(n, 'produkt', 'produkty', 'produktów')} do ułożenia</b><small>z zakupów przez internet, bez Gemini</small></span>${act('webfix', 'Uporządkuj')}</div>` : '')(webTodo());
 
 // ---------- obce waluty ----------
 // Kurs średni NBP z dnia zakupu, w zapasie kurs EBC. Na zewnątrz idzie tylko waluta i data.
@@ -1217,6 +1251,7 @@ async function mailOne({ id, kind }) {
   const by = Mail.fold(o.buyer); if (by && S.contracts.some(k => k.name.length > 2 && by.includes(Mail.fold(k.name)))) throw { say: 'To Twoja faktura dla klienta, a nie wydatek.' };
   if (kind === 'allegro') d.shop = 'Allegro'; else d.shop ||= o.seller || it.f; d.date ||= it.d;
   for (const l of d.lines) { if (!ids.has(l.c)) l.c = 'poza'; l.s = 1; }
+  if (kind !== 'allegro' && !Bank.food(d.shop)) d.lines = mailAll(d.lines, d.shop).map(l => ({ ...l, w: 1 }));
   const rest = R.r2(d.total - sum(d.lines, l => l.a)); if (Math.abs(rest) >= .01) d.lines.push({ n: d.lines.length ? 'Nieodczytana różnica' : it.s.slice(0, 80), a: rest, c: d.lines[0]?.c || 'poza', k: 'inne', rest: true });
   const fx = isCur(o.cur) ? fxRec(d, o.cur, await fxRate(o.cur, d.date)) : null;
   return { ...(fx ? { fx } : {}), shop: d.shop, d: d.date, total: d.total, lines: d.lines, rest: d.lines.length > 1 ? Math.abs(rest) : 0, x: o.order ? `${kind === 'allegro' ? 'al' : 'fv'}:${Mail.fold(d.shop).replace(/\W/g, '').slice(0, 20)}:${o.order}` : 'gm:' + id };
@@ -1260,7 +1295,7 @@ async function rcSort(d, done, got, web) {
     const W = web ? Object.fromEntries(d.lines.map(l => [l.n, webOf(l.n)])) : {}; got ||= await aiSort(d.lines.map(l => l.n).filter(n => !rcKnown(n) && !W[n] && !(web && EXTRA.test(n)))); got = { ...got, ...Object.fromEntries(Object.entries(W).filter(q => q[1])) };
     d.lines.forEach(l => { const q = got[l.n]; if (q) l.s = 1; if (web) l.w = 1; l.c = String(q?.c ?? (web ? webOther() : def)); l.k = R.KINDS.includes(q?.k) ? q.k : l.k || 'inne'; l.r = l.n; if (typeof q?.n === 'string' && q.n.trim()) l.n = q.n.trim().slice(0, 80); });
   }
-  for (const l of d.lines) { const q = S.settings.rcLearn && ruleOf(l.r || l.n); if (q && !(l.s && rcWeak(q, l.r || l.n)) && (ids.has(q.c) || q.c === '')) { l.c = q.c || 'poza'; l.n = q.ps?.[Insights.fold(l.r || l.n)] || l.n; if (q.k && !(l.w && l.s)) l.k = q.k; } if (!ids.has(l.c)) l.c = def; }
+  for (const l of d.lines) { const q = S.settings.rcLearn && ruleOf(l.r || l.n); if (q && !(l.s && rcWeak(q, l.r || l.n)) && (ids.has(q.c) || q.c === '') && !netBad(q.c, l.r || l.n, d.shop)) { l.c = q.c || 'poza'; l.n = q.ps?.[Insights.fold(l.r || l.n)] || l.n; if (q.k && !(l.w && l.s)) l.k = q.k; } if (!ids.has(l.c)) l.c = def; }
   const rest = R.r2(d.total - sum(d.lines, l => l.a));
   if (Math.abs(rest) >= .01) d.lines.push({ n: d.lines.length ? 'Nieodczytana różnica' : 'Zakupy', a: rest, c: def, k: 'inne', rest: true });
   if (web) webTail(d.lines, (l, top) => { l.c = top.c; l.k = top.k; });
