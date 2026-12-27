@@ -30,9 +30,16 @@
   // ---------- zapis na urządzeniu ----------
   const idb = new Promise((ok, no) => { const r = indexedDB.open('finanse', 1); r.onupgradeneeded = () => r.result.createObjectStore('fin'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const run = async (mode, f) => { const t = (await idb).transaction('fin', mode), q = f(t.objectStore('fin')); if (mode === 'readwrite') t.commit?.(); return new Promise((ok, no) => { t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
-  const isPic = k => k.startsWith('zdj_'), localRaw = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); }, localAll = async () => Object.fromEntries(Object.entries(await localRaw()).filter(([k]) => !isPic(k)));
+  const isPic = k => /^z(dj_|kop)/.test(k), localRaw = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); }, localAll = async () => Object.fromEntries(Object.entries(await localRaw()).filter(([k]) => !isPic(k)));
   // Zdjęcia do gwarancji: osobne dokumenty „zdj_…”, pobierane dopiero po otwarciu, żeby nie spowalniały startu.
   let pic = { set: (id, s) => run('readwrite', q => q.put(s, 'zdj_' + id)), get: id => run('readonly', q => q.get('zdj_' + id)), del: id => run('readwrite', q => q.delete('zdj_' + id)) };
+  // Kopie dzienne: skompresowane dokumenty „zkop_…” i spis „zkop”. Tak jak zdjęcia nie są pobierane przy starcie.
+  let kop = {
+    list: async () => await run('readonly', q => q.get('zkop')) || {},
+    put: async (id, m, b, old) => { const L = { ...await kop.list(), [id]: m }; for (const k of old) delete L[k]; await run('readwrite', q => { q.put(b, 'zkop_' + id); old.forEach(k => q.delete('zkop_' + k)); return q.put(L, 'zkop'); }); },
+    get: id => run('readonly', q => q.get('zkop_' + id))
+  };
+  const pipe = async (b, S) => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(S)).arrayBuffer()), gz = async t => 'CompressionStream' in window ? await pipe(t, new CompressionStream('gzip')) : new TextEncoder().encode(t), ungz = async b => new TextDecoder().decode(b[0] === 31 && b[1] === 139 ? await pipe(b, new DecompressionStream('gzip')) : b);
   const pack = o => ({ metadata: { fromCache: false }, docs: Object.keys(o).map(id => ({ id, data: () => ({ v: o[id] }) })) });
   function localDb() {
     useKey(localStorage.getItem('fin-ai') || '');
@@ -67,6 +74,11 @@
     };
     const sent = p => { let done = false; p.then(() => { done = true; problem = ''; }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
     pic = { set: async (id, s) => { let bad = null; await Promise.race([col.doc('zdj_' + id).set({ v: s }).catch(e => { bad = e; }), new Promise(r => setTimeout(r, navigator.onLine ? 15000 : 50))]); if (bad) throw bad; }, get: async id => (await col.doc('zdj_' + id).get()).data()?.v, del: id => col.doc('zdj_' + id).delete().catch(() => { }) };
+    kop = {
+      list: async () => (await col.doc('zkop').get({ source: 'server' })).data()?.d || {},
+      put: (id, m, b, old) => { const t = fs.batch(); t.set(col.doc('zkop_' + id), { b: F.Blob.fromUint8Array(b) }); const d = { [id]: m }; old.forEach(k => { d[k] = F.FieldValue.delete(); t.delete(col.doc('zkop_' + k)); }); t.set(col.doc('zkop'), { d }, { merge: true }); return t.commit(); },
+      get: async id => (await col.doc('zkop_' + id).get()).data()?.b.toUint8Array()
+    };
     keep = k => k ? sent(col.doc('klucz').set({ v: k })) : sent(col.doc('klucz').delete());
     return {
       again: true, // po własnym zapisie sprawdź jeszcze raz, co przyszło w trakcie
@@ -93,7 +105,7 @@
   async function upload(db) {
     const L = await localRaw(); if (!L.settings?.start) return;
     const q = await fs.collection('users').doc(user.uid).collection('fin').get({ source: 'server' }).catch(() => null);
-    if (q && q.empty) { for (const k in L) if (isPic(k)) await pic.set(k.slice(4), L[k]); else if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
+    if (q && q.empty) { for (const k in L) if (k.startsWith('zkop')) continue; else if (isPic(k)) await pic.set(k.slice(4), L[k]); else if (!Array.isArray(L[k]) || !k.startsWith('tx_') || L[k].length) await db.doc('fin/' + k).set({ v: L[k] }); await run('readwrite', s => s.clear()); }
   }
 
   // Biblioteka Firebase po wewnętrznym błędzie milknie aż do odświeżenia. Zmiany są zapisane na urządzeniu, więc strona może wrócić sama.
@@ -174,6 +186,7 @@
     watchAi: f => { aiSee = f; f(aiApi()); },
     aiKey: async k => { if (k) await gemini(k, 'Odpowiedz samym JSON-em: []'); await keep(k); useKey(k); },
     photo: { set: (id, s) => pic.set(id, s), get: id => pic.get(id), del: id => pic.del(id) },
+    copies: { list: () => kop.list(), put: async (id, m, t, old) => { const b = await gz(t); if (b.length > 1e6) throw { code: 'big' }; await kop.put(id, m, b, old); }, get: async id => { const b = await kop.get(id); return b ? ungz(b) : null; } },
     pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,

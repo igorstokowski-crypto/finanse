@@ -362,3 +362,4 @@ main .fold{padding:0;gap:0;align-self:start}main .fold .fh{display:flex;justify-
 @media(max-width:600px){.steps .li{grid-template-columns:minmax(0,1fr) 44px}.steps .mf{grid-column:1/-1}}
 .sul button>span:first-child{min-width:0;overflow-wrap:anywhere}.sul button .r{flex:none}.sul button{min-width:0}@media(min-width:1000px){.fg:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}.fg>.fold:has([aria-expanded=true]){grid-column:1/-1}}
 .py.ok{color:var(--acc)}.py.no{color:var(--bad)}main .chips.pay{margin:0;padding:0;flex-wrap:wrap}
+main .pp.kp>button{grid-template-columns:minmax(0,1fr) auto}main .kp .kdet button.pri{background:var(--acc)!important;color:var(--on)!important}main .kp .kdet .pl{margin:0;gap:6px}.kp .kdet .pl li{margin:0 0 6px}

@@ -468,7 +468,7 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
       wydatki: () => `<div class="two"><section class="panel"><h2>Wydatki</h2><div class="form">${F('Ostrzegaj, gdy zużyte (%)', inp(p + 'warnAt'))}${F('Domyślna kategoria zakupów', `<select id="i-rccat" data-b="settings.rcCat" data-t="text" data-v="${esc(rcDef())}" aria-label="Domyślna kategoria">${rcCats().map(q => opt(q.id, q.name, rcDef())).join('')}</select>`)}</div><label class="sw">${sw(p + 'rcLearn', 'Zapamiętuj kategorie')}Zapamiętuj, do czego przypisuję produkty i sklepy</label>${S.rules.length ? `<div class="row"><span class="mut">Zapamiętane produkty i sklepy: ${S.rules.filter(q => q.n[0] !== '#').length}</span>${act('rules0', 'Zapomnij wszystkie', {}, 'gh')}</div>` : ''}</section>
         ${FIN ? aiPanel() : ''}<section class="panel"><h2>Skąd wziąć paragony</h2><div class="list"><div class="li"><span><b>Biedronka</b><br><span class="mut">Aplikacja Biedronka, e-paragon, pobierz JSON (najdokładniej) albo PDF.</span></span></div><div class="li"><span><b>Żabka</b><br><span class="mut">Żappka, e-paragon, zapisz JSON albo PDF.</span></span></div><div class="li"><span><b>Kaufland</b><br><span class="mut">Zapisz paragon z aplikacji jako PDF. ${FIN ? '' : 'Czytam go bez Claude.'}</span></span></div><div class="li"><span><b>Lidl i reszta</b><br><span class="mut">Zrzut ekranu z aplikacji albo zdjęcie. Możesz wybrać kilka naraz.</span></span></div></div>${FIN ? `<p class="sm mut">${ai ? 'E-paragony czyta samo urządzenie, a zdjęcia Gemini.' : 'Wszystko czyta samo urządzenie, pliki nigdzie nie są wysyłane.'} Na Androidzie możesz też w aplikacji sklepu wybrać „Udostępnij” i wskazać Finanse.</p>` : `<p class="sm mut">Zdjęcia i nieznane PDF-y czyta Claude w ramach Twojego konta. Wyciągi z banku czyta sama aplikacja. Numery kont i PESEL nie są zapisywane. Przy wyciągach, plikach JSON i Kauflandzie Claude tylko rozdziela nowe produkty i sklepy na kategorie. Same pliki nie są zapisywane, zostają sklep, data i pozycje.</p>`}</section></div>`,
       przyp: () => `<section class="panel"><h2>Co pokazywać na liście</h2><label class="sw">${sw(p + 'remZus', 'ZUS, podatek i VAT')}Terminy ZUS, podatku i VAT</label><label class="sw">${sw(p + 'remInv', 'Faktury')}Wystawienie faktury dla każdej umowy</label><p class="sm mut">Rachunki włączysz lub wyłączysz przy każdej pozycji w Budżecie. Własne przypomnienia dodasz na liście „Do zrobienia”.</p></section>`,
-      dane: () => `${FIN ? FIN.panel() : ''}<section class="panel"><h2>Kopia i eksport</h2><p class="mut">Dane zapisują się same i są dostępne na każdym urządzeniu, na którym zalogujesz się do ${FIN ? 'aplikacji' : 'Claude'}.</p><div class="row">${dl ? act('json', 'Pobierz kopię', {}, 'pri') + act('csv', 'Plan do Excela (CSV)') + act('csvtx', 'Wydatki do Excela (CSV)') : '<span class="sm mut">Pobieranie plików jest tu niedostępne.</span>'}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}<p class="sm mut">Wczytanie zastępuje obecne dane. Możesz to cofnąć strzałką u góry.</p></section>`
+      dane: () => `${FIN ? FIN.panel() : ''}${kopPanel()}<section class="panel"><h2>Kopia w pliku i eksport</h2><p class="mut">Dane zapisują się same i są dostępne na każdym urządzeniu, na którym zalogujesz się do ${FIN ? 'aplikacji' : 'Claude'}.</p><div class="row">${dl ? act('json', 'Pobierz kopię', {}, 'pri') + act('csv', 'Plan do Excela (CSV)') + act('csvtx', 'Wydatki do Excela (CSV)') : '<span class="sm mut">Pobieranie plików jest tu niedostępne.</span>'}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}<p class="sm mut">Wczytanie zastępuje obecne dane. Możesz to cofnąć strzałką u góry.</p></section>`
     };
     return `<h1>Ustawienia</h1>${seg('stab', Object.entries(T), on)}${B[on]()}`;
   },
@@ -1583,6 +1583,18 @@ const A = {
   tileup: d => edit(s => { const t = [...tiles()], i = t.indexOf(d.v); if (i > 0) t.splice(i - 1, 0, ...t.splice(i, 1)); s.settings.tiles = t; }),
   simreset: () => { ui.sim = {}; render(); }, simload: d => { ui.sim = clone(S.scenarios.find(z => z.id === d.v).sim); render(); },
   simsave: () => { const name = ui.simName.trim() || 'Wariant ' + (S.scenarios.length + 1); ui.simName = ''; edit(s => s.scenarios.push({ id: uid(), name, sim: clone(ui.sim) })); toast('Wariant zapisany.'); },
+  kopn: () => { ui.kopn = !ui.kopn; render(); }, kopre: () => { KP.err = ''; KP.list = null; render(); },
+  kop: async d => {
+    if (KP.id === d.v) { KP.id = null; return render(); } KP.id = d.v; KP.S = null; render();
+    try { const t = await FIN.copies.get(d.v); if (KP.id !== d.v) return; const j = JSON.parse(t); if (!j?.settings?.start || !idsOk(j)) throw 0; KP.S = normal(j); } catch (e) { if (KP.id === d.v) { KP.id = null; toast(FIN.off() ? 'Do otwarcia kopii potrzebny jest internet.' : 'Nie udało się otworzyć tej kopii.'); } }
+    render();
+  },
+  kopback: async () => {
+    const o = KP.S, id = KP.id; if (!o || KP.busy) return; KP.busy = true;
+    try { await Promise.race([kopSave('przed powrotem do kopii'), new Promise((_, no) => setTimeout(no, 15000))]); } catch (e) { KP.busy = false; return toast('Najpierw muszę zapisać obecny stan, a to się nie udało. Nic nie zmieniłem.'); }
+    KP.busy = false; KP.id = null; KP.S = null; edit(s => Object.assign(s, clone(o)), `Przywrócony stan z ${dg(kopDay(id))}.`); render();
+  },
+  kopfile: () => { if (KP.S) save('finanse-kopia-' + KP.id + '.json', JSON.stringify(KP.S, null, 1)); },
   json: () => save('finanse-kopia-' + stamp() + '.json', JSON.stringify(S, null, 1)),
   csv: () => {
     const c = calc(), q = csvq, f = v => String(Math.round(v * 100) / 100).replace('.', ',');
@@ -1739,13 +1751,42 @@ if (FIN) { const seen = new Set(); addEventListener('message', e => {
   if (e.source !== window || e.origin !== location.origin || e.data?.t !== 'fin-rec' || !Array.isArray(e.data.recs) || !ready || empty) return;
   postMessage({ t: 'fin-rec-ok', key: e.data.key }, location.origin); if (!seen.has(e.data.key)) { seen.add(e.data.key); takeRec(e.data.recs, e.data.key); }
 }); }
+// ---------- kopie dzienne ----------
+// Raz dziennie, przy pierwszym otwarciu, zapisuję stan sprzed dzisiejszych zmian. Dodatkowa kopia powstaje przed wczytaniem pliku i przed powrotem do starszej.
+const KOPN = 30, KOPX = 5, KP = { list: null, err: '', id: null, S: null, busy: false };
+const kopDay = id => id.slice(0, 10), kopX = id => id.length > 10;
+async function kopSave(why, T = JSON.stringify(S), n = allTx().length) {
+  const L = await FIN.copies.list(), now = new Date(), id = why ? `${iso()}-${D2(now.getHours())}${D2(now.getMinutes())}${D2(now.getSeconds())}` : iso(); if (!why && L[id]) { KP.list = L; return; }
+  const m = { t: now.getTime(), n, ...(why ? { w: why } : {}) }, ids = Object.keys({ ...L, [id]: 1 }).sort().reverse(), old = [...ids.filter(k => !kopX(k)).slice(KOPN), ...ids.filter(kopX).slice(KOPX)].filter(k => k !== id);
+  await FIN.copies.put(id, m, T, old); L[id] = m; old.forEach(k => delete L[k]); KP.list = L;
+}
+let kopAt = '';
+async function kopAuto() {
+  if (!FIN?.copies || !ready || empty || kopAt === iso() || FIN.off()) return; const was = kopAt; kopAt = iso();
+  try { await kopSave(); KP.err = ''; } catch (e) { kopAt = was; KP.err = e?.code === 'big' ? 'Dane są za duże na kopię dzienną. Pobieraj kopię do pliku.' : 'Dzisiejsza kopia jeszcze się nie zapisała. Spróbuję ponownie.'; }
+}
+setInterval(kopAuto, 6e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(kopAuto, 4000); });
+async function kopLoad() { if (KP.busy) return; KP.busy = true; try { KP.list = await FIN.copies.list(); KP.err = KP.err === 'net' ? '' : KP.err; } catch (e) { KP.err = 'net'; } KP.busy = false; if (view() === 'ustawienia') render(); }
+const KOPS = { settings: 'ustawienia', accounts: 'konta', receivables: 'należności', streams: 'plan', groups: 'grupy budżetu', loans: 'kredyt', goals: 'cele', supplements: 'suplementy', lista: 'lista zakupów', jars: 'skarbonki', contracts: 'umowy', firm: 'firma', retirement: 'emerytura', oki: 'OKI', gwar: 'gwarancje', actuals: 'faktyczne salda', prod: 'opisy produktów', rules: 'zapamiętane kategorie', subs: 'stałe opłaty', banks: 'wyciągi', scenarios: 'warianty „co jeśli”', inc: 'wpływy', incm: 'przychody', history: 'zamknięte miesiące', todo: 'zadania', same: 'połączone produkty' };
+// co się zmieni po powrocie: wydatki po numerach, reszta po nazwach działów
+function kopDiff(o) {
+  const A = new Map(allTx().map(x => [x.id, x])), B = new Map(Object.values(o.tx).flat().map(x => [x.id, x])), f = q => ({ n: q.length, a: sum(q, x => x.amt) }), a = flat(S), b = flat(o);
+  return { back: f([...B.values()].filter(x => !A.has(x.id))), gone: f([...A.values()].filter(x => !B.has(x.id))), chg: [...B.values()].filter(x => A.has(x.id) && Engine.diff(A.get(x.id), x)).length, sec: Object.keys(KOPS).filter(k => Engine.diff(a[k], b[k])) };
+}
+function kopPanel() {
+  if (!FIN?.copies) return ''; if (!KP.list && !KP.err && !KP.busy) setTimeout(kopLoad, 0);
+  const ids = Object.keys(KP.list || {}).sort().reverse(), n = ui.kopn ? 99 : 7, w = k => `${n0(k)} ${plur(k, 'wydatek', 'wydatki', 'wydatków')}`, yd = addD(iso(), -1), day = id => { const d = kopDay(id); return `${d === iso() ? 'Dziś, ' : d === yd ? 'Wczoraj, ' : ''}${dg(d)} ${d.slice(0, 4)}`; };
+  const det = id => { if (!KP.S) return '<p class="mut">Otwieram kopię…</p>'; const q = kopDiff(KP.S), any = q.back.n || q.gone.n || q.chg || q.sec.length; return `${any ? `<ul class="pl">${q.back.n ? `<li>Wróci ${w(q.back.n)} na ${zl(q.back.a)}.</li>` : ''}${q.gone.n ? `<li>Zniknie ${w(q.gone.n)} na ${zl(q.gone.a)}, dodane później.</li>` : ''}${q.chg ? `<li>${cap(w(q.chg))} wróci do wcześniejszej treści.</li>` : ''}${q.sec.length ? `<li>Zmieni się: ${q.sec.map(k => KOPS[k]).join(', ')}.</li>` : ''}</ul>` : '<p>Dane są takie same jak teraz.</p>'}<div class="row">${any ? act('kopback', 'Wróć do tego stanu', {}, 'pri') : ''}${dl ? act('kopfile', 'Pobierz plik') : ''}</div>`; };
+  return `<section class="panel plist"><h2>Kopie z ostatnich dni</h2><p class="mut">Codziennie przy pierwszym otwarciu aplikacja zapisuje kopię, zanim coś zmienisz. Trzymam ${KOPN} ostatnich. Zdjęcia gwarancji nie wchodzą do kopii.</p>${KP.err ? `<p class="${KP.err === 'net' ? 'mut' : 'bad'}">${KP.err === 'net' ? 'Listę kopii pokażę, gdy będzie internet.' : KP.err}</p>${KP.err === 'net' ? `<div>${act('kopre', 'Spróbuj ponownie')}</div>` : ''}` : ''}
+    ${ids.length ? `<div>${ids.slice(0, n).map(id => { const m = KP.list[id], op = KP.id === id, t = new Date(m.t); return `<div class="pr pp kp${op ? ' on' : ''}"><button type="button" data-a="kop" data-v="${esc(id)}" aria-expanded="${op}"><span class="nm">${day(id)}<small>${m.w ? esc(m.w) + ', ' : ''}${D2(t.getHours())}:${D2(t.getMinutes())}, ${w(+m.n || 0)}</small></span><span class="r mut" aria-hidden="true">${op ? '▴' : '▾'}</span></button>${op ? `<div class="sub kdet">${det(id)}</div>` : ''}</div>`; }).join('')}</div>${ids.length > 7 ? `<div>${act('kopn', ui.kopn ? 'Zwiń' : `Pokaż wszystkie (${ids.length})`)}</div>` : ''}` : KP.list ? '<p>Pierwsza kopia zapisze się za chwilę.</p>' : KP.err ? '' : '<p class="mut">Wczytuję listę…</p>'}</section>`;
+}
 // identyfikatory trafiają do atrybutów strony, więc z pliku nie biorę takich, które mogłyby z nich wyjść
 const idsOk = o => Object.entries(o).every(([k, v]) => v && typeof v === 'object' ? idsOk(v) : k !== 'id' || !/["'<>&`]/.test(v));
 async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams) || !idsOk(j)) throw 0;
-    empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true);
+    if (!empty) kopSave('przed wczytaniem pliku').catch(() => {}); empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true);
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
 }
@@ -1768,7 +1809,7 @@ async function boot(d) {
     clearTimeout(timer);
     const raw = {}; q.docs.forEach(x => raw[x.id] = clone(x.data()).v);
     last = raw; lastN++; const first = !ready; if (!recv(raw)) return;
-    empty = !S.settings.start; if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
+    empty = !S.settings.start; if (first) setTimeout(kopAuto, 5000); if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
   }, () => { clearTimeout(timer); msg('Nie udało się wczytać danych.'); });
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
