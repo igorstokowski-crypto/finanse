@@ -102,7 +102,7 @@ ${JSON.stringify(names.map((n, i) => [i, n]))}`;
   const stem = w => fold(w).split(' ').filter(Boolean).map(x => /\d/.test(x) ? x : x.slice(0, 5)).sort().join(' ');
   // co wiemy o produkcie: { t, m, w, r, j, name }
   function info(n, prod = {}) {
-    const p = prod[pkey(n)], s = SL.read(n), t = p?.h ? p.t : s.t || p?.t || '';
+    const p = prod[pkey(n)], s = SL.read(n); if (!p?.h && SL.muted?.(n)) return { t: '', m: '', w: '', r: null, j: '', name: n }; const t = p?.h ? p.t : s.t || p?.t || '';
     if (s.t || !p?.t) return { t, m: s.m, w: s.w.join(' '), r: s.r, j: s.j, name: p?.h && t !== s.t ? n : SL.label(n) };
     return { t, m: p.m || '', w: stem(p.w || ''), r: s.r || p.r, j: s.r ? s.j : p.j, name: n };
   }

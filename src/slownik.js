@@ -5,9 +5,13 @@ const Slownik = (() => {
   const T = `
 # inne
 opakowanie: reklamowk|torba|torb |butelka pet|puszka zwrot
+# ubrania i dodatki
+rajstopy i skarpety: rajst|skarpet
+# dom i ogród
 papier do drukarki: papier ksero
 kwiaty i rośliny: begoni|bratek|kwiat|iglak|lawend|narcyz|pelargon|roza |roze |tulipan|swierk|aster|aksam|lubin|ziemia ogr
-elektrolity i suplementy: elektrol|plus+z|triggy|allnutr|magnez|witamin|kreatyn|zel go act|activ isot
+# zdrowie i suplementy
+elektrolity i suplementy: elektrol|energy gel|dzik energy gel|kreatyna|plus+z|triggy|allnutr|magnez|witamin|kreatyn|zel go act|activ isot|activlab isot
 # chemia i kosmetyki
 ręcznik papierowy: [a-z]* ?asso recz|recznik|velvet turbo
 papier toaletowy: papier|pap toal|velvet pap
@@ -15,7 +19,7 @@ papier toaletowy: papier|pap toal|velvet pap
 płyn do naczyń: ludwik|plyn d nacz|plyn do nacz|fairy
 środki do zmywarki: dodatki d zmy|finish|tabletki do zmyw
 środki czystości: plyn do szyb|scierk|domestos|gabk|worki|folia|j?n? ?folia|jnfolia
-kosmetyki: ola plat kosm|platki kosm|patycz|szampon|mydlo|zel pod|dezodor|pasta do z|chusteczk|rajst|skarpet
+kosmetyki: ola plat kosm|platki kosm|patycz|szampon|mydlo|zel pod|dezodor|pasta do z|chusteczk
 # zwierzęta
 karma dla zwierząt: karma|whiskas|pedigree|felix
 # słodycze i przekąski
@@ -28,7 +32,7 @@ lody: lod |lody|loda|mochi
 gumy do żucia: gumy|guma |orbit|winterfresh
 cukierki: cuk (?!diam|drob|wan)|cukierk|halls|skitt|mentos|tic tac|drops|werther|krowk|draz|liz |lizak|mieszanka slod|oblat
 pralinki: pralin|toffifee|kuleczki
-baton: baton|bakalland bp|bat |bato |antybaton|activ prot|activlab sweet|twix|snickers|bounty|milky way|mega grzes|wafel meg grz|klc high pro bat|high pro bat|twist musli|kulki dakt|sba baton
+baton: baton|protein bar|dzik protein bar|bakalland bp|bat |bato |antybaton|activ prot|activlab sweet|twix|snickers|bounty|milky way|mega grzes|wafel meg grz|klc high pro bat|high pro bat|twist musli|kulki dakt|sba baton
 wafelki: wafel|[0-9]+ pak wafel|princess|prince polo|knoppers
 ciasto i ciastka: papita|herbatnik|biszk|delisana|ciast|cias |babka|panettone|la gran|colomba|rurka|drozdz|mini pacz|rogal|wisnia ciast|panc
 kanapka mleczna: kan mlecz|kanapka mlecz
@@ -40,7 +44,7 @@ suszone owoce: true dates|dakt|jablka susz|zurawin|rodzyn
 orzechy: orzechy|orzech |nerkow|migdaly|pistacje
 krem do smarowania: [a-z]+ [a-z]+ krem pist|nutella|maslo orzech|krem orzech
 wafle ryżowe: wafle|eurowafel|fitos|dzik wafle|22 dzik wafle
-chipsy: chips|czips|fit ?king|fitking|pringles|lays|oven bak|dzik barb
+chipsy: chips|czips|fit ?king|fitking|pringles|lays|oven bak
 chrupki: chrup|przysnac|prazynk|pop ?corn
 krakersy i paluszki: krak sol|krakers|kraker|lajk|paluszki|paluchy
 # napoje
@@ -110,7 +114,7 @@ dodatki do pieczenia: proszek do piecz|soda|kwas |kwasek|delecta|gellwe prosz|ze
 przyprawy: kamis|prymat|kotanyi|przypraw|pieprz|sol 
 dżem: dzem|powidl
 żurek: zurek|zurku|konc\\w* zur
-sos: sos |sos$
+sos: sos |sos$|dzik barb
 warzywa i owoce z puszki: ogorki kon|papryka jalap|pieczarki maryn|gruszki will|helcom|kukurydza slod|fasola |fasola$|fasol heinz
 # gotowe jedzenie
 zupa: zupa|flaki
@@ -356,7 +360,10 @@ wielozbożowy: wielozi*|wielozb*
   let m2;
   const memo = new Map();
   // wszystko, co da się wyczytać z nazwy: { t: rodzaj, m: marka, w: [słowa], r, j }
-  function read(n) {
+  // nazwy ofert, w których słowo z jedzenia nic nie znaczy (karma z łososiem, krem do twarzy); ustawia je aplikacja
+  let MUTE = new Set(); const mk = n => flat(n).replace(/[^a-z0-9]+/g, ' ').trim(), mute = q => { MUTE = new Set([...q].map(mk)); }, muted = n => MUTE.size > 0 && MUTE.has(mk(n)), kindT = t => KIND[t] || '';
+  const read = n => muted(n) ? { t: '', m: '', w: [], v: [], r: null, j: '' } : read0(n), type0 = n => read0(n).t;
+  function read0(n) {
     n = String(n); let o = memo.get(n); if (o) return o;
     const [own, rest] = strip(n); let s = split(rest); let t = nameless(n) ? '' : best(R, s) || best(W, s); const z = size(n, t), pct = [...flat(rest).matchAll(t === 'mleko' ? /(\d+(?:[.,]\d+)?) ?%|((?:0,5|1,5|3,2|3,5|3,8|3,9))(?!\d| ?m?l)/g : /(\d+(?:[.,]\d+)?) ?%/g)].map(x => (x[1] || x[2]).replace(',', '.') + '%').filter(x => t.startsWith('mleko') || t === 'śmietana' || t === 'ocet' || t === 'czekolada');
     // cienko krojony filet w małym opakowaniu to wędlina
@@ -378,7 +385,7 @@ wielozbożowy: wielozi*|wielozb*
   // czytelna nazwa: „Skyr Piątnica, wanilia, 450 g”
   const label = n => { const o = read(n); if (!o.t) return n; const z = o.r ? o.j === 'szt' ? o.r + ' szt.' : o.r >= 1000 ? String(o.r / 1000).replace('.', ',') + (o.j === 'g' ? ' kg' : ' l') : `${o.r} ${o.j}` : ''; return [o.t[0].toUpperCase() + o.t.slice(1) + (o.m ? ' ' + o.m : ''), o.v.map(v => agree(v, o.t, o.v.join()).replace('.', ',')).join(' '), z].filter(Boolean).join(', '); };
   // jedzenie i picie zawsze idzie do kategorii spożywczej, więc o nie nie trzeba pytać AI; alkohol bywa poza planem
-  const food = n => { const t = type(n); return !!t && !['inne', 'chemia i kosmetyki', 'zwierzęta', 'alkohol'].includes(KIND[t]); };
+  const food = n => { const t = type(n); return !!t && !['inne', 'chemia i kosmetyki', 'zwierzęta', 'alkohol', 'ubrania i dodatki', 'dom i ogród', 'zdrowie i suplementy'].includes(KIND[t]); };
   // sprzęt: tylko rozpoznanie, nazwa zostaje taka, jaką podał sklep
   const TECH = /sluchawk|smartfon|iphone|\bgalaxy (a|s|z|m|tab|watch|buds)|redmi|laptop|macbook|notebook|\btablet(?!k)|\bipad|smartwatch|smartband|apple watch|airpods|airtag|power ?bank|ladowark|\bkab(el|la) |\busb\b|hdmi|klawiatur|myszk|mysz (bezp|gam|kom|opt|log|raz)|\bmonitor (\d|led|lcd|gam|dell|lg|sam|aoc)|telewizor|smart tv|glosnik|soundbar|pendrive|\bdysk (ssd|hdd|zew|prz)|\bssd\b|karta (pamie|graf|micro)|\brouter|\bkonsol|playstation|\bps5\b|\bxbox|nintendo|drukark[ai] |\btoner|\bkamer[ak]|aparat (fot|cyf)|obiektyw|\bdron\b|chromecast|odkurzacz|ekspres (do kaw|cis)|air ?fryer|frytkownic|czajnik el|suszark[ai] do wlos|prostownic|golark|szczoteczka (son|ele)|\bblender|\bmikser|robot (kuch|sprz|odk)|mikrofal|\bzelazko|\blodowka|\bpralka|\bzmywarka|szklo hart|smart ?plug/, NOTECH = /worki|wklad|tablet(k|e)|kapsulk|zabawk|chusteczk|papier/;
   const tech = n => { const s = String(n || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return TECH.test(s) && !NOTECH.test(s) && !food(n); };
@@ -387,8 +394,8 @@ wielozbożowy: wielozi*|wielozb*
     ['dom i ogród', /stolik|ochronne|peltor|\bfiltr|wklad filtr|wloknin|odkamieniacz|sadzonk|ziemia |obornik|nasiona traw|\btraw[ay]|trawnik|maczka baz|malarsk|siatka scier|nasadek|nasadki|szpachl|grunt|dulux|farba|impregnat|retusz|paneli mebli|do gotowania|krzemionk|worki do odk|dywan|nawiewnik/],
     ['zwierzęta', /\b(psa|psy|psow|psie|pies|kota|koty|kotow|cats?|dog)\b|orijen|vet ?expert|vetfood|animonda|rocco|4vets|renalvet|hepatiale|dentidog|orozyme|hippovet|nefroloxan|porus one|over zoo|gryzak|holista|karma /],
     ['jedzenie', /\bbaton|protein bar|czekolad|musli|ciastk|\bkaw[ay] ziar|kawa |cukierk|zelki/],
-    ['elektronika', /power ?bank|\bepos\b|listwa zasil|przejsciowk|adapter (hdmi|usb|siec)|stacja dok|dyskow|plyta glowna|karta graf|procesor|displayport|\bkvm\b|webcam|\betui|smarttag|tp-link|lamp(k)?a .*monitor|uchwyt do monitora|gofrownic|osuszacz|oczyszczacz pow|irygator|ekspresu|monitor skladu|galaxy watch|qoltec|logitech|oclean|elektryczna szczot|universalbrush|kierownica do gier|sluchawk|toster|opiekacz/],
-    ['chemia i kosmetyki', /szampon|pasta do|do wlosow|wlosy|\bkrem|serum|zel do (myc|zmy|twarz)|balsam(?!icz)|mydlo|persil|\bplyn|\bprania|vanish|somat|prezerwatyw|cerko|pharmaceris|bioderma|uriage|nacomi|cetaphil|dapper|pomada|wcierka|woda (toal|termal|po gol|perf)|perfum|sciere?cz|scierka|scrub daddy|gabk|sidolux|ordinary|geek & gorg|karseell|fanola|emulsj|odplam|izopropanol|mellerud|derma ?(roller|stamp)|sol morsk|solo? morsk|\bblizny|filtrem spf|spf \d|do czyszczenia (kab|pow|kuch)|dezodorant|maszynk/],
+    ['elektronika', /power ?bank|\bepos\b|listwa zasil|przejsciowk|adapter (hdmi|usb|siec)|stacja dok|dyskow|plyta glowna|karta graf|procesor|displayport|\bkvm\b|webcam|\betui|smarttag|tp-link|lamp(k)?a .*monitor|uchwyt do monitora|gofrownic|osuszacz|oczyszczacz pow|irygator|ekspresu|monitor skladu|galaxy watch|qoltec|logitech|oclean|elektryczna szczot|universalbrush|kierownica do gier|sluchawk|toster|opiekacz|suszark[ai] do wlos|prostownic|golark/],
+    ['chemia i kosmetyki', /szampon|pasta do|do wlosow|wlosy|\bkrem|serum|zel do (myc|zmy|twarz)|balsam(?!ic)|mydlo|persil|\bplyn|\bprania|vanish|somat|prezerwatyw|cerko|pharmaceris|bioderma|uriage|nacomi|cetaphil|dapper|pomada|wcierka|woda (toal|termal|po gol|perf)|perfum|sciere?cz|scierka|scrub daddy|gabk|sidolux|ordinary|geek & gorg|karseell|fanola|emulsj|odplam|izopropanol|mellerud|derma ?(roller|stamp)|sol morsk|solo? morsk|\bblizny|filtrem spf|spf \d|do czyszczenia (kab|pow|kuch)|dezodorant|maszynk/],
     ['zdrowie i suplementy', /tablet(ek|ki)|kaps|\btabl\b|syrop|pastyl|witamin|magnez|omega|kolagen|kreatyn|creatine|elektrolit|electro|izoton|isoton|isoactive|activlab|aliness|\bkfd\b|zatoxin|gastrotuss|garda ?max|gardlo|gardla|inhalac|esoxx|schonkost|glyci|citrul|konkret |\bsis go|presoterap|drenaz|kompres|ortoped|poduszka pod szyje|dextro|dekstroz|olej ryb|siarka org|cisnieniomierz|termometr/],
     ['ubrania i dodatki', /skarpet|bokser|spodenk|spodni|shirt|\btank\b|bluza|kurtk|kapelusz|kaszkiet|czapk|szalik|okulary|wkladki|zapietk|klapki|kapcie|sneaker|obuwi|\bbuty|\bpasek|bizuteri|plecak|portfel|rekawic/],
     ['sport i auto', /rower|detk|wentyl|\bopon|\bkask|blotnik|ciezar|samochod|wycieraczk|poler|autosol|hydro flask|\bsaun|hantl|mata do/],
@@ -399,7 +406,7 @@ wielozbożowy: wielozi*|wielozb*
     ['jedzenie', /yerba|miod|oliw[ay] |makaron|spaghetti|ciast|platki ows|kasza|kaszk|nasiona chia|orzech|\bsok\b|\bmaka |skrobia|cukier|ksylitol|erytrytol|pesto|krakers|ptasie|mleczko|\bocet|kurczak|fasol|komosa|ryz |siemie|len miel|kwasek|sol himal|soda ocz|frulove|vegelove|napoj|daktyl|kakao|panettone|pnettone|precelk|brownie|proteinow|rokitnik|kiszon|herbat|przypraw/],
     ['dom i ogród', /plytka|stelaz|siamp|zawor|\bmop|vileda|teleskop|bateria kuch|\bkran\b|prysznic|dafi|dzban|haczyk|gladz|mdf|tasma|szczotka|moskitier|recznik|kubek|patelni|garnek|butelka|kosz na|pojemnik|worki|workow|wentylator|poduszk|do spania|na oczy|na sen|sruby|sedes|welna stal|aerator|marker|pisak|lampa|lampk|wieszak|suszarka na|mocowania|ikea|zaslon|firan|posciel|koldr|narzedz|wiertar|epsom/]
   ];
-  const net = n => { const s = flat(String(n || '')); if (tech(n) && !NET[0][1].test(s)) return 'elektronika'; const f = NET.find(([, re]) => re.test(s)); return f ? f[0] === 'jedzenie' ? ((k => /nasiona|\bchia|\blen |skrobia|\bmaka |yerba|fasol|miod|\bdania?\b/.test(s) ? 'suche i przyprawy' : k && !/^(inne|chemia|zwierz)/.test(k) ? k : 'suche i przyprawy')(kindOf(n))) : f[0] : food(n) ? kindOf(n) : ''; };
+  const net = n => { const s = flat(String(n || '')); if (tech(n) && !NET[0][1].test(s)) return 'elektronika'; const f = NET.find(([, re]) => re.test(s)); return f ? f[0] === 'jedzenie' ? ((k => /nasiona|\bchia|\blen |skrobia|\bmaka |yerba|fasol|miod|\bdania?\b/.test(s) ? 'suche i przyprawy' : k && !/^(inne|chemia|zwierz|zdrow|dom|ubran)/.test(k) ? k : 'suche i przyprawy')(kindOf(n))) : f[0] : food(n) ? kindOf(n) : ''; };
   // Kaufland dopisuje wagę do nazwy („Banany kg 0,910 KG”), a czasem zostaje z niej sama waga
   const nameless = n => /^Na wagę[:,]/.test(n);
   function line(l) {
@@ -407,6 +414,6 @@ wielozbożowy: wielozi*|wielozb*
     if (b) return { ...l, n: b[1], q: +b[2] };
     return { ...l, n: a[1] || 'Na wagę' + (/^(mięso|warzywa)/.test(l.k || '') ? ': ' + l.k : ', bez nazwy'), q: +a[2].replace(',', '.') || l.q };
   }
-  return { read, label, type, kind: kindOf, food, tech, net, size, line, nameless, split, types: [...new Set(R.map(t => t[0]))] };
+  return { read, mute, muted, kindT, type0, label, type, kind: kindOf, food, tech, net, size, line, nameless, split, types: [...new Set(R.map(t => t[0]))] };
 })();
 if (typeof module !== 'undefined') module.exports = Slownik;
