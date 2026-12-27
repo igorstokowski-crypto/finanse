@@ -399,7 +399,7 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
       <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
     const rets = `<section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' }, 'gh')}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return row(p, a, i, '', inp(p + '.amt', { l: 'Kwota ' + a.name }), '', 'acc3'); }).join('')}</div></section>`;
     const lok = `<section class="panel"><h2>Końce lokat</h2><div class="list">${S.accounts.filter(a => a.until).map(a => `<div class="li" style="grid-template-columns:minmax(0,1fr) 150px 44px"><span>${esc(a.name)}</span>${DATE('lok-' + a.id, a.until, 'Koniec lokaty ' + a.name, { 'data-d': `accounts.#${a.id}.until` })}${act('nountil', '✕', { 'data-v': a.id, 'aria-label': 'Usuń termin' }, 'gh ic')}</div>`).join('')}</div><select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj termin lokaty">${opt('', 'Dodaj termin dla konta…', '')}${S.accounts.filter(a => !a.until && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select><p class="sm mut">W tym miesiącu lokata trafi na listę do zrobienia.</p></section>`;
-    const zRow = () => { const z = zSumUp(receipts()); return `<div class="ib"><span><b>Zwroty: ${zl(sum(z.H, r => +r.amt || 0))}</b><small>${z.H.length} ${plur(z.H.length, 'wpis', 'wpisy', 'wpisów')}${z.W.length ? `, z zakupów jeszcze ${z.W.length} na ${zl(sum(z.W, g => g.z.w))} poza majątkiem` : ''}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>`; };
+    const zRow = () => { const z = zSumUp(receipts()), M1 = zMan(), W1 = z.W.filter(g => !zRec(g.k)); return `<div class="ib"><span><b>Zwroty: ${zl(sum(M1, r => +r.amt || 0))}</b><small>${M1.length} ${plur(M1.length, 'wpis', 'wpisy', 'wpisów')}${W1.length ? `, z zakupów jeszcze ${W1.length} na ${zl(sum(W1, g => g.z.w))} poza majątkiem` : ''}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>`; };
     const recs = `<section class="panel recs"><div class="head"><h2>Do odebrania</h2><b class="nw">${zl(c.recv)}</b></div>${zRow()}${kinds.filter(k => k !== 'Zwroty').map(k => `<div><div class="row sp"><h3>${esc(k)}</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': k }, 'gh')}</div><div class="list">${S.receivables.filter(r => r.kind === k).map(r => { const p = `receivables.#${r.id}`; return `<div class="li rec">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Na konto', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}</div>`; }).join('') || '<p class="mut">Nic tu nie czeka.</p>'}</div></div>`).join('')}</section>`;
     return `<div class="wyd mjt mj${ed ? ' ed' : ''}"><div class="w2">${hero}<div class="row wact">${act('mjed', ed ? 'Gotowe' : 'Edytuj listę', { 'aria-pressed': String(!!ed) })}${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>${accs}${WIDE.matches ? `<div class="two">${rets}${lok}</div>` : rets}</div><div class="w1">${recs}${WIDE.matches ? '' : lok}</div></div>`;
   },
@@ -1000,9 +1000,31 @@ function zGuess(d, a, shop, order) {
 const zOld = L => L.filter(g => g.z?.w && g.d < addD(iso(), -60));
 const zLab = g => `${g.shop}, ${nf2.format(g.sum)} zł, ${dg(g.d)}`;
 // Wszystkie zwroty w jednym miejscu: z zakupów i wpisane ręcznie (te drugie liczą się do majątku)
-const zMan = () => S.receivables.filter(r => r.kind === 'Zwroty');
+const zMan = () => S.receivables.filter(r => r.kind === 'Zwroty'), zRec = k => zMan().find(r => r.k === k);
+// wpis ręczny i zakup, którego dotyczy: nazwa ma pasować, a kwota różnić się najwyżej o 5%
+const zNearA = (x, a) => x > 0 && Math.abs(x - a) <= Math.max(5, a * .05), zTok = n => Insights.fold(n).split(' ').filter(w => w.length > 3).map(w => w.slice(0, Math.max(4, w.length - 2)));
+let zbC = {}; const zAll = () => zbC.tx === S.tx && zbC.d === iso() ? zbC.v : (zbC = { tx: S.tx, d: iso(), v: zBuys(iso(), 0, 400).map(g => ({ ...g, f: ' ' + Insights.fold(g.shop + ' ' + g.x.note + ' ' + g.it.map(l => l.n).join(' ')) })) }).v;
+const zHit = (g, T) => T.length ? T.filter(t => g.f.includes(' ' + t)).length / T.length : 0;
+function zPair(r) {
+  const a = +r.amt || 0, own = r.k && zAll().find(g => g.k === r.k); if (own) return own.zw > 0 ? { t: 'done', g: own, a: own.zw } : null; if (!(a > 0)) return null;
+  const T = zTok(r.name), used = new Set(zMan().map(q => q.k).filter(Boolean)), C = zAll().map(g => {
+    const h = zHit(g, T); if (h < .5 || used.has(g.k)) return null; const D = (t, x, n) => ({ t, g, a: x, n, h, d: Math.abs(x - a) }), free = R.r2(g.sum - g.zw), L = [];
+    if (zNearA(g.z?.w, a)) L.push(D('wait', g.z.w)); if (zNearA(g.zw, a)) L.push(D('done', g.zw)); for (const l of g.it) if (zNearA(l.a, a) && zHit({ f: ' ' + Insights.fold(g.shop + ' ' + l.n) }, T) >= .5) L.push(l.z ? D('done', l.a, l.n) : l.a <= free + .005 && !g.z?.w ? D('link', l.a, l.n) : null); if (!g.z?.w && !g.zw && zNearA(g.sum, a)) L.push(D('link', g.sum));
+    return L.filter(Boolean).sort((p, q) => p.d - q.d)[0];
+  }).filter(Boolean).sort((p, q) => q.h - p.h || p.d - q.d);
+  // inna nazwa, ale dokładnie taka kwota już czeka przy jednym zakupie
+  if (!C.length) { const E = zAll().filter(g => g.z?.w && !used.has(g.k) && Math.abs(g.z.w - a) < 1); return E.length === 1 ? { t: 'wait', g: E[0], a: E[0].z.w } : null; }
+  return C.length && (C.length === 1 || C[0].h > C[1].h || C[0].d < C[1].d - .5) ? C[0] : null;
+}
+const zTop = g => g.it.filter(l => l.a > 0 && !EXTRA.test(l.n)).sort((p, q) => q.a - p.a)[0]?.n || g.x?.note || '';
+function zHint(r) {
+  const p = zPair(r), id = { 'data-i': r.id }, w = p && `${esc(p.g.shop)}, ${dg(p.g.d)}`;
+  return `<div class="zln${p ? '' : ' z0'}">${!p ? act('zfind', 'Znajdź zakup', id, 'gh') : p.t === 'done' ? `<small class="mut">Zwrot ${nf2.format(p.a)} zł przy zakupie (${w}) jest już zapisany. Jeśli pieniądze są na koncie, usuń ten wpis.</small>` : `<small>${p.t === 'wait' ? 'Ten zwrot czeka już przy zakupie' : 'Pasuje zakup'}: <b>${esc(p.n || zTop(p.g))}</b>, ${w}, ${nf2.format(p.a)} zł</small><span class="row">${act('zlink', 'Połącz', { ...id, 'data-k': p.g.k }, 'pri')}${act('zfind', 'Inny', id, 'gh')}</span>`}</div>`;
+}
+// wpis dostaje zakup; to, czego zakup nie pokrywa, zostaje osobno
+function zBind(s, id, k, v) { const r = s.receivables.find(q => q.id === id); if (!r) return 0; const rest = r.k === k ? 0 : R.r2((+r.amt || 0) - v); r.k = k; r.amt = v; if (rest > Math.max(5, (v + rest) * .05)) { s.receivables.splice(s.receivables.indexOf(r) + 1, 0, { id: uid(), name: r.name, amt: rest, kind: r.kind }); return rest; } return 0; }
 function zSumUp(L) {
-  const W = L.filter(g => g.z?.w), H = zMan(), y = iso().slice(0, 4), R1 = L.filter(g => g.zw > .005 && g.d.startsWith(y)); return { W, H, y, R1, n: W.length + H.length, a: R.r2(sum(W, g => g.z.w) + sum(H, r => +r.amt || 0)) };
+  const W = L.filter(g => g.z?.w), wk = new Set(W.map(g => g.k)), H = zMan().filter(r => !r.k || !wk.has(r.k)), y = iso().slice(0, 4), R1 = L.filter(g => g.zw > .005 && g.d.startsWith(y)); return { W, H, y, R1, n: W.length + H.length, a: R.r2(sum(W, g => g.z.w) + sum(H, r => +r.amt || 0)) };
 }
 // jedna linijka nad listą paragonów, szczegóły w oknie
 const zLine = L => { const z = zSumUp(L), t = zTerm().filter(g => !g.ok); return (t.length ? `<div class="ib"><span><b>Możesz jeszcze oddać: ${t.length} ${plur(t.length, 'zakup', 'zakupy', 'zakupów')}</b><small>najbliższy termin ${dg(t[0].end)}, ${leftSay(t[0].left)}</small></span>${act('dlg', 'Zobacz', { 'data-v': 'zter' })}</div>` : '') + (z.n || z.R1.length ? `<div class="ib"><span><b>Zwroty</b><small>${z.n ? `czeka ${z.n} na ${zl(z.a)}` : `w ${z.y} oddali Ci ${zl(sum(z.R1, g => g.zw))}`}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>` : ''); };
@@ -1619,6 +1641,11 @@ const D = {
     const g = receipts().find(q => q.k === id); if (!g) return '';
     return `${dh(esc(g.shop))}<div class="row sp"><span class="mut">${dayName(g.d)}, ${g.it.length} ${plur(g.it.length, 'pozycja', 'pozycje', 'pozycji')}</span><b class="wbig nw">${nf2.format(g.sum)} zł</b></div>${g.fx ? `<p class="mut">${fxSay(g.fx)}</p>` : ''}${g.parts.map(({ x, m }) => `<section class="f"><div class="row sp"><h3>${esc(catName(x.cat))}, ${nf2.format(gross(x))} zł</h3>${act('txedit', 'Popraw', { 'data-v': x.id, 'data-m': m, 'aria-label': `Popraw: ${esc(catName(x.cat))}` }, 'gh')}</div>${rcL(x.it || [])}</section>`).join('')}<div class="row">${act('zwopen', g.zw || g.z?.w ? 'Zwrot: zmień' : 'Zwrot', { 'data-k': g.k })}${act('propen', 'Prezent', { 'data-k': g.k })}</div>`;
   },
+  zfind({ id }) {
+    const r = S.receivables.find(q => q.id === id); if (!r) return ''; const q = Insights.fold(ui.zpq || ''), T = zTok(r.name), a = +r.amt || 0, L = zAll().filter(g => g.sum - g.zw > .005 && !zRec(g.k) && (!q || g.f.includes(q) || String(g.sum).includes(q))).map(g => ({ g, s: zHit(g, T) * 2 + (zNearA(g.sum - g.zw, a) || g.it.some(l => zNearA(l.a, a)) ? 1 : 0) })).filter(x => q || x.s || !Bank.food(x.g.shop) && x.g.sum - x.g.zw >= Math.max(20, a * .3)).sort((x, y) => y.s - x.s || (x.g.d < y.g.d ? 1 : -1)).slice(0, 15);
+    return `${dh('Z którego zakupu?')}<p class="mut">Zwrot „${esc(r.name)}”, ${zl(a)}</p><input id="zpq" type="search" data-live="1" data-ui="zpq" value="${esc(ui.zpq || '')}" placeholder="Szukaj sklepu lub produktu" aria-label="Szukaj sklepu lub produktu">
+    ${L.length ? `<div class="list">${L.map(({ g }) => `<div class="li zli zf"><button type="button" class="ln" data-a="zpgo" data-i="${esc(id)}" data-k="${esc(g.k)}"><span class="nt">${esc(zTop(g) || g.shop)}</span><small class="mut">${esc(g.shop)}, ${dg(g.d)} ${g.d.slice(0, 4)}${g.zw ? `, oddane już ${nf2.format(g.zw)}` : ''}</small></button><b class="nw">${nf2.format(g.sum)}</b></div>`).join('')}</div>` : '<p class="mut">Nie ma takiego zakupu z ostatniego roku.</p>'}`;
+  },
   zter() {
     const L = zTerm(), A0 = L.filter(g => !g.ok), B = L.filter(g => g.ok), nx = g => [...g.it].sort((p, q) => q.a - p.a), row = g => `<div class="li zli zt"><span class="ln"><span class="nt">${esc(nx(g)[0].n)}${g.it.length > 1 ? ` i ${g.it.length - 1} ${plur(g.it.length - 1, 'inna rzecz', 'inne rzeczy', 'innych rzeczy')}` : ''}</span><small class="mut">${esc(g.shop)}, ${zl(g.a)}, kupione ${dg(g.d)}</small><small class="${g.left < 4 ? 'bad' : 'mut'}">do ${dg(g.end)}, ${leftSay(g.left)}</small></span><div class="row">${g.ok ? act('ztk', 'Cofnij', { 'data-k': g.k }, 'gh') : act('ztk', 'Zostaje', { 'data-k': g.k }) + act('zwopen', 'Oddaję', { 'data-k': g.k })}</div></div>`;
     return `${dh('Do kiedy możesz oddać')}${A0.length ? `<div class="list">${A0.map(row).join('')}</div>` : '<p class="mut">Nic nie czeka na decyzję.</p>'}${B.length ? `<section class="f"><h3>Zostają</h3><div class="list">${B.map(row).join('')}</div></section>` : ''}<p class="sm mut">Liczę od daty zamówienia, prawo daje 14 dni od odbioru. Część rzeczy (np. bieliznę bez metki) sklep może odrzucić.</p><div>${act('ztset', 'Terminy sklepów', {}, 'gh')}</div>`;
@@ -1633,17 +1660,18 @@ const D = {
     const L = receipts(), { W, H, y, R1, n, a } = zSumUp(L), old = zOld(L), all = ui.zall;
     return `${dh('Zwroty')}${n ? `<p>Czekasz na <b class="nw">${zl(a)}</b>.</p>` : '<p class="mut">Na nic nie czekasz.</p>'}
     ${old.length > 1 ? `<div class="note"><span><b>${old.length} ${plur(old.length, 'zwrot ma', 'zwroty mają', 'zwrotów ma')} ponad 2 miesiące</b>, razem ${zl(sum(old, g => g.z.w))}. Sklep nie podał, czy oddał pieniądze.</span>${act('zwold', 'Wszystkie wróciły', {}, 'pri')}</div>` : ''}
-    ${W.length ? `<section class="f"><h3>Z zakupów</h3><div class="list">${(all ? W : W.slice(0, 5)).map(g => `<div class="li zli"><button type="button" class="ln" data-a="zwopen" data-k="${esc(g.k)}"><span class="nt">${esc(g.it.filter(l => l.a > 0 && !EXTRA.test(l.n)).sort((p, q) => (Math.abs(q.a - g.z.w) < .005) - (Math.abs(p.a - g.z.w) < .005) || q.a - p.a)[0]?.n || g.shop)}</span><small class="mut">${esc(g.shop)}, ${dg(g.d)}</small></button><b class="nw">${nf2.format(g.z.w)}</b>${act('zwgot', 'Przyszło', { 'data-k': g.k })}</div>`).join('')}</div>${W.length > 5 ? `<div>${act('zwmore', all ? 'Pokaż mniej' : `Pokaż wszystkie (${W.length})`, {}, 'gh')}</div>` : ''}</section>` : ''}
-    <section class="f"><div class="row sp"><h3>Wpisane ręcznie</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': 'Zwroty' }, 'gh')}</div>${H.length ? `<div class="list">${H.map(r => { const p = `receivables.#${r.id}`, t = W.find(g => Math.abs(g.z.w - r.amt) < 1); return `<div class="li zman">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Wróciło', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}${t ? `<small class="mut">Podobna kwota czeka w ${esc(t.shop)}. Jeśli to ten sam zwrot, usuń ten wpis.</small>` : ''}</div>`; }).join('')}</div><p class="sm mut">Te liczę do majątku. Po „Wróciło” wybierzesz konto, na które przyszły.</p>` : '<p class="mut">Tu dopiszesz zwrot, którego nie ma w zakupach.</p>'}</section>
+    ${W.length ? `<section class="f"><h3>Z zakupów</h3><div class="list">${(all ? W : W.slice(0, 5)).map(g => `<div class="li zli"><button type="button" class="ln" data-a="zwopen" data-k="${esc(g.k)}"><span class="nt">${esc(g.it.filter(l => l.a > 0 && !EXTRA.test(l.n)).sort((p, q) => (Math.abs(q.a - g.z.w) < .005) - (Math.abs(p.a - g.z.w) < .005) || q.a - p.a)[0]?.n || g.shop)}</span><small class="mut">${esc(g.shop)}, ${dg(g.d)}${(q => q ? `, Twój wpis „${esc(q.name)}”` : '')(zRec(g.k))}</small></button><b class="nw">${nf2.format(g.z.w)}</b>${act('zwgot', 'Przyszło', { 'data-k': g.k })}</div>`).join('')}</div>${W.length > 5 ? `<div>${act('zwmore', all ? 'Pokaż mniej' : `Pokaż wszystkie (${W.length})`, {}, 'gh')}</div>` : ''}</section>` : ''}
+    <section class="f"><div class="row sp"><h3>Wpisane ręcznie</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': 'Zwroty' }, 'gh')}</div>${H.length ? `<div class="list">${H.map(r => { const p = `receivables.#${r.id}`, t = zHint(r); return `<div class="li zman">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Wróciło', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}${t}</div>`; }).join('')}</div><p class="sm mut">Te liczę do majątku. Po połączeniu z zakupem zmaleje też wydatek, gdy pieniądze przyjdą.</p>` : '<p class="mut">Tu dopiszesz zwrot, którego nie ma w zakupach.</p>'}</section>
     ${R1.length ? `<p class="mut">Z zakupów w ${y} roku oddali Ci już ${zl(sum(R1, g => g.zw))}, ${R1.length} ${plur(R1.length, 'zwrot', 'zwroty', 'zwrotów')}.</p>` : ''}`;
   },
   zw() {
     const z = ui.zw, g = z && zGroup(z.k); if (!g) return ''; const v = num(z.a) || 0;
-    return `${dh('Zwrot')}<p class="mut">${esc(g.shop)}, ${dg(g.d)}, zapłacone ${zl(g.sum)}</p>
-    ${g.it.length > 1 ? `<div><h3>Co oddajesz?</h3>${g.it.map((l, i) => l.a > 0 ? `<label class="ml"><input type="checkbox" data-zwp="${i}"${z.p.includes(i) ? ' checked' : ''}><span class="row sp"><b>${esc(l.n)}</b><span class="nw">${nf2.format(l.a)}</span></span></label>` : '').join('')}</div>` : ''}
+    const zr = z.r && S.receivables.find(q => q.id === z.r), rest = zr ? R.r2((+zr.amt || 0) - v) : 0;
+    return `${dh('Zwrot')}<p class="mut">${esc(g.shop)}, ${dg(g.d)}, zapłacone ${zl(g.sum)}</p>${zr ? `<p>Łączysz z wpisem <b>„${esc(zr.name)}”</b>, ${zl(+zr.amt || 0)}.${v > 0 && rest > Math.max(5, zr.amt * .05) ? ` Reszta, ${zl(rest)}, zostanie osobno.` : ''}</p>` : ''}
+    ${g.it.length > 1 ? `<div><h3>Co oddajesz?</h3>${g.it.map((l, i) => l.a > 0 && !(zr && l.z) ? `<label class="ml"><input type="checkbox" data-zwp="${i}"${z.p.includes(i) ? ' checked' : ''}><span class="row sp"><b>${esc(l.n)}</b><span class="nw">${nf2.format(l.a)}</span></span></label>` : '').join('')}</div>` : ''}
     ${F('Kwota zwrotu', `<input class="n amt" id="zw-a" data-zwa="1" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(z.a)}" aria-label="Kwota zwrotu">`)}
-    <div class="row">${act('zwall', 'Cały zakup')}</div><p class="mut">${v ? `Wydatek zmaleje do ${nf2.format(Math.max(0, R.r2(g.sum - v)))} zł, gdy pieniądze przyjdą.` : 'Wydatek zmaleje, gdy pieniądze przyjdą.'}</p>
-    <div class="row">${act('zwsave', 'Pieniądze przyszły', {}, 'pri')}${act('zwsave', 'Czekam na nie', { 'data-v': 'wait' })}${g.zw || g.z?.w ? act('zwsave', 'Usuń zwrot', { 'data-v': 'del' }, 'gh') : ''}</div>`;
+    <div class="row">${act('zwall', 'Cały zakup')}</div><p class="mut">${v ? `Wydatek zmaleje do ${nf2.format(Math.max(0, R.r2(g.sum - v - (zr ? g.zw : 0))))} zł, gdy pieniądze przyjdą.` : 'Wydatek zmaleje, gdy pieniądze przyjdą.'}</p>
+    <div class="row">${act('zwsave', 'Pieniądze przyszły', {}, zr ? '' : 'pri')}${act('zwsave', 'Czekam na nie', { 'data-v': 'wait' }, zr ? 'pri' : '')}${!zr && (g.zw || g.z?.w) ? act('zwsave', 'Usuń zwrot', { 'data-v': 'del' }, 'gh') : ''}</div>`;
   },
   rc() {
     const L = ui.rc, dup = rcDups(), ok = rcOks(), big = ok.length > 6, wait = ui.recv ? `<div class="note" role="status"><span><b>Rozpoznaję produkty z ${ui.recv.n} ${plur(ui.recv.n, 'paragonu', 'paragonów', 'paragonów')}: ${ui.recv.p}%</b><br>Może potrwać kilka minut. Nic nie zginie, nawet jeśli zamkniesz stronę.</span></div>` : ''; if (!L.length && !ui.rz.length) return wait && dh('Paragony') + wait;
@@ -1703,7 +1731,7 @@ const D = {
   },
   back({ id }) {
     const r = S.receivables.find(q => q.id === id); if (!r) return '';
-    return `${dh((r.kind === 'Zwroty' ? 'Wróciło: ' : 'Na konto: ') + zl(r.amt))}<p class="mut">${esc(r.name)} – na które konto?</p><div class="list">${S.accounts.filter(a => !a.link).map(a => act('back', `<span>${esc(a.name)}</span><span class="r mut">${n0(a.amt)} → ${n0(a.amt + r.amt)}</span>`, { 'data-v': id, 'data-i': a.id, style: 'grid-template-columns:1fr auto;min-height:52px' }, 'li item')).join('')}</div>`;
+    return `${dh((r.kind === 'Zwroty' ? 'Wróciło: ' : 'Na konto: ') + zl(r.amt))}<p class="mut">${esc(r.name)} – na które konto?</p><div class="list">${S.accounts.filter(a => !a.link).map(a => act('back', `<span>${esc(a.name)}</span><span class="r mut">${n0(a.amt)} → ${n0(a.amt + r.amt)}</span>`, { 'data-v': id, 'data-i': a.id, style: 'grid-template-columns:1fr auto;min-height:52px' }, 'li item')).join('')}</div>${r.kind === 'Zwroty' ? `<div>${act('backno', 'Już jest w saldzie', { 'data-v': id }, 'gh')}</div>` : ''}`;
   },
   close(_, c) {
     const r = c.rows[0], d = c.nowEnd - r.bal;
@@ -1891,14 +1919,22 @@ const A = {
   zwopen: d => { ui.zb = ui.dlg?.t === 'zwr'; const g = zGroup(d.k); if (!g) return toast('Nie widzę już tego zakupu.'); ui.zw = { k: d.k, a: g.zw || g.z?.w ? nfi.format(g.zw || g.z.w) : '', p: g.it.map((l, i) => l.z ? i : -1).filter(i => i >= 0) }; open({ t: 'zw' }); },
   zwpick: d => { const z = ui.zw, i = +d.v, g = zGroup(z.k); z.p = z.p.includes(i) ? z.p.filter(q => q !== i) : [...z.p, i]; const v = R.r2(sum(z.p, i => g.it[i]?.a || 0)); z.a = v ? nfi.format(v) : ''; render(); },
   zwall: () => { const z = ui.zw, g = zGroup(z.k); z.p = g.it.map((_, i) => i); z.a = nfi.format(g.sum); render(); },
+  zfind: d => { ui.zpq = ''; open({ t: 'zfind', id: d.i }); },
+  zpgo: d => { const r = S.receivables.find(q => q.id === d.i), g = zGroup(d.k); if (!r || !g) return; ui.zb = 1; ui.zw = { k: d.k, a: nfi.format(Math.min(+r.amt || 0, R.r2(g.sum - g.zw))), p: [], r: r.id }; open({ t: 'zw' }); },
+  zlink: d => { const r = S.receivables.find(q => q.id === d.i), p = r && zPair(r); if (!p || p.g.k !== d.k || p.t === 'done') return; edit(s => { if (p.t === 'link') zPut(s, d.k, 'w', p.a); zBind(s, d.i, d.k, p.a); }, `Połączone. Czekasz na ${nf2.format(p.a)} zł z ${p.g.shop}.`); },
+  backno: d => { ui.dlg = zHome(); edit(s => { s.receivables = s.receivables.filter(q => q.id !== d.v); }, 'Gotowe, saldo konta bez zmian.'); },
   zwsave: d => {
-    const z = ui.zw, g = zGroup(z.k), v = d.v === 'del' ? 0 : num(z.a); if (!g) return; if (d.v !== 'del' && !(v > 0)) return toast('Wpisz kwotę albo zaznacz produkty.'); if (v > g.sum + .005) return toast(`Zakup kosztował ${nf2.format(g.sum)} zł, zwrot nie może być większy.`);
-    ui.dlg = zHome(); ui.rz = ui.rz.filter(q => q.k !== z.k || q.src !== 'o');
-    edit(s => { if (d.v === 'wait') return zPut(s, z.k, 'w', v); const P = zParts(s, z.k), L = P.flatMap(x => x.it || []); L.forEach((l, i) => { if (v && z.p.includes(i)) l.z = 1; else delete l.z; }); if (d.v === 'del') { const h = P.find(x => x.zs); if (h) delete h.zs.w; } zPut(s, z.k, 'r', v); }, d.v === 'del' ? 'Zwrot usunięty.' : d.v === 'wait' ? `Czekasz na ${nf2.format(v)} zł.` : `Zwrot ${nf2.format(v)} zł zapisany.`);
+    const z = ui.zw, g = zGroup(z.k); if (!g) return; const v = d.v === 'del' ? 0 : num(z.a), max = z.r ? R.r2(g.sum - g.zw) : g.sum; if (d.v !== 'del' && !(v > 0)) return toast('Wpisz kwotę albo zaznacz produkty.'); if (v > max + .005) return toast(z.r && g.zw ? `Z tego zakupu do zwrotu zostało ${nf2.format(max)} zł.` : `Zakup kosztował ${nf2.format(g.sum)} zł, zwrot nie może być większy.`);
+    const lk = z.r || g.z?.w && zRec(z.k)?.id || '', got = d.v !== 'del' && d.v !== 'wait', add = z.r ? v : R.r2(v - g.zw); let rest = 0; ui.dlg = zHome(); ui.rz = ui.rz.filter(q => q.k !== z.k || q.src !== 'o');
+    edit(s => {
+      if (lk && d.v === 'del') delete s.receivables.find(q => q.id === lk).k; else if (lk) rest = zBind(s, lk, z.k, Math.max(0, d.v === 'wait' ? v : add)); if (d.v === 'wait') return zPut(s, z.k, 'w', v);
+      const P = zParts(s, z.k), L = P.flatMap(x => x.it || []); L.forEach((l, i) => { if (v && z.p.includes(i)) l.z = 1; else if (!z.r) delete l.z; }); if (d.v === 'del' || lk) { const h = P.find(x => x.zs); if (h) delete h.zs.w; } zPut(s, z.k, 'r', z.r ? R.r2(g.zw + v) : v);
+    }, d.v === 'del' ? 'Zwrot usunięty.' : (d.v === 'wait' ? `Czekasz na ${nf2.format(v)} zł.` : `Zwrot ${nf2.format(v)} zł zapisany.`) + (rest ? ` Reszta, ${zl(rest)}, zostaje osobno.` : ''));
+    if (lk && got && add > 0) { ui.zb = 1; open({ t: 'back', id: lk }); }
   },
   zwmore: () => { ui.zall = !ui.zall; render(); }, zwold: () => { const L = zOld(receipts()); edit(s => { for (const q of L) { const g = zGroup(q.k); zPut(s, q.k, 'r', R.r2(Math.min(g.sum, g.zw + g.z.w))); } }, `Zwroty zapisane: ${L.length}.`); },
   webfix: () => { let n = 0; const s = clone(S); n = webFix(s) + ordFix(s); put(s); render(); toast(n ? `Gotowe. Inną kategorię dostało: ${n} ${plur(n, 'pozycja', 'pozycje', 'pozycji')}.` : 'Gotowe. Rodzaje zakupów poprawione.', true); },
-  zwgot: d => { const g = zGroup(d.k); if (g?.z?.w) edit(s => zPut(s, d.k, 'r', R.r2(Math.min(g.sum, g.zw + g.z.w))), 'Zwrot zapisany.'); },
+  zwgot: d => { const g = zGroup(d.k); if (!g?.z?.w) return; const v = R.r2(Math.min(g.sum - g.zw, g.z.w)), q = zRec(d.k); edit(s => { zPut(s, d.k, 'r', R.r2(g.zw + v)); if (q) s.receivables.find(x => x.id === q.id).amt = v; }, 'Zwrot zapisany.'); if (q) { ui.zb = 1; open({ t: 'back', id: q.id }); } },
   rcp: d => open({ t: 'rcp', id: d.v }), techo: d => { ui.to = ui.to === d.k ? null : d.k; render(); }, techs: () => { ui.ts = !ui.ts; render(); },
   ubt: d => { ui.ub = d.v; ui.un = 10; render(); }, ubmore: () => { ui.un = (ui.un || 10) + 20; render(); },
   techmore: () => { ui.tn = (ui.tn || 8) + 20; render(); },
@@ -2268,6 +2304,7 @@ document.addEventListener('input', e => {
   const t = e.target; if (t.dataset.jm) ui.jm[t.dataset.jm] = t.value; if (t.dataset.keep) (ui.keep ||= {})[t.dataset.keep] = t.value;
   if (t.dataset.sim && t.type === 'range') { ui.sim[t.dataset.sim] = +t.value; render(); }
   if (t.dataset.tx && t.dataset.tx !== 'd') ui.tx[t.dataset.tx] = t.value;
+  if (t.dataset.zwa && ui.zw) { ui.zw.a = t.value; return render(); }
   if (t.dataset.spa) { ui.sp[t.dataset.spa] = t.value; return render(); }
   if (t.dataset.live) { ui[t.dataset.ui] = t.value; return render(); }
   if (t.dataset.ui === 'simName') ui.simName = t.value;
