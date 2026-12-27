@@ -468,7 +468,7 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
       wydatki: () => `<div class="two"><section class="panel"><h2>Wydatki</h2><div class="form">${F('Ostrzegaj, gdy zużyte (%)', inp(p + 'warnAt'))}${F('Domyślna kategoria zakupów', `<select id="i-rccat" data-b="settings.rcCat" data-t="text" data-v="${esc(rcDef())}" aria-label="Domyślna kategoria">${rcCats().map(q => opt(q.id, q.name, rcDef())).join('')}</select>`)}</div><label class="sw">${sw(p + 'rcLearn', 'Zapamiętuj kategorie')}Zapamiętuj, do czego przypisuję produkty i sklepy</label>${S.rules.length ? `<div class="row"><span class="mut">Zapamiętane produkty i sklepy: ${S.rules.filter(q => q.n[0] !== '#').length}</span>${act('rules0', 'Zapomnij wszystkie', {}, 'gh')}</div>` : ''}</section>
         ${FIN ? aiPanel() : ''}<section class="panel"><h2>Skąd wziąć paragony</h2><div class="list"><div class="li"><span><b>Biedronka</b><br><span class="mut">Aplikacja Biedronka, e-paragon, pobierz JSON (najdokładniej) albo PDF.</span></span></div><div class="li"><span><b>Żabka</b><br><span class="mut">Żappka, e-paragon, zapisz JSON albo PDF.</span></span></div><div class="li"><span><b>Kaufland</b><br><span class="mut">Zapisz paragon z aplikacji jako PDF. ${FIN ? '' : 'Czytam go bez Claude.'}</span></span></div><div class="li"><span><b>Lidl i reszta</b><br><span class="mut">Zrzut ekranu z aplikacji albo zdjęcie. Możesz wybrać kilka naraz.</span></span></div></div>${FIN ? `<p class="sm mut">${ai ? 'E-paragony czyta samo urządzenie, a zdjęcia Gemini.' : 'Wszystko czyta samo urządzenie, pliki nigdzie nie są wysyłane.'} Na Androidzie możesz też w aplikacji sklepu wybrać „Udostępnij” i wskazać Finanse.</p>` : `<p class="sm mut">Zdjęcia i nieznane PDF-y czyta Claude w ramach Twojego konta. Wyciągi z banku czyta sama aplikacja. Numery kont i PESEL nie są zapisywane. Przy wyciągach, plikach JSON i Kauflandzie Claude tylko rozdziela nowe produkty i sklepy na kategorie. Same pliki nie są zapisywane, zostają sklep, data i pozycje.</p>`}</section></div>`,
       przyp: () => `<section class="panel"><h2>Co pokazywać na liście</h2><label class="sw">${sw(p + 'remZus', 'ZUS, podatek i VAT')}Terminy ZUS, podatku i VAT</label><label class="sw">${sw(p + 'remInv', 'Faktury')}Wystawienie faktury dla każdej umowy</label><p class="sm mut">Rachunki włączysz lub wyłączysz przy każdej pozycji w Budżecie. Własne przypomnienia dodasz na liście „Do zrobienia”.</p></section>`,
-      dane: () => `${FIN ? FIN.panel() : ''}${kopPanel()}<section class="panel"><h2>Kopia w pliku i eksport</h2><p class="mut">Dane zapisują się same i są dostępne na każdym urządzeniu, na którym zalogujesz się do ${FIN ? 'aplikacji' : 'Claude'}.</p><div class="row">${dl ? act('json', 'Pobierz kopię', {}, 'pri') + act('csv', 'Plan do Excela (CSV)') + act('csvtx', 'Wydatki do Excela (CSV)') : '<span class="sm mut">Pobieranie plików jest tu niedostępne.</span>'}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}<p class="sm mut">Wczytanie zastępuje obecne dane. Możesz to cofnąć strzałką u góry.</p></section>`
+      dane: () => `${FIN ? FIN.panel() + (FIN.lock?.() || '') : ''}${kopPanel()}<section class="panel"><h2>Kopia w pliku i eksport</h2><p class="mut">Dane zapisują się same i są dostępne na każdym urządzeniu, na którym zalogujesz się do ${FIN ? 'aplikacji' : 'Claude'}.</p><div class="row">${dl ? act('json', 'Pobierz kopię', {}, 'pri') + act('csv', 'Plan do Excela (CSV)') + act('csvtx', 'Wydatki do Excela (CSV)') : '<span class="sm mut">Pobieranie plików jest tu niedostępne.</span>'}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}<p class="sm mut">Wczytanie zastępuje obecne dane. Możesz to cofnąć strzałką u góry.</p></section>`
     };
     return `<h1>Ustawienia</h1>${seg('stab', Object.entries(T), on)}${B[on]()}`;
   },
@@ -1256,7 +1256,7 @@ function render() {
   const c = calc();
   fill($('main'), subnav(v) + V[v](c));
   const d = $('dlg'), h = ui.dlg && D[ui.dlg.t] ? D[ui.dlg.t](ui.dlg, c) : '';
-  if (h) { fill(d, `<div class="dl">${h}</div>`); if (!d.open) d.showModal(); } else { ui.dlg = null; if (d.open) d.close(); }
+  if (h) { fill(d, `<div class="dl">${h}</div>`); if (!d.open && !FIN?.locked?.()) d.showModal(); } else { ui.dlg = null; if (d.open) d.close(); }
   for (const id in charts) draw(id);
 }
 let help = false; try { help = !!localStorage.getItem('fin-help'); } catch (e) { /* bez pamięci */ }
@@ -1550,7 +1550,7 @@ const A = {
   nountil: d => edit(s => { delete s.accounts.find(q => q.id === d.v).until; }),
   tip: d => { const f = ui.fwd; ui.fwd = true; setCell(d.v, M.add(today(), 1), +d.i); ui.fwd = f; toast('Plan poprawiony.', true); },
   csvtx: () => { const q = csvq; save('wydatki-' + stamp() + '.csv', '\ufeff' + [['Data', 'Pozycja', 'Kwota', 'Sklep', 'Notatka', 'Zapłacone razem', 'Znajomi oddadzą'].map(q).join(';'), ...Object.keys(S.tx).sort().flatMap(m => txs(m)).sort((a, b) => a.d < b.d ? -1 : 1).map(x => [x.d, q(catName(x.cat)), String(x.amt).replace('.', ','), q(x.shop || ''), q(x.note || ''), x.full ? String(x.full).replace('.', ',') : '', owed(x) ? String(owed(x)).replace('.', ',') : ''].join(';'))].join('\r\n')); },
-  fin: d => FIN?.act(d.v),
+  fin: async d => { await FIN?.act(d.v); if (d.v.startsWith('lk-')) render(); },
   aion: async () => { const k = $('ai-key').value.trim(); if (k.length < 20) { ui.aiMsg = 'To nie wygląda na klucz. Skopiuj go w całości.'; return render(); } ui.aiMsg = ''; ui.aiBusy = true; render(); try { await FIN.aiKey(k); toast('Gemini włączone.'); } catch (e) { ui.aiMsg = RCERR[e?.code] || RCERR.ainet; } ui.aiBusy = false; render(); },
   aioff: async () => { await FIN.aiKey(''); toast('Klucz usunięty.'); },
   undo: () => undo(past, next), redo: () => undo(next, past),
@@ -1677,6 +1677,7 @@ document.addEventListener('input', e => {
   if (t.dataset.ui === 'simName') ui.simName = t.value;
 });
 document.addEventListener('focusin', e => { if (e.target.matches('input.n')) e.target.select(); });
+addEventListener('fin-unlock', () => render());
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey && e.target.dataset?.go) { e.preventDefault(); return A[e.target.dataset.go]({}); }
   if (e.key === 'Enter' && e.target.dataset?.tx) { e.preventDefault(); return A.txsave({}); }

@@ -112,7 +112,7 @@
   let broke = false;
   const crash = e => {
     if (broke || !/FIRESTORE.*INTERNAL ASSERTION/.test(e?.message || '')) return; broke = true;
-    const last = +sessionStorage.getItem('fin-crash') || 0, idle = () => document.hidden || !document.querySelector('dialog[open]') && !document.activeElement?.matches?.('input,textarea,select');
+    const last = +sessionStorage.getItem('fin-crash') || 0, idle = () => document.hidden || !document.querySelector('dialog[open]:not(#lock)') && !document.activeElement?.matches?.('input,textarea,select');
     problem = 'Synchronizacja się zatrzymała. Zmiany są zapisane na tym urządzeniu.'; banner(esc(problem) + ' <button type="button" onclick="location.reload()">Odśwież</button>');
     if (Date.now() - last > 120000) { const t = setInterval(() => { if (!idle()) return; clearInterval(t); sessionStorage.setItem('fin-crash', Date.now()); location.reload(); }, 1500); }
   };
@@ -190,10 +190,12 @@
     pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,
+    lock: () => LOCK.panel(), locked: () => LOCK.on(), canReset: () => !!CFG && !localStorage.getItem('fin-local'),
     act: async v => {
+      if (v.startsWith('lk-')) return LOCK.act(v.slice(3));
       if (v === 'in') return CFG.clientId ? goGoogle() : signIn();
       if (v === 'install') { prompt?.prompt(); prompt = null; }
-      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; ['fin-rc', 'fin-rec', 'fin-rc-log', 'fin-own'].forEach(k => localStorage.removeItem(k)); await auth.signOut(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
+      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; ['fin-rc', 'fin-rec', 'fin-rc-log', 'fin-own'].forEach(k => localStorage.removeItem(k)); await auth.signOut(); LOCK.clear(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
     }
   };
   window.claude = { use: async n => n === 'db' ? dbReady : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } } : null };
