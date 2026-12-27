@@ -238,6 +238,8 @@ function askCtx() {
     limity: Object.fromEntries(['ikze', 'ike'].map(k => { const l = Engine.limit(S, M.year(now), k); return [k, l == null ? null : Math.round(l - (c.limSum[M.year(now) + k] || 0))]; })) };
   return { today: iso(), from: L.map(x => x.d).sort()[0] || iso(), cats: [...rcCats().map(q => q.name), 'Poza planem'], shops: Object.entries(sh).sort((a, b) => b[1] - a[1]).slice(0, 40).map(q => q[0]), kinds: R.KINDS, base, before: (ui.chat || []).filter(q => q.a).slice(-2).map(q => `Pytanie: ${q.q}\nOdpowiedź: ${q.a}`).join('\n') };
 }
+// ostatnie pytanie na górę ekranu, odpowiedź pod nim
+const chatEnd = () => { if (view() === 'zapytaj') requestAnimationFrame(() => [...document.querySelectorAll('.chat .me')].at(-1)?.scrollIntoView({ block: 'start' })); };
 const ASKS = ['Podsumuj ten miesiąc', 'Na czym najłatwiej zaoszczędzić?', 'Co kupuję najczęściej?', 'Ile wydaję na słodycze i przekąski?', 'Ile zostanie mi z firmy w tym miesiącu?'];
 const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].length ? ': ' + [...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].join(', ') : ''}${q.od ? `, od ${dg(q.od)} ${q.od.slice(0, 4)}` : ''}${q.do ? ` do ${dg(q.do)} ${q.do.slice(0, 4)}` : ''}`;
 
@@ -247,12 +249,14 @@ const V = {
     return `<h1>${L.length ? `Zakupy: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}` : 'Zakupy'}</h1><div class="chips">${Object.entries(ZK).map(([k, n]) => act('zk', n, { 'data-v': k, 'aria-pressed': String(k === on) })).join('')}</div>${ZV[on]()}`;
   },
   zapytaj() {
-    if (!ai) return `<h1>Zapytaj</h1><section class="panel"><p class="mut">Do pytań potrzebny jest darmowy klucz Gemini.</p><div class="row">${act('aiset', 'Dodaj klucz', {}, 'pri')}</div></section>`;
-    if (!S.settings.aiMoney) return `<h1>Zapytaj o swoje pieniądze</h1><section class="panel"><h2>Zanim zaczniesz</h2><p>Żeby odpowiedzieć, wyślę do Gemini sumy z Twoich miesięcy, kategorie, sklepy, produkty, budżet, wolne pieniądze i kwoty z firmy. Bez numerów kont. Nazwiska z przelewów zamieniam na „osoba prywatna”.</p><div class="row">${act('aimoney', 'Zgadzam się', {}, 'pri')}</div></section>`;
-    const L = ui.chat || [];
-    return `<h1>Zapytaj o swoje pieniądze</h1><section class="panel ask">${area('ask', 'np. Ile wydałem na kawę od października?', 'Pytanie', 'ask')}<div class="row">${act('ask', ui.asking ? 'Sprawdzam…' : 'Zapytaj', { disabled: !!ui.asking }, 'pri')}${L.length ? act('ask0', 'Wyczyść', {}, 'gh') : ''}</div><div class="chips">${ASKS.map(q => act('ask', esc(q), { 'data-q': q, disabled: !!ui.asking })).join('')}</div></section>
-    ${L.slice().reverse().map((q, i) => `<section class="panel"><p class="mut">${esc(q.q)}</p>${q.err ? `<p class="bad" role="status">${esc(q.err)}</p>` : q.a ? `<p class="big" role="status">${esc(q.a)}</p>${q.p.length ? `<ul>${q.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${q.odd?.length ? `<p class="mut">Tych liczb nie ma wprost w Twoich danych, model policzył je sam: ${q.odd.map(esc).join(', ')}.</p>` : ''}
-      ${q.res.length ? `<details><summary>Z czego to policzyłem</summary>${q.res.map(z => `<div class="row sp"><span>${esc(askLab(z.q))}</span><b class="nw">${nf2.format(z.r.sum)} zł</b></div>${z.r.groups.length ? `<div class="bars">${z.r.groups.map(([n, s]) => bar(esc(/^\d{4}-\d\d$/.test(n) ? mn(n) : n), nf2.format(s), s / Math.max(...z.r.groups.map(x => x[1]), 1) * 100)).join('')}</div>` : ''}`).join('')}</details>` : ''}` : '<p role="status">Sprawdzam…</p>'}</section>`).join('')}`;
+    const L = ui.chat || [], bub = (h, c = 'ai') => `<div class="m ${c}">${h}</div>`, go = ai && S.settings.aiMoney;
+    const ans = q => q.err ? `<p class="bad" role="status">${esc(q.err)}</p><div>${act('ask', 'Spróbuj ponownie', { 'data-q': q.q, disabled: !!ui.asking })}</div>` : !q.a ? '<p class="dotz" role="status"><span class="vh">Sprawdzam…</span><i></i><i></i><i></i></p>' : `<p class="big" role="status">${esc(q.a)}</p>${q.p.length ? `<ul>${q.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${q.odd?.length ? `<p class="mut">Tych liczb nie ma wprost w Twoich danych, model policzył je sam: ${q.odd.map(esc).join(', ')}.</p>` : ''}
+      ${q.res.length ? `<details><summary>Z czego to policzyłem</summary>${q.res.map(z => `<div class="row sp"><span>${esc(askLab(z.q))}</span><b class="nw">${nf2.format(z.r.sum)} zł</b></div>${z.r.groups.length ? `<div class="bars">${z.r.groups.map(([n, s]) => bar(esc(/^\d{4}-\d\d$/.test(n) ? mn(n) : n), nf2.format(s), s / Math.max(...z.r.groups.map(x => x[1]), 1) * 100)).join('')}</div>` : ''}`).join('')}</details>` : ''}`;
+    const hello = !ai ? bub(`<p>Cześć! Odpowiem na pytania o Twoje wydatki, zakupy, plan i firmę. Potrzebuję do tego darmowego klucza Gemini.</p><div>${act('aiset', 'Dodaj klucz', {}, 'pri')}</div>`)
+      : !go ? bub(`<p>Zanim zaczniemy: żeby odpowiedzieć, wyślę do Gemini sumy z Twoich miesięcy, kategorie, sklepy, produkty, budżet, wolne pieniądze i kwoty z firmy.</p><p>Bez numerów kont. Nazwiska z przelewów zamieniam na „osoba prywatna”.</p><div>${act('aimoney', 'Zgadzam się', {}, 'pri')}</div>`)
+      : bub('<p>Cześć! O co chcesz zapytać? Możesz pisać zwyczajnie, np. „ile poszło na kawę od października?”.</p>') + (L.length ? '' : `<div class="sug">${ASKS.map(q => act('ask', esc(q), { 'data-q': q })).join('')}</div>`);
+    return `<section class="chat"><div class="chh"><h1>Zapytaj</h1>${L.length ? act('ask0', 'Nowa rozmowa', { disabled: !!ui.asking }, 'gh') : ''}</div><div class="msgs">${hello}${go ? L.map(q => bub(esc(q.q), 'me') + bub(ans(q))).join('') : ''}</div>
+      ${go ? `<div class="comp">${area('ask', 'Napisz pytanie', 'Pytanie', 'ask', 1)}${act('ask', '↑', { 'aria-label': 'Wyślij', disabled: !!ui.asking }, 'pri ic')}</div>` : ''}</section>`;
   },
   start(c) {
     const h = Object.entries(S.history).filter(([m]) => m < c.start).sort(), xs = [...h.map(x => x[0]), ...cut(c.rows).map(r => r.m)];
@@ -369,15 +373,16 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
     const mean = sum(r0, r => fm.cash(r.m)) / Math.max(1, r0.length), ys = [M.year(now), M.year(now) + 1], RT = [['base', 'Podstawa pełnego ZUS'], ['min', 'Płaca minimalna'], ['h1', 'Zdrowotna ryczałt do 60 tys.'], ['h2', 'Zdrowotna ryczałt do 300 tys.'], ['h3', 'Zdrowotna ryczałt powyżej'], ['lin', 'Limit odliczenia zdrowotnej (liniowy)']];
     const sg1 = st && [['ulga', 'Ulga na start', st.m0, st.ulgaEnd, st.hasU], ['pref', 'Preferencyjny ZUS', M.add(st.ulgaEnd, 1), st.prefEnd, st.hasP], ['pelny', 'Pełny ZUS', M.add(st.prefEnd, 1), '', true]].filter(q => q[4]);
     const il = Engine.limit(S, M.year(c.start), 'ikze'), bigL = { 2026: 16956, 2027: 18059.4 }[M.year(c.start)];
-    return `<div class="head"><h1>Na rękę w ${ml(m)}: ${zl(x.net)}</h1>${addC}</div>
+    return `<div class="head"><h1>Na rękę w ${ml(m)}: ${zl(x.net)}</h1></div>
     <section class="figs">${fig('Faktury netto', zl(x.rev), K.length + ' ' + plur(K.length, 'umowa', 'umowy', 'umów'))}${fig('ZUS', zl(x.zus), x.soc ? `społeczne ${n0(x.soc)}, zdrowotna ${n0(x.health)}` : 'tylko zdrowotna')}${fig('Podatek', zl(x.tax), Firm.FORMS[f.form])}${fig('VAT do oddania', zl(x.vat), 'odłóż, to nie Twoje')}${fig('Wpłynie na konto', zl(fm.cash(m)), 'po ZUS i podatku za ' + MN[M.mon(M.add(m, -1)) - 1])}</section>
     ${st?.ex ? '<div class="note warn"><span><b>Ta sama praca dla byłego pracodawcy odbiera ulgę na start i preferencyjny ZUS.</b> Liczę od razu pełne składki.</span></div>' : ''}
+    <div class="two firm2"><section class="panel"><div class="head"><h2>Umowy</h2>${addC}</div><div class="list">${K.map(k => `<button type="button" class="li item" data-a="dlg" data-v="contract" data-i="${esc(k.id)}" style="grid-template-columns:minmax(0,1fr) auto 14px"><span>${esc(k.name)}<small${rate0(k) ? ' class="bad"' : ''}>${rate0(k) ? 'Wpisz stawkę' : esc(ctxt(k))}</small></span><span class="r nw">${n0(Firm.revenue(k, m))}</span><span class="mut" aria-hidden="true">›</span></button>`).join('')}</div>${addK()}
+      ${F('Podstaw kwotę na rękę pod pozycję w planie', `<select id="f-link" data-flink="1" data-v="${esc(lk?.id || '')}" aria-label="Pozycja w planie">${opt('', 'nie podstawiaj', lk?.id || '')}${inc.map(q => opt(q.id, q.name, lk?.id || '')).join('')}</select>`)}</section>${hoursPanel()}</div>
     ${lk ? '' : `<div class="note"><span><b>Plan jeszcze nie korzysta z tych umów.</b> Z umów wychodzi średnio ${zl(mean)} miesięcznie${diff == null ? '' : `, w planie masz ${zl(diff)}`}.</span></div>`}
     ${sg1 ? `<div class="stage">${sg1.map(([k, n, a, b]) => `<div class="${Firm.stage(st, now) === k ? 'on' : ''}"><b>${n}</b>${b ? `${ms(a)} – ${ms(b)}` : 'od ' + ms(a)}<br>ZUS ${zl(fm.get(a > now ? a : now > b && b ? b : now).zus)}</div>`).join('')}</div>` : ''}
-    <div class="two">${[hoursPanel(), firmBook()].filter(Boolean).join('')}</div>
+    ${firmBook()}
     <section class="panel"><div class="head"><h2>Na rękę przez 3 lata</h2></div>${chart('firma', { label: 'Kwota na rękę z firmy', xs: ch, series: [{ name: 'na rękę', v: ch.map(q => fm.get(q).net), c: 'var(--acc)', area: true }, { name: 'faktury netto', v: ch.map(q => fm.get(q).rev), c: 'var(--c3)' }] })}<div class="leg"><span><i style="background:var(--acc)"></i>na rękę</span><span><i style="background:var(--c3)"></i>faktury netto</span></div></section>
-    <div class="two"><div class="rows"><section class="panel"><h2>Umowy</h2><div class="list">${K.map(k => `<button type="button" class="li item" data-a="dlg" data-v="contract" data-i="${esc(k.id)}" style="grid-template-columns:minmax(0,1fr) auto 14px"><span>${esc(k.name)}<small>${esc(ctxt(k))}</small></span><span class="r nw">${n0(Firm.revenue(k, m))}</span><span class="mut" aria-hidden="true">›</span></button>`).join('')}</div>${addK()}
-      ${F('Podstaw kwotę na rękę pod pozycję w planie', `<select id="f-link" data-flink="1" data-v="${esc(lk?.id || '')}" aria-label="Pozycja w planie">${opt('', 'nie podstawiaj', lk?.id || '')}${inc.map(q => opt(q.id, q.name, lk?.id || '')).join('')}</select>`)}</section>
+    <div class="two"><div class="rows">
       <section class="panel"><h2>Która forma podatku</h2><p class="sm mut">Na rękę przez najbliższe 12 miesięcy, przy Twoich umowach i kosztach.</p><div class="bars">${forms.map(([k, n, v]) => bar(n + (k === f.form ? ' (Twoja)' : ''), zl(v), v / forms[0][2] * 100, k === f.form ? 'var(--acc)' : 'var(--c1)')).join('')}</div><p class="sm mut">Bez wspólnego rozliczenia, ulg i IKZE. Stawkę ryczałtu potwierdź z księgową, zależy od PKWiU.</p></section></div>
     <div class="rows">${cond}${bigL && il < bigL ? `<section class="panel"><h2>Wyższy limit IKZE</h2><p>Prowadząc firmę, możesz wpłacić na IKZE w ${M.year(c.start)} do <b>${nfi.format(bigL)} zł</b>. W aplikacji masz ${nfi.format(il)}.</p><div>${act('ikzefirm', 'Ustaw limity dla firm')}</div></section>` : ''}
       <section class="panel"><h2>Stawki</h2><p class="sm mut">Zdrowotna na ryczałcie na 2027 to prognoza. Popraw ją, gdy GUS poda dane w styczniu.</p><div class="scroll"><table><thead><tr><th></th>${ys.map(y => `<th>${y}</th>`).join('')}</tr></thead><tbody>${RT.map(([k, n]) => `<tr><td style="white-space:normal">${n}</td>${ys.map(y => `<td>${inp(`firm.rates.${y}.${k}`, { t: 'opt', ph: nfi.format(Firm.rates(f, y)[k]), l: `${n} ${y}` })}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section></div></div>`;
@@ -1047,17 +1052,22 @@ function fvHint(k) {
   const g = k.mode === 'godz' && !(Firm.rate(k, L.at(-1).m) > 0) ? Firm.guess(L.map(x => x.net)) : null, u = k.mode === 'godz' ? 'h' : 'dni', a = avgH(k);
   return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u})` : x.x ? ' (poza stawką, nie liczę do średniej)' : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
 }
-// godziny w bieżącym miesiącu i w poprzednim, dopóki nie ma za niego faktury
+const rate0 = k => !(k.steps || []).some(q => +q.amt > 0), DEFN = /^Umowa \d+$/;
+// miesiące w wierszach, umowy w kolumnach: wpisana liczba to cały miesiąc, puste pole liczy się ze zwykłych godzin
 function hoursPanel() {
-  const K = S.contracts.filter(k => k.mode !== 'mies'), now = today(), pr = M.add(now, -1); if (!K.length) return '';
-  const paid = k => Firm.past(S.firm, k).some(x => x.m === pr), on = (k, m) => (!k.from || k.from <= m) && (!k.to || m <= k.to);
-  const row = (k, m) => { const w = k.hw?.[m], u = k.mode === 'godz' ? 'h' : 'dni', q = Firm.qty(k, m), fin = m < now;
-    return `<div class="hr"><div><b>${esc(k.name)}</b><span class="mut">${fin ? 'cały miesiąc' : w ? `stan na ${dg(w.d)}` : 'ile do dziś?'}</span></div><input class="n" inputmode="decimal" autocomplete="off" id="hw-${k.id}-${m}" data-hw="${k.id}" data-m="${m}" value="${w ? nfi.format(w.h) : ''}" placeholder="0" aria-label="${esc(k.name)}, ${mn(m)}: przepracowane"><span>${u}</span>
-      <p class="mut">${fin && w ? `Faktura: ${nf2.format(Firm.revenue(k, m))} zł netto.` : `Na koniec miesiąca wyjdzie ok. <b>${nfi.format(Math.round(q))} ${u}</b>, czyli ${zl(Firm.revenue(k, m))} netto.`}</p>${ai && FIN && k.mode === 'godz' ? `<div>${act('hrs', 'Z rozpiski', { 'data-v': k.id, 'data-m': m }, 'gh')}</div>` : ''}</div>`; };
-  const L1 = K.filter(k => on(k, pr) && !paid(k)), L2 = K.filter(k => on(k, now)), fm = calc().firm, lo = K.some(k => +k.hmin) ? Firm.make({ ...S.firm, safe: true }, S.contracts).get(M.add(now, 1)).net : null, k0 = K.find(k => k.mode === 'godz' && Firm.rate(k, now) > 0 && on(k, M.add(now, 1))), gl = num(keep('goal') || ''), nd = k0 && gl > 0 ? Firm.need(S.firm, S.contracts, k0.id, M.add(now, 1), gl) : null;
-  return `<section class="panel"><h2>Godziny</h2>${L1.length ? `<h3>${esc(mn(pr))}</h3>${L1.map(k => row(k, pr)).join('')}` : ''}${L2.length ? `<h3>${esc(mn(now))}</h3>${L2.map(k => row(k, now)).join('')}<p>Na rękę za ${mn(now)}: ok. <b>${zl(fm.get(now).net)}</b></p>` : ''}
+  const K = S.contracts.filter(k => k.mode !== 'mies'), now = today(); if (!K.length) return '';
+  const on = (k, m) => (!k.from || k.from <= m) && (!k.to || m <= k.to), first = K.map(k => k.from || now).sort()[0], a0 = M.add(now, -2), a = ui.hb || first > a0 ? (first < now ? first : now) : a0, n = M.diff(a, now) + (ui.hn ? 12 : 1) + 1, fm = calc().firm, inv = new Map(K.map(k => [k.id, new Map(Firm.past(S.firm, k).map(x => [x.m, x]))])), un = k => k.mode === 'godz' ? 'h' : 'dni';
+  const cellH = (k, m) => { const w = k.hw?.[m], x = inv.get(k.id).get(m); if (!on(k, m)) return '<span class="mut c">–</span>'; if (x) return `<span class="c">${x.h ? nfi.format(x.h) + ' ' + un(k) : n0(x.net)}<small>z faktury</small></span>`;
+    return `<input class="n" inputmode="decimal" autocomplete="off" id="hw-${esc(k.id)}-${m}" data-hw="${esc(k.id)}" data-m="${m}" value="${w ? nfi.format(w.h) : ''}" placeholder="${nfi.format(Math.round(Firm.qty(k, m)))}" aria-label="${esc(k.name)}, ${mn(m)}: ${k.mode === 'godz' ? 'godziny' : 'dni'}">`; };
+  const part = K.filter(k => k.hw?.[now] && k.hw[now].d < lastOf(now)), lo = K.some(k => +k.hmin) ? Firm.make({ ...S.firm, safe: true }, S.contracts).get(M.add(now, 1)).net : null, k0 = K.find(k => k.mode === 'godz' && Firm.rate(k, now) > 0 && on(k, M.add(now, 1))), gl = num(keep('goal') || ''), nd = k0 && gl > 0 ? Firm.need(S.firm, S.contracts, k0.id, M.add(now, 1), gl) : null, scan = ai && FIN ? K.filter(k => k.mode === 'godz' && on(k, now)) : [];
+  return `<section class="panel hrs"><h2>Godziny</h2><p class="mut">Wpisz, ile wyszło w całym miesiącu. Szara liczba to szacunek, dopóki nic nie wpiszesz.</p>
+    <div class="scroll"><div class="hg" style="--k:${K.length}"><span></span>${K.map(k => `<button type="button" class="hn" data-a="dlg" data-v="contract" data-i="${esc(k.id)}"><span>${esc(k.name)}</span><small${rate0(k) ? ' class="bad"' : ''}>${rate0(k) ? 'wpisz stawkę' : `${nfi.format(Firm.rate(k, now) || +k.steps.find(q => +q.amt)?.amt)} zł/${k.mode === 'godz' ? 'h' : 'dzień'}`}</small></button>`).join('')}<span class="r mut">Na rękę</span>
+      ${Array.from({ length: n }, (_, i) => M.add(a, i)).map(m => `<b class="hm${m === now ? ' on' : ''}">${ms(m)}</b>${K.map(k => cellH(k, m)).join('')}<span class="r">${n0(fm.get(m).net)}<small>netto ${n0(fm.get(m).rev)}</small></span>`).join('')}</div></div>
+    ${part.length ? `<p class="mut">${part.map(k => `${esc(k.name)}: wpisane do ${dg(k.hw[now].d)}, resztę miesiąca doliczam.`).join(' ')}</p>` : ''}
+    <div class="row">${first < a0 ? act('hb', ui.hb ? 'Ukryj wcześniejsze' : 'Wcześniejsze miesiące', {}, 'gh') : ''}${act('hn', ui.hn ? 'Ukryj kolejne' : 'Kolejne miesiące', {}, 'gh')}</div>
+    <div>${act('fold', `${ui.fold.hx ? '▴' : '▾'} Cel i ostrożne liczenie`, { 'data-v': 'hx', 'aria-expanded': String(!!ui.fold.hx) }, 'gh')}</div>${ui.fold.hx ? `${scan.length ? `<div class="row">${scan.map(k => act('hrs', `Z rozpiski: ${esc(k.name)}`, { 'data-v': k.id, 'data-m': now })).join('')}</div>` : ''}
     ${lo == null ? '<p class="mut">Wpisz w umowie „Najmniej godzin”, a pokażę też wariant ostrożny.</p>' : `<p>W kolejnym miesiącu na rękę: od <b>${zl(lo)}</b> przy najmniejszej liczbie godzin do <b>${zl(Firm.make({ ...S.firm, safe: false }, S.contracts).get(M.add(now, 1)).net)}</b> przy zwykłej.</p><label class="sw">${sw('firm.safe', 'Licz ostrożnie')}W planie licz ostrożnie, z najmniejszą liczbą godzin</label>`}
-    ${k0 ? `<div class="form">${F('Ile chcesz mieć na rękę w miesiącu?', `<input class="n" inputmode="decimal" autocomplete="off" id="k-goal" data-keep="goal" data-kr="1" value="${esc(keep('goal'))}" placeholder="np. 15000">`)}</div>${gl > 0 ? `<p>${nd == null ? 'Tego nie da się wypracować nawet w 400 godzin.' : nd <= 0 ? 'Tyle dadzą już pozostałe umowy.' : `Potrzebujesz ok. <b>${nfi.format(nd)} h</b> w umowie ${esc(k0.name)}, czyli ${nfi.format(Math.round(nd / Math.max(1, Firm.workdays(M.add(now, 1))) * 10) / 10)} h na dzień roboczy.`}</p>` : ''}` : ''}</section>`;
+    ${k0 ? `<div class="form">${F('Ile chcesz mieć na rękę w miesiącu?', `<input class="n" inputmode="decimal" autocomplete="off" id="k-goal" data-keep="goal" data-kr="1" value="${esc(keep('goal'))}" placeholder="np. 15000">`)}</div>${gl > 0 ? `<p>${nd == null ? 'Tego nie da się wypracować nawet w 400 godzin.' : nd <= 0 ? 'Tyle dadzą już pozostałe umowy.' : `Potrzebujesz ok. <b>${nfi.format(nd)} h</b> w umowie ${esc(k0.name)}, czyli ${nfi.format(Math.round(nd / Math.max(1, Firm.workdays(M.add(now, 1))) * 10) / 10)} h na dzień roboczy.`}</p>` : ''}` : ''}` : ''}</section>`;
 }
 const newFrom = () => { const K = S.contracts; return S.firm.ops.some(o => o.t === 'inv') ? bookNow().who.filter(n => !K.some(k => Firm.same(k.name, n))) : []; };
 const addK = () => `<div class="row">${newFrom().map(n => act('fromfv', `Umowa: ${esc(n)}`, { 'data-v': n })).join('')}${ai && FIN ? pick('umowa', ui.reading === 'umowa' ? 'Czytam umowę…' : 'Wczytaj umowę (PDF, zdjęcie)') : ''}</div>${ai && FIN ? '<p class="sm mut">Umowa trafia w całości do Google Gemini. Jeśli obowiązuje Cię poufność, wpisz warunki ręcznie.</p>' : ''}`;
@@ -1099,11 +1109,15 @@ const D = {
   },
   contract({ id }) {
     const k = S.contracts.find(q => q.id === id); if (!k) return ''; const p = `contracts.#${id}`, u = { mies: 'Kwota netto na miesiąc', godz: 'Stawka netto za godzinę', dzien: 'Stawka netto za dzień' }[k.mode], nx = M.add(today(), 1);
-    return `${dh(esc(k.name))}<div class="form">${F('Nazwa', txt(p + '.name'))}${F('Rozliczenie', sel(p + '.mode', [['mies', 'stała kwota miesięcznie'], ['godz', 'za godziny'], ['dzien', 'za dni']], 'Rozliczenie'))}</div>
-    <section class="f"><h3>${u}</h3>${steps(p, k)}</section>${fvHint(k)}
-    ${k.mode === 'mies' ? '' : `<div class="form">${F(k.mode === 'godz' ? 'Zwykle godzin w miesiącu' : 'Zwykle dni w miesiącu', inp(p + '.hours', { t: 'opt', ph: 'z kalendarza' }))}${F(k.mode === 'godz' ? 'Najmniej godzin' : 'Najmniej dni', inp(p + '.hmin', { t: 'opt', ph: 'nie wiem' }))}${F('Dni wolnych w roku', inp(p + '.off'))}</div><p class="sm mut">Nie musisz znać godzin z góry: tu wpisz tylko orientacyjne, a w trakcie miesiąca uzupełniaj przepracowane w zakładce Firma. Puste pole: liczę dni robocze z kalendarza${k.mode === 'godz' ? ' po 8 godzin' : ''}. W ${ml(nx)} jest ich ${Firm.workdays(nx)}.</p>`}
-    <div class="form">${F('Od', mf(p + '.from', 'Początek umowy'))}${F('Ostatni miesiąc', mf(p + '.to', 'Koniec umowy', 'bez końca'))}${F('Płatność', sel(p + '.lag', [[0, 'w tym samym miesiącu'], [1, 'miesiąc później'], [2, 'dwa miesiące później']], 'Płatność'))}${F('VAT', sel(p + '.vat', [[23, '23%'], [8, '8%'], [0, 'bez VAT']], 'VAT'))}${S.firm.form === 'ryczalt' ? F('Stawka ryczałtu', sel(p + '.ry', [[17, '17%'], [15, '15%'], [14, '14%'], [12.5, '12,5%'], [12, '12%'], [10, '10%'], [8.5, '8,5%'], [5.5, '5,5%'], [3, '3%']], 'Stawka ryczałtu')) : ''}</div>
-    <label class="sw">${sw(p + '.ex', 'Były pracodawca')}To były pracodawca i ta sama praca co na etacie</label>
+    const one = k.steps?.length === 1, open_ = !!ui.fold.kx;
+    return `${dh(esc(k.name))}<div class="form">${F('Nazwa', `<input id="i-${esc(p)}.name" data-b="${esc(p)}.name" data-t="text" autocomplete="off" value="${DEFN.test(k.name) ? '' : esc(k.name)}" placeholder="Dla kogo pracujesz" aria-label="Nazwa">`)}${F('Rozliczenie', sel(p + '.mode', [['godz', 'za godziny'], ['dzien', 'za dni'], ['mies', 'stała kwota miesięcznie']], 'Rozliczenie'))}</div>
+    <section class="f"><h3>${u}</h3>${one ? inp(`${p}.steps.0.amt`, { l: u, ph: k.mode === 'godz' ? 'np. 90' : '', ...(+k.steps[0].amt ? {} : { v: '' }) }) : steps(p, k)}</section>${fvHint(k)}
+    <div class="form">${F('Pracujesz od', mf(p + '.from', 'Początek umowy'))}${S.firm.form === 'ryczalt' ? F('Stawka ryczałtu', sel(p + '.ry', [[17, '17%'], [15, '15%'], [14, '14%'], [12.5, '12,5%'], [12, '12%'], [10, '10%'], [8.5, '8,5%'], [5.5, '5,5%'], [3, '3%']], 'Stawka ryczałtu')) : ''}</div>
+    ${k.mode === 'mies' ? '' : '<p class="mut">Godziny za każdy miesiąc wpiszesz potem w tabeli w zakładce Firma.</p>'}
+    <div>${act('fold', `${open_ ? '▴' : '▾'} Więcej ustawień`, { 'data-v': 'kx', 'aria-expanded': String(open_) }, 'gh')}</div>${open_ ? `${one ? `<div>${act('addstep', 'Stawka się zmieni', { 'data-p': p + '.steps' })}</div>` : ''}
+    ${k.mode === 'mies' ? '' : `<div class="form">${F(k.mode === 'godz' ? 'Zwykle godzin w miesiącu' : 'Zwykle dni w miesiącu', inp(p + '.hours', { t: 'opt', ph: 'z kalendarza' }))}${F(k.mode === 'godz' ? 'Najmniej godzin' : 'Najmniej dni', inp(p + '.hmin', { t: 'opt', ph: 'nie wiem' }))}${F('Dni wolnych w roku', inp(p + '.off'))}</div><p class="sm mut">To tylko szacunek dla miesięcy bez wpisanych godzin. Puste pole: liczę dni robocze z kalendarza${k.mode === 'godz' ? ' po 8 godzin' : ''}. W ${ml(nx)} jest ich ${Firm.workdays(nx)}.</p>`}
+    <div class="form">${F('Ostatni miesiąc', mf(p + '.to', 'Koniec umowy', 'bez końca'))}${F('Płatność', sel(p + '.lag', [[0, 'w tym samym miesiącu'], [1, 'miesiąc później'], [2, 'dwa miesiące później']], 'Płatność'))}${F('VAT', sel(p + '.vat', [[23, '23%'], [8, '8%'], [0, 'bez VAT']], 'VAT'))}</div>
+    <label class="sw">${sw(p + '.ex', 'Były pracodawca')}To były pracodawca i ta sama praca co na etacie</label>` : ''}
     <div class="row">${act('close', 'Gotowe', {}, 'pri')}${act('del', 'Usuń umowę', { 'data-p': p }, 'gh')}</div>`;
   },
   qa() {
@@ -1294,7 +1308,7 @@ const NEW = {
   okiacc: s => { s.oki.accounts.push({ id: uid(), name: 'OKI', kind: 'inv', amt: 0 }); },
   okistream: s => { let g = s.groups.find(q => q.type === 'out'); if (!g) s.groups.push(g = { id: uid(), name: 'Wydatki', type: 'out' }); const id = uid(); s.streams.push({ id, name: 'Wpłaty na OKI', grp: g.id, steps: [{ from: today() < '2027-01' ? '2027-01' : M.add(today(), 1), amt: +s.oki.mon || 0 }], to: '', months: [], ov: {}, oki: true, todo: true }); ui.dlg = { t: 'stream', id }; },
   sub: s => { s.subs.push({ id: uid(), n: 'Nowa opłata', amt: 0, per: 1 }); },
-  contract: s => { const id = uid(); s.contracts.push({ id, name: 'Umowa ' + (s.contracts.length + 1), mode: 'mies', steps: [{ from: '', amt: 0 }], hours: null, off: 0, from: s.firm.start.slice(0, 7) || s.settings.start, to: '', lag: 0, vat: 23, ry: 12, ex: false }); ui.dlg = { t: 'contract', id }; },
+  contract: s => { const id = uid(); s.contracts.push({ id, name: 'Umowa ' + (s.contracts.length + 1), mode: 'godz', steps: [{ from: '', amt: 0 }], hours: null, off: 0, from: s.firm.start.slice(0, 7) || s.settings.start, to: '', lag: 0, vat: 23, ry: 12, ex: false }); ui.dlg = { t: 'contract', id }; },
   task: (s, m) => { const id = uid(); s.todo.tasks.push({ id, name: 'Nowe przypomnienie', m, every: 0, day: 0 }); ui.dlg = { t: 'task', id }; },
   goal: s => s.goals.push({ id: uid(), name: 'Nowy cel', amt: 10000 }),
   account: s => s.accounts.push({ id: uid(), name: 'Nowe konto', amt: 0, now: true }),
@@ -1323,13 +1337,13 @@ const A = {
   ask0: () => { ui.chat = []; render(); },
   ask: async d => {
     const q = (d.q || keep('ask')).trim().slice(0, 400); if (!q || ui.asking || !S.settings.aiMoney) return; if (!d.q) drop('ask');
-    const c = askCtx(), z = { q }; (ui.chat ||= []).push(z); ui.asking = true; render();
+    const c = askCtx(), z = { q }; ui.chat = (ui.chat || []).filter(x => !(d.q && x.err && x.q === q)); ui.chat.push(z); ui.asking = true; render(); chatEnd();
     try {
       const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it?.map(l => ({ ...l, t: pinfo(l.n).t || undefined })) }));
       const res = Ai.queries(await aiDo(Ai.plan(q, c), { modelTier: 'quick' })).map(k => ({ q: k, r: Ai.run(k, rows) }));
       const a = Ai.reply(await aiDo(Ai.answer(q, c, res), { deep: true })); if (!a) throw {}; Object.assign(z, a, { res, odd: Ai.odd(a, [c.base, res, q]) });
     } catch (e) { z.err = aiErr(e); }
-    ui.asking = false; ui.chat = ui.chat.slice(-12); render();
+    ui.asking = false; ui.chat = ui.chat.slice(-12); render(); chatEnd();
   },
   aiadd: async () => {
     const t = keep('add').trim().slice(0, 1000); if (!t || ui.adding) return; ui.adding = true; render(); let L = [];
@@ -1347,6 +1361,7 @@ const A = {
   },
   setrate: d => edit(s => { const k = s.contracts.find(q => q.id === d.v), i = k.steps.findLastIndex(q => !q.from || q.from <= today()); if (i < 0) k.steps.unshift({ from: '', amt: +d.r }); else k.steps[i].amt = +d.r; }, 'Stawka ustawiona.'),
   sethours: d => edit(s => { s.contracts.find(q => q.id === d.v).hours = +d.h; }, 'Zapisane.'),
+  hb: () => { ui.hb = !ui.hb; render(); }, hn: () => { ui.hn = !ui.hn; render(); },
   hrs: d => { ui.hrs = null; open({ t: 'hrs', id: d.v, m: d.m }); },
   hrs0: () => { ui.hrs = null; render(); },
   hrread: () => hrRead({ text: keep('hrs').trim().slice(0, 6000) }),
@@ -1557,7 +1572,7 @@ const A = {
   close: () => { ui.dlg = null; render(); }, go: d => { ui.dlg = null; location.hash = d.v; },
   range: d => { ui.range = d.v; render(); }, mode: d => { ui.mode = d.v; render(); }, year: d => { ui.year = +d.v; ui.pm = null; render(); }, pmon: d => { ui.pm = d.v; render(); },
   loan: d => { ui.loan = +d.v; render(); }, open: d => { ui.open = ui.open === d.v ? null : d.v; render(); },
-  month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => open({ t: d.v, id: d.i }),
+  month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => { const k = d.v === 'contract' && S.contracts.find(q => q.id === d.i); if (k && k.mode === 'mies' && rate0(k) && DEFN.test(k.name)) edit(s => { s.contracts.find(q => q.id === d.i).mode = 'godz'; }); open({ t: d.v, id: d.i }); }, // pusta umowa zaczyna od stawki godzinowej
   add: d => { if (d.v === 'loan') ui.fold.kw = 1; edit(s => { NEW[d.v](s, d.g); if (d.v === 'sup') ui.sop[s.supplements.at(-1).id] = 1; }); },
   fold: d => { ui.fold[d.v] = !ui.fold[d.v]; render(); }, supop: d => { ui.sop[d.v] = !ui.sop[d.v]; render(); }, retall: () => { ui.retall = !ui.retall; render(); },
   del: d => edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); o.splice(i, 1); }, 'Usunięte.'),
@@ -1632,7 +1647,7 @@ document.addEventListener('change', e => {
   if (d.aif) { const f = t.files[0]; t.value = ''; return aiTake(d.aif, f); }
   if (d.kr) { t._done = true; return render(); }
   if (d.qa != null) { const x = ui.qa[+d.qa]; if (d.k === 'amt') { const v = num(t.value); if (v > 0) { x.amt = R.r2(v); if (x.my >= x.amt) { delete x.my; delete x.who; } } t._done = true; } else if (t.value) x[d.k] = t.value; return render(); }
-  if (d.hw) { const v = num(t.value); t._done = true; if (t.value.trim() && !(v >= 0 && v <= 744)) { toast('Wpisz liczbę godzin.'); return render(); } return edit(s => { const k = s.contracts.find(q => q.id === d.hw); k.hw ||= {}; if (!t.value.trim()) delete k.hw[d.m]; else k.hw[d.m] = { h: v, d: d.m < today() ? lastOf(d.m) : iso() }; }); }
+  if (d.hw) { const v = num(t.value); t._done = true; if (t.value.trim() && !(v >= 0 && v <= 744)) { toast('Wpisz liczbę godzin.'); return render(); } return edit(s => { const k = s.contracts.find(q => q.id === d.hw); k.hw ||= {}; if (!t.value.trim()) delete k.hw[d.m]; else k.hw[d.m] = { h: v, d: lastOf(d.m) }; }); }
   if (d.prate) return edit(s => { s.firm.prate[d.prate] = +t.value; }, 'Stawka zapisana.');
   if (d.flink) return edit(s => { for (const x of s.streams) { if (x.link === 'b2b') x.link = ''; if (x.id === t.value) x.link = 'b2b'; } }, t.value ? 'Plan korzysta teraz z umów.' : 'Wróciły kwoty wpisane ręcznie.');
   if (d.simcut) { ui.sim.cut = t.value; if (t.value && !ui.sim.cutM) ui.sim.cutM = M.add(today(), 3); return render(); }
@@ -1792,7 +1807,7 @@ async function load(t) {
   t.value = '';
 }
 let scY = 0; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - scY) < 8) return; $('fab').classList.toggle('off', y > scY && y > 120); scY = y; }, { passive: true });
-addEventListener('hashchange', () => { ui.dlg = null; render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { ui.dlg = null; render(); scrollTo(0, 0); chatEnd(); });
 let rz; const ro = new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { for (const id in charts) draw(id); }); }); ro.observe($('main'));
 
 // ---------- start ----------
