@@ -139,7 +139,7 @@
     can: () => !!(CFG?.clientId && user), ready: () => !!gm?.t && Date.now() < gm.end, back: () => { const b = gm?.back; if (b) gm.back = false; return b; }, bad: () => gm?.bad || '',
     connect() {
       const st = 'g' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('fin-mail-state', st);
-      location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: here, response_type: 'token', scope: GS, state: st, login_hint: user.email }));
+      location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: here, response_type: 'token', scope: GS, state: st, prompt: 'select_account' }));
     },
     async get(path) {
       if (!gmail.ready()) throw { code: 'gmold', say: GERR.old }; let r;

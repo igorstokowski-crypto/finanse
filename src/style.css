@@ -386,3 +386,4 @@ main .kmt button{background:none;padding:0 4px;margin:0 -4px;min-height:38px;min
 .ml{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer;min-height:48px}.ml input{margin:0}.ml b{font-weight:500;overflow-wrap:anywhere}.ml small{display:block;color:var(--mut);font-size:calc(14px*var(--fs,1))}.ml.seen{opacity:.65}.mlb{position:sticky;bottom:0;background:var(--panel);padding:12px 0;z-index:2}
 @media(max-width:380px){.wact{gap:6px}.wact>*{padding:0 6px;font-size:calc(14px*var(--fs,1))}}
 .wact>*{height:48px}
+.mbox{flex-wrap:nowrap}.mbox span{min-width:0;overflow-wrap:anywhere}.mbox button{flex:none}

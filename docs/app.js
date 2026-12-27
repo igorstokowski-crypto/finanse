@@ -1021,6 +1021,7 @@ const mailSay = e => e?.say || aiErr(e), mailSeen = () => new Set(S.settings.gm 
 async function mailList() {
   const q = ui.mail; q.st = 'load'; q.err = null; render();
   try {
+    q.box = String((await FIN.mail.get('profile')).emailAddress || '');
     const L = [], ids = new Set();
     for (const k of ['allegro', 'fv']) {
       const r = await FIN.mail.get('messages?' + new URLSearchParams({ maxResults: 60, q: `${Mail.Q[k]} newer_than:${q.days}d` })), M1 = (r.messages || []).filter(m => !ids.has(m.id)); M1.forEach(m => ids.add(m.id)); if (r.nextPageToken) q.more = true;
@@ -1218,12 +1219,13 @@ const D = {
     if (!ai) return `${h}<p>Do odczytania maili potrzebny jest darmowy klucz Gemini, ten sam co do paragonów.</p><div class="row">${act('aiset', 'Dodaj klucz', {}, 'pri')}</div>`;
     if (q.st === 'load') return `${h}<p role="status">Szukam wiadomości…</p>`;
     if (q.st === 'err') return `${h}<p class="bad" role="alert">${esc(q.err)}</p>${q.url ? `<p>Otwórz stronę, wybierz projekt „finanse” i kliknij „Włącz”. Potem odczekaj minutę.</p>` : ''}<div class="row">${q.url ? `<a class="btn pri" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">Otwórz stronę Google</a>` : ''}${q.old ? act('mailgo', 'Połącz z Gmailem', {}, 'pri') : act('mailre', 'Spróbuj ponownie')}</div>`;
-    if (q.st !== 'ok') return `${h}${q.err ? `<p class="bad" role="alert">${esc(q.err)}</p>` : ''}<p>Znajdę w Twoim Gmailu potwierdzenia zakupów z Allegro i faktury w PDF. Wybierzesz, które wczytać.</p>
+    if (q.st !== 'ok') return `${h}${q.err ? `<p class="bad" role="alert">${esc(q.err)}</p>` : ''}<p>Znajdę w Twoim Gmailu potwierdzenia zakupów z Allegro i faktury w PDF. Wybierzesz, które wczytać.</p><p><b>Masz kilka skrzynek?</b> Wybierz jedną na ekranie Google, wczytaj zakupy, a potem kliknij „Inna skrzynka”.</p>
       <ul class="pl"><li>Mogę tylko czytać. Niczego nie wyślę, nie zmienię i nie skasuję.</li><li>Zgoda Google obejmuje całą skrzynkę, ale szukam tylko maili od Allegro i maili z fakturą PDF.</li><li>Treść wybranych wiadomości i faktur czyta Google Gemini, bez adresów e-mail, telefonów i numerów kont. Zostają w niej nazwiska i adresy.</li><li>Dostęp wygasa po godzinie i znika po zamknięciu aplikacji.</li></ul>
       <p class="mut">Google może ostrzec, że aplikacja nie jest zweryfikowana. To Twoja własna aplikacja: wybierz „Zaawansowane” i przejdź dalej.</p><div class="row">${act('mailgo', 'Połącz z Gmailem', {}, 'pri')}</div>`;
     const n = q.L.filter(m => m.on).length, row = m => `<label class="ml${m.seen ? ' seen' : ''}"><input type="checkbox" data-mail="${esc(m.id)}"${m.on ? ' checked' : ''}><span><b>${esc(m.s)}</b><small>${m.kind === 'fv' ? esc(m.f) + ', ' : ''}${dg(m.d)}${m.seen ? ', już wczytane' : ''}</small></span></label>`;
     const sec = (k, t) => { const L = q.L.filter(m => m.kind === k && m.buy); return `<section class="f"><div class="row sp"><h3>${t} (${L.length})</h3>${L.filter(m => !m.seen).length > 1 ? act('mailall', L.some(m => !m.seen && !m.on) ? 'Zaznacz wszystkie' : 'Odznacz wszystkie', { 'data-v': k }, 'gh') : ''}</div>${L.map(row).join('') || '<p class="mut">Nic nie znalazłem w tym okresie.</p>'}</section>`; }, oth = q.L.filter(m => !m.buy);
-    return `${h}${seg('maildays', [[30, '30 dni'], [90, '3 mies.'], [365, 'rok']], q.days)}${q.more ? '<p class="mut">Pokazuję 60 najnowszych z każdego rodzaju.</p>' : ''}${sec('allegro', 'Allegro')}${sec('fv', 'Faktury')}
+    const busy = ui.rc.some(z => z.st === 'wait' || z.st === 'work');
+    return `${h}<div class="row sp mbox"><span class="mut">Skrzynka: <b>${esc(q.box)}</b></span>${act('mailgo', 'Inna skrzynka', { disabled: busy })}</div>${busy ? '<p class="mut">Skrzynkę zmienisz, gdy skończę czytać zaznaczone maile.</p>' : ''}${seg('maildays', [[30, '30 dni'], [90, '3 mies.'], [365, 'rok']], q.days)}${q.more ? '<p class="mut">Pokazuję 60 najnowszych z każdego rodzaju.</p>' : ''}${sec('allegro', 'Allegro')}${sec('fv', 'Faktury')}
       ${oth.length ? `<div>${act('mailoth', `${q.oth ? '▴' : '▾'} Inne maile od Allegro (${oth.length})`, { 'aria-expanded': String(!!q.oth) }, 'gh')}</div>${q.oth ? oth.map(row).join('') : ''}` : ''}
       <div class="row mlb">${act('mailread', n ? `Wczytaj zaznaczone (${Math.min(n, 40)})` : 'Zaznacz wiadomości', { disabled: !n }, 'pri')}</div>`;
   },
@@ -1443,7 +1445,7 @@ const A = {
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
   rcsure: d => { const q = ui.rc.find(z => z.id === d.v); if (q) q.sure = true; render(); },
   mail: () => { ui.mail = ui.mail?.L && FIN.mail.ready() ? ui.mail : { st: 'ask', days: ui.mail?.days || 90, err: FIN.mail.bad() }; open({ t: 'mail' }); if (ui.mail.st === 'ask' && ai && FIN.mail.ready()) mailList(); },
-  mailgo: () => FIN.mail.connect(), mailre: () => mailList(),
+  mailgo: () => { if (!ui.rc.some(z => z.st === 'wait' || z.st === 'work')) FIN.mail.connect(); }, mailre: () => mailList(),
   maildays: d => { ui.mail.days = +d.v; mailList(); },
   mailon: d => { const m = ui.mail.L.find(q => q.id === d.v); if (m) m.on = !m.on; render(); },
   mailall: d => { const L = ui.mail.L.filter(m => m.kind === d.v && m.buy && !m.seen), on = L.some(m => !m.on); L.forEach(m => { m.on = on; }); render(); },
