@@ -121,9 +121,12 @@
   // ---------- logowanie bez wyskakującego okna ----------
   // Strona przechodzi do Google i wraca z tokenem po „#”. Zdejmujemy go z adresu, zanim aplikacja odczyta z niego widok.
   let back = null;
+  // zgoda na odczyt Gmaila: osobny przepust, ważny do godziny, trzymany tylko w pamięci tej karty
+  let gm = null; const GS = 'https://www.googleapis.com/auth/gmail.readonly', GERR = { denied: 'Bez zgody na odczyt Gmaila nie pobiorę wiadomości. Na ekranie Google zaznacz też pole przy Gmailu.', old: 'Dostęp do Gmaila wygasł. Połącz jeszcze raz.' };
   if (/(^#|&)(access_token|error)=/.test(location.hash) && /(^#|&)state=/.test(location.hash)) {
-    const q = new URLSearchParams(location.hash.slice(1)), st = localStorage.getItem('fin-state'); localStorage.removeItem('fin-state');
-    history.replaceState(null, '', location.pathname);
+    const q = new URLSearchParams(location.hash.slice(1)), ms = localStorage.getItem('fin-mail-state'), mail = !!ms && q.get('state') === ms, st = localStorage.getItem('fin-state'); localStorage.removeItem('fin-mail-state'); if (!mail) localStorage.removeItem('fin-state');
+    history.replaceState(null, '', location.pathname + (mail ? '#wydatki' : ''));
+    if (mail) gm = { back: true, ...(q.get('access_token') && (q.get('scope') || '').includes(GS) ? { t: q.get('access_token'), end: Date.now() + (+q.get('expires_in') || 3600) * 1000 - 60000 } : { bad: GERR.denied }) }; else
     back = st && q.get('state') === st ? { token: q.get('access_token') } : { bad: 1 };
   }
   function goGoogle() {
@@ -131,6 +134,23 @@
     localStorage.setItem('fin-state', st); localStorage.removeItem('fin-local');
     location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: here, response_type: 'token', scope: 'openid email profile', state: st, prompt: 'select_account' }));
   }
+
+  const gmail = {
+    can: () => !!(CFG?.clientId && user), ready: () => !!gm?.t && Date.now() < gm.end, back: () => { const b = gm?.back; if (b) gm.back = false; return b; }, bad: () => gm?.bad || '',
+    connect() {
+      const st = 'g' + [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('fin-mail-state', st);
+      location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CFG.clientId, redirect_uri: here, response_type: 'token', scope: GS, state: st, login_hint: user.email }));
+    },
+    async get(path) {
+      if (!gmail.ready()) throw { code: 'gmold', say: GERR.old }; let r;
+      try { r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, { headers: { Authorization: 'Bearer ' + gm.t }, cache: 'no-store', referrerPolicy: 'no-referrer' }); } catch (e) { throw { code: 'gmnet', say: 'Nie udało się połączyć z Gmailem. Sprawdź internet.' }; }
+      if (r.ok) return r.json(); const j = await r.json().catch(() => null), t = JSON.stringify(j || '');
+      if (r.status === 401) { gm = null; throw { code: 'gmold', say: GERR.old }; }
+      if (/SERVICE_DISABLED|accessNotConfigured|has not been used/.test(t)) throw { code: 'gmoff', say: 'Gmail API nie jest jeszcze włączone w Twoim projekcie Google.', url: 'https://console.cloud.google.com/apis/library/gmail.googleapis.com?project=' + encodeURIComponent(CFG.projectId) };
+      if (r.status === 403 && /insufficient|SCOPE/i.test(t)) throw { code: 'gmold', say: GERR.denied };
+      throw { code: r.status === 429 || r.status === 403 ? 'gmlim' : 'gmnet', say: r.status === 429 || r.status === 403 ? 'Gmail kazał chwilę poczekać. Spróbuj za minutę.' : 'Gmail nie odpowiedział. Spróbuj ponownie.' };
+    }
+  };
 
   // ---------- ekran logowania ----------
   const gate = document.createElement('div'); gate.id = 'gate'; gate.hidden = true;
@@ -187,7 +207,7 @@
     aiKey: async k => { if (k) await gemini(k, 'Odpowiedz samym JSON-em: []'); await keep(k); useKey(k); },
     photo: { set: (id, s) => pic.set(id, s), get: id => pic.get(id), del: id => pic.del(id) },
     copies: { list: () => kop.list(), put: async (id, m, t, old) => { const b = await gz(t); if (b.length > 1e6) throw { code: 'big' }; await kop.put(id, m, b, old); }, get: async id => { const b = await kop.get(id); return b ? ungz(b) : null; } },
-    pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
+    mail: gmail, pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,
     lock: () => LOCK.panel(), locked: () => LOCK.on(), canReset: () => !!CFG && !localStorage.getItem('fin-local'),
