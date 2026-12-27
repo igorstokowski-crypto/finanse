@@ -387,3 +387,5 @@ main .kmt button{background:none;padding:0 4px;margin:0 -4px;min-height:38px;min
 @media(max-width:380px){.wact{gap:6px}.wact>*{padding:0 6px;font-size:calc(14px*var(--fs,1))}}
 .wact>*{height:48px}
 .mbox{flex-wrap:nowrap}.mbox span{min-width:0;overflow-wrap:anywhere}.mbox button{flex:none}
+.zwr{color:var(--mut)}.zwr b{font-weight:500;color:var(--acc)}
+@media(max-width:600px){.bk>.gh{grid-column:1/-1;justify-self:start;padding-left:0}}
