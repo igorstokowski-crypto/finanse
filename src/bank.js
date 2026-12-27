@@ -49,14 +49,16 @@ const Bank = (() => {
   }
   // operacje pobrane przez rozszerzenie wprost z banku: q = { bank, biz, from, to, tx }
   const JUNK = /^(zakup przy u[żz]yciu karty( - internet)?|p[łl]atno[śs][ćc] kart[ąa]|transakcja kart[ąa]( debetow[ąa])?|operacja kart[ąa]|zakup kart[ąa])[ :,-]*/i;
-  const apiName = q => { const n = String(q.bank || 'Bank'), al = /alior/i.test(n); return q.biz ? al ? 'Alior Business' : 'Firma' : /mbank/i.test(n) ? 'mBank' : al ? 'Alior' : /^zen\b/i.test(n) ? 'ZEN' : n.slice(0, 30); };
+  const apiName = q => { const n = String(q.bank || 'Bank'), al = /alior/i.test(n); return q.biz ? al ? 'Alior Business' : 'Firma' : /mbank/i.test(n) ? 'mBank' : al ? 'Alior' : /^zen\b/i.test(n) ? 'ZEN' : /^pko\b/i.test(n) ? 'PKO BP' : /^velo/i.test(n) ? 'VeloBank' : n.slice(0, 30); };
   function api(q) {
     const name = apiName(q);
     const ops = (q.tx || []).filter(t => t.a > 0).map(t => {
-      const cur = String(t.c || '').toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '', raw = String(t.t || ''), own = !!t.own, isCard = !!t.m || JUNK.test(raw) || /kart|card/i.test(t.k || ''), desc = raw.replace(JUNK, '').replace(/\bdata (transakcji|operacji):? ?[\d.-]+/gi, ' ').replace(/\s+/g, ' ').trim();
+      const cur = String(t.c || '').toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '', raw = String(t.t || ''), own = !!t.own, place = (raw.match(/\bAdres: ?(.+?)(?= (?:Miasto|Kraj|Numer|Data|Oryginalna)\b[^:]*:|$)/i) || [])[1] || '', cash = /bankomat|wyp[łl]ata got|\batm\b/i.test(raw + ' ' + (t.k || '')), isCard = !cash && (!!t.m || JUNK.test(raw) || /kart|card/i.test(t.k || '') || !!place || !t.who && !!R.shopOf(raw)), desc = (cash ? 'Wypłata z bankomatu' : place || raw).replace(JUNK, '').replace(/\bdata (transakcji|operacji):? ?[\d.-]+/gi, ' ').replace(/\s+/g, ' ').trim();
       const who = String(t.who || ''), all = fold([t.k, raw, who].join(' ')); if (own) return { id: t.id, bank: name, d: t.d, amt: t.a, kind: 'own', nm: 'Przelew między swoimi kontami', note: '', key: '@' + R.norm('Przelew między swoimi kontami'), food: false };
       const f = q.biz && !isCard && firm(t, who, raw, name); if (f) return f;
-      return { ...kindOf({ id: t.id, name, d: t.d, amt: t.a, out: t.out, desc: desc || t.k || '', type: fold(t.k), other: who, all, fc, mine: () => false, isCard }), ...(t.m ? { mcc: t.m } : {}) };
+      const o = kindOf({ id: t.id, name, d: t.d, amt: t.a, out: t.out, desc: desc || t.k || '', type: fold(t.k), other: cash ? '' : who, all, fc, mine: () => false, isCard }), P = title(who).split(' ').filter(Boolean);
+      if (o.nm === 'Przelew na telefon' && P.length > 1) { o.nm = `${P[0]} ${P.at(-1)}`.slice(0, 60); o.key = '@' + R.norm(o.nm); }
+      return { ...o, ...(t.m ? { mcc: t.m } : {}) };
     });
     return { name, ops, fx: 0, per: [q.from, q.to] };
   }
