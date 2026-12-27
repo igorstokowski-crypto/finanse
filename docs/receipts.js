@@ -1,6 +1,6 @@
 // Paragony: odczyt e-paragonu JSON, przygotowanie PDF-ów i zdjęć, polecenie dla Claude. Bez stanu aplikacji.
 const Receipts = (() => {
-  const KINDS = ['mięso i ryby', 'nabiał i jajka', 'warzywa i owoce', 'pieczywo', 'gotowe jedzenie', 'słodycze i przekąski', 'napoje', 'alkohol', 'suche i przyprawy', 'chemia i kosmetyki', 'zwierzęta', 'elektronika', 'zdrowie i suplementy', 'dom i ogród', 'ubrania i dodatki', 'sport i auto', 'gry i hobby', 'inne'];
+  const KINDS = ['mięso i ryby', 'nabiał i jajka', 'warzywa i owoce', 'pieczywo', 'gotowe jedzenie', 'słodycze i przekąski', 'napoje', 'alkohol', 'suche i przyprawy', 'chemia i kosmetyki', 'zwierzęta', 'elektronika', 'zdrowie i suplementy', 'dom i ogród', 'ubrania i dodatki', 'sport i auto', 'książki', 'gry planszowe', 'rozrywka', 'hobby i zabawki', 'przesyłki', 'rachunki', 'inne'];
   const PDF = (typeof window !== 'undefined' && window.FIN?.pdf) || 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
   const norm = n => String(n).toLowerCase().replace(/\d+([.,]\d+)?\s*(kg|g|ml|l|szt|x)?\b/g, ' ').replace(/[^\p{L}]+/gu, ' ').trim().slice(0, 60);
   const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;

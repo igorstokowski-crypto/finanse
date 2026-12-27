@@ -392,7 +392,10 @@ wielozbożowy: wielozi*|wielozb*
     ['zdrowie i suplementy', /tablet(ek|ki)|kaps|\btabl\b|syrop|pastyl|witamin|magnez|omega|kolagen|kreatyn|creatine|elektrolit|electro|izoton|isoton|isoactive|activlab|aliness|\bkfd\b|zatoxin|gastrotuss|garda ?max|gardlo|gardla|inhalac|esoxx|schonkost|glyci|citrul|konkret |\bsis go|presoterap|drenaz|kompres|ortoped|poduszka pod szyje|dextro|dekstroz|olej ryb|siarka org|cisnieniomierz|termometr/],
     ['ubrania i dodatki', /skarpet|bokser|spodenk|spodni|shirt|\btank\b|bluza|kurtk|kapelusz|kaszkiet|czapk|szalik|okulary|wkladki|zapietk|klapki|kapcie|sneaker|obuwi|\bbuty|\bpasek|bizuteri|plecak|portfel|rekawic/],
     ['sport i auto', /rower|detk|wentyl|\bopon|\bkask|blotnik|ciezar|samochod|wycieraczk|poler|autosol|hydro flask|\bsaun|hantl|mata do/],
-    ['gry i hobby', /\bgra\b|gra (pc|plan|karc)|klucz aktyw|sapkowski|ksiazk|maskotk|montessori|skyshowtime|bal maskowy|puzzle|\blego|squishmallow|bilet/],
+    ['hobby i zabawki', /maskotk|montessori|bal maskowy|puzzle|\blego|squishmallow|zabawk|\bdna\b/],
+    ['rozrywka', /gra (pc|na pc|ps[45]|xbox|switch)|klucz aktyw|skyshowtime|netflix|spotify|hbo max|disney\+|\bbilet|multikin|kino(wy|we)?\b|koncert|playstation (plus|store)/],
+    ['gry planszowe', /planszow|\bgr[ay] karcian|cudow swiata|\bcatan|\bdixit|carcassonne|splendor|monopoly|scrabble|\buno\b|\bgra\b/],
+    ['książki', /ksiazk|sapkowski|e-?book|audiobook|komiks|\bpowiesc/],
     ['jedzenie', /yerba|miod|oliw[ay] |makaron|spaghetti|ciast|platki ows|kasza|kaszk|nasiona chia|orzech|\bsok\b|\bmaka |skrobia|cukier|ksylitol|erytrytol|pesto|krakers|ptasie|mleczko|\bocet|kurczak|fasol|komosa|ryz |siemie|len miel|kwasek|sol himal|soda ocz|frulove|vegelove|napoj|daktyl|kakao|panettone|pnettone|precelk|brownie|proteinow|rokitnik|kiszon|herbat|przypraw/],
     ['dom i ogród', /plytka|stelaz|siamp|zawor|\bmop|vileda|teleskop|bateria kuch|\bkran\b|prysznic|dafi|dzban|haczyk|gladz|mdf|tasma|szczotka|moskitier|recznik|kubek|patelni|garnek|butelka|kosz na|pojemnik|worki|workow|wentylator|poduszk|do spania|na oczy|na sen|sruby|sedes|welna stal|aerator|marker|pisak|lampa|lampk|wieszak|suszarka na|mocowania|ikea|zaslon|firan|posciel|koldr|narzedz|wiertar|epsom/]
   ];
