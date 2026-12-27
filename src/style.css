@@ -349,3 +349,15 @@ main .pp .sub.kdet{display:grid;gap:14px;margin-bottom:14px;padding:14px 16px;bo
 .two>.plist{align-self:start}
 @media(max-width:600px){main>.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(-1*clamp(16px,3vw,40px));padding:2px clamp(16px,3vw,40px)}main>.chips button{flex:none}}
 .lsh{display:block;margin-top:2px}.lsh b{color:var(--acc);font-weight:600}
+
+/* Kredyt, Emerytura, OKI, Co jeśli, Suplementy: najpierw odpowiedź, ustawienia zwinięte */
+.hero.panel .big:not(.nw){font-size:clamp(32px,5vw,54px)}.pf2{grid-template-columns:repeat(2,minmax(0,1fr))}.pf4{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 18px}@media(max-width:700px){.pf4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hid main .pfig b,.hid main .su b,.hid main .fh small{filter:blur(8px)}
+main .fold{padding:0;gap:0;align-self:start}main .fold .fh{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:none!important;padding:15px 20px;border-radius:20px;color:var(--ink);font-weight:400;white-space:normal}.fh>span{min-width:0}.fh b{font-weight:600}.fh small{display:block;color:var(--mut);font-size:calc(14px*var(--fs,1))}.fh i{font-style:normal;color:var(--mut)}.fb{display:grid;gap:16px;padding:2px 20px 20px}
+.fg{display:grid;gap:14px}@media(min-width:1000px){.fg{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}}
+.yr{width:100%}.yr td:first-child,.yr th:first-child{text-align:left}.yr td{padding-block:10px}
+.simr{display:grid;gap:20px;min-width:0;align-content:start}.simg{display:grid;gap:20px}@media(min-width:1240px){main:has(.simg){max-width:1440px}.simg{grid-template-columns:minmax(330px,390px) minmax(0,1fr);gap:26px;align-items:start}.sims{position:sticky;top:16px}}
+.su{border-top:1px solid var(--line)}.su:first-child{border-top:0}.sul{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center}.sul .sw1{display:grid}main .sul button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:none!important;padding:10px 0;min-height:62px;border-radius:0;color:var(--ink);font-weight:500;white-space:normal}.sul small{display:block;color:var(--mut);font-weight:400;font-size:calc(14px*var(--fs,1))}.sul b{font-weight:600}
+.sud{display:grid;gap:14px;background:var(--field);border-radius:16px;padding:16px;margin:2px 0 14px}.sud .op{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;color:var(--mut)}.form.f3{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.sud input:not([type=checkbox]){background:var(--panel)!important;width:100%}.sud .op input{width:150px!important}@media(min-width:1000px){.sud{max-width:820px}}
+@media(max-width:600px){.steps .li{grid-template-columns:minmax(0,1fr) 44px}.steps .mf{grid-column:1/-1}}
+.sul button>span:first-child{min-width:0;overflow-wrap:anywhere}.sul button .r{flex:none}.sul button{min-width:0}@media(min-width:1000px){.fg:has(>:nth-child(3)){grid-template-columns:repeat(3,minmax(0,1fr))}.fg>.fold:has([aria-expanded=true]){grid-column:1/-1}}

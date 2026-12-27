@@ -29,7 +29,7 @@
 
   // ---------- zapis na urządzeniu ----------
   const idb = new Promise((ok, no) => { const r = indexedDB.open('finanse', 1); r.onupgradeneeded = () => r.result.createObjectStore('fin'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-  const run = async (mode, f) => { const t = (await idb).transaction('fin', mode), q = f(t.objectStore('fin')); return new Promise((ok, no) => { t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
+  const run = async (mode, f) => { const t = (await idb).transaction('fin', mode), q = f(t.objectStore('fin')); if (mode === 'readwrite') t.commit?.(); return new Promise((ok, no) => { t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error); }); };
   const isPic = k => k.startsWith('zdj_'), localRaw = async () => { const [k, v] = await Promise.all([run('readonly', s => s.getAllKeys()), run('readonly', s => s.getAll())]); return Object.fromEntries(k.map((x, i) => [x, v[i]])); }, localAll = async () => Object.fromEntries(Object.entries(await localRaw()).filter(([k]) => !isPic(k)));
   // Zdjęcia do gwarancji: osobne dokumenty „zdj_…”, pobierane dopiero po otwarciu, żeby nie spowalniały startu.
   let pic = { set: (id, s) => run('readwrite', q => q.put(s, 'zdj_' + id)), get: id => run('readonly', q => q.get('zdj_' + id)), del: id => run('readwrite', q => q.delete('zdj_' + id)) };
