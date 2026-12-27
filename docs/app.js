@@ -45,7 +45,7 @@ const normal = j => { const o = Engine.normalize(j); for (const m in o.tx) for (
 let S = Engine.normalize(null), C = null, ready = false, empty = false, db = null, dl = null, ai = null, aiImg = 0;
 const R = Receipts, RF = {}; // RF: pliki czekające na odczyt
 let past = [], next = [];
-const ui = { year: null, mode: 'mies', range: '', dlg: null, fwd: false, sim: {}, loan: 0, open: null, simName: '', fold: {}, sop: {}, rc: [], rz: [], bk: null, st: 'wyglad' };
+const ui = { year: null, mode: 'mies', range: '', dlg: null, fwd: false, sim: {}, loan: 0, open: null, simName: '', fold: {}, sop: {}, rc: [], rz: [], bk: null, st: null };
 const pend = {}, busy = {}; let fail = false;
 // wydatki trzymamy w osobnym dokumencie na każdy miesiąc (tx_2026-12), resztę po jednym na sekcję
 const flat = s => { const o = {}; for (const k of Engine.KEYS) if (k !== 'tx') o[k] = s[k]; for (const m in s.tx) o['tx_' + m] = s.tx[m]; return o; };
@@ -246,7 +246,7 @@ const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q
 const V = {
   zakupy() {
     const on = ZK[ui.zk] ? ui.zk : 'paragony', L = on === 'paragony' && !ui.zp ? receipts() : [];
-    return `<h1>${L.length ? `Zakupy: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}` : 'Zakupy'}</h1><div class="chips">${Object.entries(ZK).map(([k, n]) => act('zk', n, { 'data-v': k, 'aria-pressed': String(k === on) })).join('')}</div>${ZV[on]()}`;
+    return `<h1>${L.length ? `Zakupy: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}` : 'Zakupy'}</h1>${zkTabs(on)}${ZV[on]()}`;
   },
   zapytaj() {
     const L = ui.chat || [], bub = (h, c = 'ai') => `<div class="m ${c}">${h}</div>`, go = ai && S.settings.aiMoney;
@@ -272,9 +272,9 @@ const V = {
       saldo: () => {
         const q = leftNow(), mo = ml(today()).split(' ')[0], over = q.free < -.5, nx = c.byM[M.add(today(), 1)], w = weekNow();
         const fig1 = (l, v, t, a) => `<button type="button" ${a}><span>${l}</span><b class="nw">${v}</b><small>${t}</small></button>`;
-        const top = !q.p ? ['Wydane w ' + mo, q.s, 'Bez planu na ten miesiąc'] : over ? ['Ponad plan w ' + mo, -q.free, q.bills ? 'razem z rachunkami, które czekają' : `wydane ${zl(q.s)}, plan ${zl(q.p)}`] : ['Możesz jeszcze wydać w ' + mo, q.free, q.days > 1 ? `${q.days} ${plur(q.days, 'dzień', 'dni', 'dni')} do końca, po ok. ${zl(Math.floor(q.free / q.days))} dziennie` : 'ostatni dzień miesiąca'];
+        const top = !q.p ? ['Wydane w ' + mo, q.s, 'Bez planu na ten miesiąc'] : over ? ['Ponad plan w ' + mo, -q.free, q.bills ? billSay(q) : `wydane ${zl(q.s)}, plan ${zl(q.p)}`] : ['Możesz jeszcze wydać w ' + mo, q.free, q.days > 1 ? `${q.days} ${plur(q.days, 'dzień', 'dni', 'dni')} do końca, po ok. ${zl(Math.floor(q.free / q.days))} dziennie` : 'ostatni dzień miesiąca'];
         return `<section class="hero panel"><button type="button" class="hmain" data-a="go" data-v="wydatki"><span class="mut">${top[0]}</span><span class="big nw${over && q.p ? ' bad' : ''}">${zl(top[1])}</span><span class="mut">${top[2]}</span></button>
-          ${q.p ? `<div class="wbar"><i role="img" aria-label="Wydane ${Math.round(q.s / q.p * 100)}% planu" style="--w:${Math.min(100, q.s / q.p * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><span>Wydane <b class="nw">${zl(q.s)}</b></span><span class="mut nw">plan ${zl(q.p)}</span></div>${q.bills ? `<p class="mut">Odłożone na rachunki: <b class="nw">${zl(q.bills)}</b></p>` : ''}</div>` : ''}</section>
+          ${q.p ? `<div class="wbar"><i role="img" aria-label="Wydane ${Math.round(q.s / q.p * 100)}% planu" style="--w:${Math.min(100, q.s / q.p * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><span>Wydane <b class="nw">${zl(q.s)}</b></span><span class="mut nw">plan ${zl(q.p)}</span></div>${q.bills && !over ? `<p class="mut">Odłożone na rachunki: <b class="nw">${zl(q.bills)}</b></p>` : ''}</div>` : ''}</section>
           ${W ? '' : quick}<section class="hfig">${fig1(S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze', zl(c.nowEnd), 'na kontach', 'data-a="go" data-v="majatek"')}${fig1('Ten tydzień', zl(w[0]), `zeszły: <span class="nw">${zl(w[1])}</span>`, 'data-a="go" data-v="wydatki"')}${nx ? fig1(`W ${ml(nx.m).split(' ')[0]} w planie`, `<span class="nw ${nx.net < 0 ? 'bad' : ''}">${sg(nx.net)} zł</span>`, 'po wszystkich opłatach', `data-a="month" data-v="${nx.m}"`) : ''}</section>`;
       },
       wykres: () => `<section class="panel"><div class="head"><h2>Saldo w planie</h2>${seg('range', RANGES, ui.range || '60')}</div>
@@ -287,7 +287,7 @@ const V = {
     };
     return `${late ? `<div class="note"><span><b>${cap(mn(c.start))} już minął.</b> Wpisz stan kont i przejdź do kolejnego miesiąca.</span>${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>` : ''}
     ${neg ? `<div class="note warn"><span><b>W ${ml(neg.m)} zabraknie ${zl(-neg.bal)}.</b></span>${act('month', 'Pokaż miesiąc', { 'data-v': neg.m })}</div>` : low ? `<div class="note warn"><span><b>W ${ml(low.m)} saldo spada poniżej poduszki</b> (${zl(low.bal)} przy progu ${zl(cu)}).</span>${act('month', 'Pokaż miesiąc', { 'data-v': low.m })}</div>` : ''}
-${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<div class="row wact">${rcBtns('', 'cam')}${bkBtn('', 'up')}</div>` : ''}${L.includes('miesiac') ? nextPanel() + owePanel() : ''}${L.includes('skarb') ? P.skarb() : ''}`, main = L.filter(k => k !== 'skarb').map(k => P[k]?.() || '').join(''); return side && main ? `<div class="wyd st"><div class="w2">${main}</div><div class="w1">${side}</div></div>` : main + side; })() : panels().map(k => P[k]?.() || '').join('')}`;
+${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<div class="row wact">${rcBtns('', 'cam')}${bkBtn('', 'up')}</div>` : ''}${L.includes('miesiac') ? nextPanel() + owePanel() : ''}${L.includes('skarb') ? P.skarb() : ''}`, main = L.filter(k => k !== 'skarb').map(k => P[k]?.() || '').join(''); return side && main ? `<div class="wyd st"><div class="w2">${main}</div><div class="w1">${side}</div></div>` : main + side; })() : panels().map(k => P[k]?.() || '').join('')}`;
   },
 
   wydatki(c) {
@@ -295,13 +295,13 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
     const rng = ui.pr, q = Insights.fold(ui.wq || ''), cat = ui.wc, t = rng ? okMons(rng).flatMap(k => txs(k)).filter(x => okIn(x.d, rng)) : txs(m), by = L => [...L].sort((a, b) => a[0].d < b[0].d ? 1 : a[0].d > b[0].d ? -1 : 0);
     // szukanie idzie przez wszystkie miesiące, filtr kategorii tylko przez wybrany
     const hits = joinTx(q ? by(Object.keys(S.tx).flatMap(k => txs(k).filter(x => okIn(x.d, rng) && txHit(x, q)).map(x => [x, k]))) : by([...t].reverse().filter(x => cat == null || txCat(x) === cat).map(x => ui.wk ? part(x, ui.wk) : x).filter(Boolean).map(x => [x, x.d.slice(0, 7)])));
-    const [sm, rest] = q || cat != null ? [[], hits] : smallG(hits), days = [...new Set(rest.map(x => x[0].d))], few = !q && cat == null && !ui.txAll, dshow = few ? days.filter((d, i) => i < 3 || rest.filter(x => x[0].d > d).length < 14) : days.slice(0, q ? 60 : rng ? ui.rn || 60 : 99), tip = tips(), tot = zl(sum(hits, x => x[0].amt)), w3 = (m === today() ? bqNote() : '') + webNote() + (n => n ? `<div class="note"><span><b>${n === 1 ? 'Jeden zakup wygląda' : `${n} ${plur(n, 'zakup wygląda', 'zakupy wyglądają', 'zakupów wygląda')}`} na zapisany dwa razy.</b></span>${act('dlg', 'Sprawdź', { 'data-v': 'dups' })}</div>` : '')(dupPairs().length) + owePanel() + todoPanel(m, WIDE.matches ? 0 : 3), tipH = `${m === today() ? zdNote() || spNote() : ''}${tip.map(z => `<div class="note"><span><b>${esc(z.i.name)}: zwykle ${n0(z.avg)}, w planie ${n0(z.plan)}.</b><small class="mut" style="display:block">średnia z ${z.n} ${plur(z.n, 'miesiąca', 'miesięcy', 'miesięcy')}, zmiana od następnego</small></span>${act('tip', 'Wpisz ' + n0(z.avg), { 'data-v': z.i.id, 'data-i': z.avg })}</div>`).join('')}`;
+    const [sm, rest] = q || cat != null ? [[], hits] : smallG(hits), days = [...new Set(rest.map(x => x[0].d))], few = !q && cat == null && !ui.txAll, dshow = few ? days.filter((d, i) => i < 3 || rest.filter(x => x[0].d > d).length < 14) : days.slice(0, q ? 60 : rng ? ui.rn || 60 : 99), tot = zl(sum(hits, x => x[0].amt)), w3 = owePanel() + todoPanel(m, WIDE.matches ? 0 : 3);
     return `${rng ? `<div class="mnav rng"><h1>${okBtn('pr')}</h1>${act('okset', 'Wróć do miesiąca', { 'data-f': 'pr', 'data-k': '' }, 'gh')}</div>${rng.n ? `<p class="mut rsp">${okSpan(rng)}</p>` : ''}` : monthNav(m, lo, M.add(now, 1), 1)}
-    <div class="wyd"><div class="w1">${rng ? rangePanel(rng) : spendPanel(m)}<div class="row wact">${rcBtns('', 'cam')}${bkBtn('', 'up')}${FIN?.mail?.can() ? act('mail', ico('mail') + 'Gmail') : ''}</div>${rcWait()}${WIDE.matches ? tipH + w3 : ''}</div>
-    <section class="w2"><input id="wq" type="search" data-ui="wq" data-live="1" value="${esc(ui.wq || '')}" placeholder="Szukaj sklepu, produktu albo kwoty" aria-label="Szukaj w wydatkach">
+    <div class="wyd"><div class="w1">${WIDE.matches ? chkLine() : ''}${rng ? rangePanel(rng) : spendPanel(m)}${WIDE.matches ? `<div class="row wact">${wAdd()}</div>` : ''}${rcWait()}${WIDE.matches ? w3 : ''}</div>
+    <section class="w2"><div class="wsr"><input id="wq" type="search" data-ui="wq" data-live="1" value="${esc(ui.wq || '')}" placeholder="Szukaj sklepu, produktu albo kwoty" aria-label="Szukaj w wydatkach">${WIDE.matches ? '' : act('tx', ico('plus'), { 'aria-label': 'Dodaj wydatek' }, 'pri ic')}</div>
       ${q ? `<p class="mut" role="status">${hits.length ? `${hits.length} ${plur(hits.length, 'wydatek', 'wydatki', 'wydatków')} ${rng ? 'z wybranego okresu' : 'ze wszystkich miesięcy'}, razem ${tot}` : 'Nic nie pasuje.'}</p>` : cat != null ? `<div class="row sp wfil"><span><b>${esc(ui.wk || (cat === '' ? 'Poza planem' : catName(cat)))}</b>, ${hits.length} ${ui.wk ? plur(hits.length, 'zakup', 'zakupy', 'zakupów') : plur(hits.length, 'wydatek', 'wydatki', 'wydatków')}, ${tot}</span>${act('wall', 'Pokaż wszystko')}</div>` : ''}
       ${days.length || sm.length ? `<div class="txs">${smallRows(sm)}${byDay(rest, dshow, q, TAB.matches)}</div>${days.length > dshow.length && !q && !few ? `<div>${act('rmore', 'Pokaż starsze')}</div>` : ''}${days.length > dshow.length && !q && few || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż ${rng ? 'cały okres' : 'cały miesiąc'} (${hits.length})`)}</div>` : ''}` : q || cat != null ? '' : `<p class="mut">Nic nie zapisane w tym ${rng ? 'okresie' : 'miesiącu'}.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section>
-    ${WIDE.matches ? '' : `<div class="rows">${tipH}${w3}</div>`}</div>`;
+    ${WIDE.matches ? '' : `<div class="rows">${w3}</div>`}</div>`;
   },
 
   podsumowanie(c) {
@@ -476,9 +476,14 @@ ${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('saldo') ? `<
       przyp: () => `<section class="panel"><h2>Co pokazywać na liście</h2><label class="sw">${sw(p + 'remZus', 'ZUS, podatek i VAT')}Terminy ZUS, podatku i VAT</label><label class="sw">${sw(p + 'remInv', 'Faktury')}Wystawienie faktury dla każdej umowy</label><p class="sm mut">Rachunki włączysz lub wyłączysz przy każdej pozycji w Budżecie. Własne przypomnienia dodasz na liście „Do zrobienia”.</p></section>`,
       dane: () => `${FIN ? FIN.panel() + (FIN.lock?.() || '') : ''}${kopPanel()}<section class="panel"><h2>Kopia w pliku i eksport</h2><p class="mut">Dane zapisują się same i są dostępne na każdym urządzeniu, na którym zalogujesz się do ${FIN ? 'aplikacji' : 'Claude'}.</p><div class="row">${dl ? act('json', 'Pobierz kopię', {}, 'pri') + act('csv', 'Plan do Excela (CSV)') + act('csvtx', 'Wydatki do Excela (CSV)') : '<span class="sm mut">Pobieranie plików jest tu niedostępne.</span>'}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}<p class="sm mut">Wczytanie zastępuje obecne dane. Możesz to cofnąć strzałką u góry.</p></section>`
     };
+    const TS = { wyglad: 'motyw, wielkość tekstu, widoczne zakładki', start: 'co pokazywać na pierwszym ekranie', plan: 'miesiące, poduszka, założenia na lata', wydatki: 'zasady sklepów, zwroty, Gemini', przyp: 'terminy i powiadomienia', dane: 'konto, blokada, kopie' };
+    if (!WIDE.matches) return T[ui.st] ? `<div class="stb">${act('stab', '‹ Ustawienia', { 'data-v': '' }, 'gh')}</div><h1>${T[on]}</h1>${B[on]()}` : `<h1>Ustawienia</h1><section class="panel more">${Object.entries(T).map(([k, t]) => `<button type="button" data-a="stab" data-v="${k}"><span>${t}<small>${TS[k]}</small></span></button>`).join('')}</section>`;
     return `<h1>Ustawienia</h1>${seg('stab', Object.entries(T), on)}${B[on]()}`;
   },
-  wiecej: () => `<h1>Więcej</h1><section class="panel more">${NAV.wiecej[1].filter(shown('')).map(k => `<a href="#${k}">${ico(k)}${VIEWS[k]}</a>`).join('')}</section>`
+  wiecej: c => {
+    const m = M.add(today() > c.start ? today() : c.start, 1), sp = S.supplements.filter(x => !x.off), T = { zapytaj: 'np. ile poszło na kawę od października', firma: S.contracts.length ? `<span class="nw">${zl(c.firm.get(m).net)}</span> na rękę w ${ml(m).split(' ')[0]}` : 'umowy, ZUS, podatek i VAT', suplementy: sp.length ? `<span class="nw">${zl(sum(sp, Engine.dayCost) * 30)}</span> na miesiąc` : 'co bierzesz i kiedy się skończy', ustawienia: 'wygląd, zasady, kopie' };
+    return `<h1>Więcej</h1><section class="panel more">${NAV.wiecej[1].filter(shown('')).map(k => `<a href="#${k}">${ico(k)}<span>${VIEWS[k]}<small>${T[k]}</small></span></a>`).join('')}</section>`;
+  }
 };
 
 // ---------- wydatki i lista miesiąca ----------
@@ -499,7 +504,7 @@ function spentNow(m) { const r = planRow(m); return { p: sum(calc().items.filter
 const TONES = ['#a8e08f', '#ff9f91', '#ffd479', '#9fc3ff', '#d9b3ff', '#8fe0d6', '#ffb87a', '#f5a8cf'];
 const BRAND = { zabka: 0, kaufland: 1, biedronka: 2, lidl: 3, auchan: 6, carrefour: 5, castorama: 4 };
 // własna nazwa sklepu tylko do wyświetlania; w danych zostaje ta z banku, żeby dopasowanie dalej działało
-const shKey = n => '@' + R.norm(Bank.shop(n || '')), shn = n => n && S.settings.nz?.[shKey(n)] || n;
+const shKey = n => '@' + R.norm(Bank.shop(n || '')), shn = n => n && S.settings.nz?.[shKey(n)] || (/^(transakcja [\d ]+[.,]\d\d |https?:|(blik - )?p[łl]atno[śs][ćc] (w internecie|blik))/i.test(n || '') ? Bank.shop(n) : n);
 const mono = x => { const n = (shn(x.shop) || x.note || catName(x.cat)).trim(), h = [...Bank.fold(n)].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); return `<i class="mono" style="--c:${TONES[BRAND[Bank.fold(n)] ?? ((h ^ h >>> 9) >>> 0) % TONES.length]}" aria-hidden="true">${esc([...n][0]?.toUpperCase() || '?')}</i>`; };
 // komputer: lista po lewej, szczegóły i stan budżetu stale po prawej
 const WIDE = matchMedia('(min-width:1000px)'), TAB = matchMedia('(min-width:1240px)'); for (const q of [WIDE, TAB]) q.addEventListener('change', () => ready && render());
@@ -541,6 +546,8 @@ function lastPanel() {
   return `<section class="feedl"><div class="head"><h2>Ostatnie wydatki</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="txs"><div class="card list">${L.map(([x, m]) => txRow(x, m, 1, '', 0)).join('')}</div></div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
 }
 // ile zostało na życie: plan minus wydane i minus rachunki, które jeszcze nie przyszły
+// ta sama liczba na Starcie, we Wpisach i w Podsumowaniu: plan minus wydane minus rachunki, które czekają
+const billSay = q => `razem z ${zl(q.bills)} na rachunki, które czekają`;
 function leftNow() {
   const m = today(), r = planRow(m), T = txs(m), q = spentNow(m), bills = sum(calc().items.filter(i => i.type !== 'in' && !i.jar && !daily(i) && r.v[i.id] > 0 && !T.some(x => x.cat === i.id)), i => r.v[i.id]);
   return { ...q, bills, free: q.p - q.s - bills, days: dim(m) - new Date().getDate() + 1 };
@@ -578,15 +585,15 @@ function kindMonths(m) {
 function spendPanel(m) {
   const r = planRow(m), now = today(), known = new Set(calc().items.map(i => i.id));
   const rows = calc().items.filter(i => i.type !== 'in' && !i.jar).map(i => ({ i, p: r.v[i.id] || 0, s: spent(m, i.id) })).filter(q => q.p > 0 || q.s).sort((a, b) => daily(b.i) - daily(a.i) || (b.s > 0) - (a.s > 0) || b.p - a.p);
-  const off = sum(txs(m).filter(x => !known.has(x.cat)), x => x.amt), left = m === now ? dim(m) - new Date().getDate() + 1 : 0, tp = sum(rows, q => q.p), jr = sum(txs(m).filter(x => isJar(x.cat) && known.has(x.cat)), x => x.amt), ts = sum(txs(m), x => x.amt) - jr, over = ts > tp + .5;
+  const off = sum(txs(m).filter(x => !known.has(x.cat)), x => x.amt), left = m === now ? dim(m) - new Date().getDate() + 1 : 0, tp = sum(rows, q => q.p), jr = sum(txs(m).filter(x => isJar(x.cat) && known.has(x.cat)), x => x.amt), ts = sum(txs(m), x => x.amt) - jr, ln = m === now ? leftNow() : { free: tp - ts, bills: 0 }, over = ln.free < -.5;
   const say = ({ i, p, s }) => s > p + .5 ? `<span class="bad">${n0(s - p)} ponad plan</span>` : `zostało ${n0(p - s)}${left > 1 && daily(i) && !i.x.link && !i.x.kd && p - s >= left ? `, po ${n0(Math.floor((p - s) / left))} dziennie` : ''}`;
   const use = rows.filter(q => q.s || daily(q.i)), rest = rows.length - use.length, shown = ui.spAll || !use.length ? rows : use, pick = k => `data-a="wcat" data-v="${esc(k)}" aria-pressed="${ui.wc === k && !ui.wk}"`;
   const sub = q => { const z = kinds(m, q.i.id); if (!z) return ''; const mx = z.L.reduce((a, g) => Math.max(a, g[1]), 1), all = ui.fold.jd || z.L.length < 7, V = all ? z.L : z.L.slice(0, 5); return `<div class="kgr">${V.map(([g, a]) => bar(`${g}${g === 'Zwykłe zakupy' ? `<small>${z.b.slice(0, 3).map(([k, v]) => `${k} ${n0(v)}`).join(', ')}</small>` : ''}`, n0(a), a / mx * 100, 'var(--c2)', `data-a="wkind" data-v="${esc(g)}" data-c="${esc(q.i.id)}" aria-pressed="${ui.wk === g && ui.wc === q.i.id}"`)).join('')}${z.L.length < 7 ? '' : act('fold', all ? 'Pokaż mniej' : `Pokaż resztę (${z.L.length - 5})`, { 'data-v': 'jd', 'aria-expanded': String(all) }, 'gh')}</div>`; };
   const open = WIDE.matches || ui.wo;
   return `<section class="panel wsum${open ? '' : ' cut'}"><div><p class="mut">Wydane</p><p class="wbig nw">${zl(ts + jr)}</p></div>
-    ${tp ? `<div class="wbar"><i role="img" aria-label="${Math.round(ts / tp * 100)}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(ts - tp)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(tp - ts)}`}</b><span class="mut nw">plan ${zl(tp)}</span></div></div>` : ''}
+    ${tp ? `<div class="wbar"><i role="img" aria-label="${Math.round(ts / tp * 100)}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(-ln.free)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(ln.free)}`}</b><span class="mut nw">plan ${zl(tp)}</span></div>${ln.bills ? `<small class="mut">${over ? billSay(ln) : `po odłożeniu ${zl(ln.bills)} na rachunki`}</small>` : ''}</div>` : ''}
     ${!open ? '' : shown.length || off || jr ? `<div class="bars">${shown.map(q => bar(`<b>${esc(q.i.name)}</b><small>${q.p ? say(q) : 'bez planu'}</small>`, `<b>${n0(q.s)}</b>${q.p ? ` <span class="mut">z ${n0(q.p)}</span>` : ''}`, q.p ? q.s / q.p * 100 : 100, !q.p ? 'var(--c3)' : q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', pick(q.i.id)) + sub(q)).join('')}${off ? bar('<b>Poza planem</b>', `<b>${n0(off)}</b>`, 100, 'var(--c4)', pick('')) : ''}${jr ? bar('<b>Ze skarbonek</b><small>nie obciąża budżetu</small>', `<b>${n0(jr)}</b>`, 100, 'var(--c2)') : ''}</div>` : '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>'}
-    ${open && kindMonths(m) ? `<div>${act('kmopen', 'Porównaj miesiące', {}, 'gh')}</div>` : ''}${WIDE.matches ? '' : act('wopen', ui.wo ? 'Zwiń ▴' : 'Na co poszło ▾', { 'aria-expanded': String(!!ui.wo) }, 'gh')}${open && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}</section>`;
+    ${open && kindMonths(m) ? `<div>${act('kmopen', 'Porównaj miesiące', {}, 'gh')}</div>` : ''}${WIDE.matches ? '' : `<div class="row sp wft">${act('wopen', ui.wo ? 'Zwiń ▴' : 'Na co poszło ▾', { 'aria-expanded': String(!!ui.wo) }, 'gh')}${chkBtn()}</div>`}${open && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}</section>`;
 }
 
 // ---------- skarbonki ----------
@@ -716,7 +723,7 @@ function fixedAll() {
 const PERN = { 1: 'co miesiąc', 2: 'co 2 miesiące', 3: 'co kwartał', 6: 'co pół roku', 12: 'co rok' };
 const missing = m => Insights.gaps(S.banks, m, iso()).map(g => `${g.b}: brak wyciągu ${g.all ? 'za ' + mn(m) : g.solid && g.from !== g.to ? `od ${dg(g.from)} do ${dg(g.to)}` : g.from === g.to ? 'za ' + dg(g.from) : 'za część miesiąca'}`);
 function alerts() {
-  const L = [bqNote()].filter(Boolean), pm = M.add(today(), -1), up = fixedAll().auto.filter(q => q.up > .01 && !q.gone && dd(q.last, iso()) <= 35);
+  const L = [bqWarn()].filter(Boolean), pm = M.add(today(), -1), up = fixedAll().auto.filter(q => q.up > .01 && !q.gone && dd(q.last, iso()) <= 35);
   if (new Date().getDate() <= 7 && txs(pm).length) L.push(`<div class="note"><span><b>${cap(MN[M.mon(pm) - 1])} za Tobą.</b> Wydane ${zl(sum(txs(pm), x => x.amt))}.</span>${act('sumgo', 'Zobacz podsumowanie', { 'data-v': pm })}</div>`);
   for (const q of up.slice(0, 2)) L.push(`<div class="note"><span><b>Droższa opłata: ${esc(q.name)}.</b> Było ${nf2.format(q.was)}, jest ${nf2.format(q.amt)} zł.</span>${act('sumgo', 'Stałe opłaty', { 'data-v': '' })}</div>`);
   return L.join('');
@@ -726,11 +733,13 @@ const SUM = {
     const now = today(), keys = Object.keys(S.tx).filter(m => S.tx[m].length).sort(), lo = [keys[0] || now, now].sort()[0], m = ui.wm && ui.wm >= lo && ui.wm <= now ? ui.wm : now, pm = M.add(m, -1), cur = m === now, lim = cur ? new Date().getDate() : 31;
     const t = txs(m), p = txs(pm).filter(x => +x.d.slice(8) <= lim), out = sum(t, x => x.amt), po = sum(p, x => x.amt), [inn, src] = income(m), r = planRow(m), plan = r.out + r.ret - jarIn(r), bud = out - sum(t.filter(x => isJar(x.cat) && item(x.cat)), x => x.amt);
     const by = L => { const o = {}; for (const x of L) { const k = item(x.cat) ? x.cat : ''; o[k] = (o[k] || 0) + x.amt; } return o; }, A = by(t), B = by(p), ch = p.length ? [...new Set([...Object.keys(A), ...Object.keys(B)])].map(k => [k, (A[k] || 0) - (B[k] || 0)]).filter(q => Math.abs(q[1]) >= 5).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7) : [], mx = Math.max(1, ...ch.map(q => Math.abs(q[1])));
+    // bez wpływów z firmy porównanie z przychodem nic by nie mówiło
+    const noF = S.incm[m] == null && src === 'z wyciągów' && !Firm.earned(S.firm, m) && c.firm?.cash?.(m) > 0, lf = cur ? leftNow().free : plan - bud;
     const over = Object.keys(A).filter(k => k && !isJar(k) && A[k] > (r.v[k] || 0) + .5).map(k => [k, A[k], r.v[k] || 0]).sort((a, b) => b[1] - b[2] - a[1] + a[2]), big = Object.values(t.reduce((o, x) => { const k = x.rid || x.id; (o[k] ||= { n: txName(x), d: x.d, a: 0 }).a += x.amt; return o; }, {})).sort((a, b) => b.a - a.a).slice(0, 5);
     const ms6 = Array.from({ length: 6 }, (_, i) => M.add(m, i - 5)).filter(q => txs(q).length), top = Math.max(1, ...ms6.map(q => sum(txs(q), x => x.amt))), miss = [...missing(m), ...(p.length ? missing(pm) : [])], cmp = cur ? `do ${lim} ${GEN[M.mon(pm) - 1]}` : `w ${ml(pm)}`;
     return `${monthNav(m, lo, now)}${tabs}
     ${!t.length ? `<section class="panel"><p class="mut">Nie ma jeszcze wydatków z tego miesiąca.</p><div class="row">${rcBtns()}${bkBtn()}</div></section>` : ''}
-    <section class="figs">${inn ? fig('Weszło', zl(inn), src) : ''}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${!inn ? '' : fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > 0 ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(bud > plan ? 'Ponad plan' : 'Do planu brakuje', zl(Math.abs(plan - bud)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : ''), bud > plan)}</section>
+    <section class="figs">${inn ? fig('Weszło', zl(inn), noF ? 'brakuje wpływów z firmy' : src) : ''}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${!inn || noF ? '' : fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > out ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(lf < 0 ? 'Ponad plan' : cur ? 'Możesz jeszcze wydać' : 'Do planu brakuje', zl(Math.abs(lf)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : '') + (cur && leftNow().bills ? `, ${lf < 0 ? 'razem z' : 'po odłożeniu'} ${n0(leftNow().bills)} na rachunki` : ''), lf < 0)}</section>
     ${kindMonths(m)}
     ${miss.length ? `<div class="note"><span><b>Dane mogą być niepełne.</b> ${miss.map(esc).join('. ')}.</span></div>` : ''}
     <div class="two"><div class="rows">${over.length ? `<section class="panel"><h2>Ponad plan</h2><div class="bars">${over.map(([k, a, b]) => bar(`${esc(catName(k))}: <span class="nw">${n0(a)} z ${n0(b)}</span>`, `<span class="bad">+${n0(a - b)}</span>`, 100, 'var(--bad)')).join('')}</div></section>` : ''}
@@ -841,6 +850,7 @@ function giftPanel() {
   if (!L.length) return ''; L.sort((a, b) => a.d < b.d ? 1 : -1); const by = {}; for (const q of L) (by[q.w] ||= []).push(q);
   return `<section class="panel"><div class="head"><h2>Prezenty</h2><span class="mut nw">w ${y}: <b>${zl(sum(L.filter(q => q.d.startsWith(y)), q => q.a))}</b></span></div>${Object.entries(by).map(([w, G]) => `<div><div class="row sp gh1"><b>${esc(w === '1' ? 'Bez imienia' : w)}</b><b class="nw">${zl(sum(G, q => q.a))}</b></div>${G.map(q => `<div class="row sp"><button type="button" class="ln" data-a="propen" data-k="${esc(q.k)}">${esc(q.n)}</button><span class="nw">${nf2.format(q.a)}</span></div>`).join('')}</div>`).join('')}</section>`;
 }
+const zkTabs = on => { const b = L => L.map(k => act('zk', ZK[k], { 'data-v': k, 'aria-pressed': String(k === on) })).join(''), A1 = ['paragony', 'produkty', 'lista'], A2 = Object.keys(ZK).filter(k => !A1.includes(k)), op = ui.zkm || A2.includes(on); return WIDE.matches ? `<div class="chips">${b(Object.keys(ZK))}</div>` : `<div class="chips zkt">${b(A1)}${act('zkm', op ? 'Mniej ▴' : 'Więcej ▾', { 'aria-expanded': String(!!op), disabled: A2.includes(on) })}${op ? b(A2) : ''}</div>`; };
 const ZK = { paragony: 'Paragony', produkty: 'Produkty', koszyk: 'Gdzie taniej', lista: 'Lista', ubrania: 'Ubrania', gwarancje: 'Sprzęt i prezenty' };
 const bName = g => { if (!Slownik.type(g.n)) return cap([g.t, g.m].filter(Boolean).join(' ')); const m = Slownik.read(g.n).m, [h, ...x] = Slownik.label(g.n).split(', '); return [g.m || !m ? h : h.replace(' ' + m, ''), ...x.filter(z => !/^\d[\d,]* (g|kg|ml|l|szt\.)$/.test(z))].join(' ').replace(/ (klinek|kostka|plastry|śwież\S+|UHT|wysokobiałkow\S+|ściółkow\S+|rosołow\S+|saszetka|krojon\S+)(?= |$)/g, ''); }
 // koszyk w dwóch sklepach: wybranych w „Gdzie taniej”, a bez wyboru w tych, w których zostaje najwięcej
@@ -888,13 +898,13 @@ function pLine({ pts, unit }) {
 }
 const ZV = {
   paragony() {
-    const rng = ui.zp, L = receipts().filter(g => okIn(g.d, rng)), q = Insights.fold(ui.zq || ''), hit = l => q && Insights.fold(l.n).includes(q), P27 = L.filter(g => g.d >= PAY0), pc = { ok: 0, no: 0, wait: 0 }, pay = P27.length && ui.zpay || '', all = L.filter(g => (!pay || payOf(g) === pay) && (!q || Insights.fold(g.shop).includes(q) || g.it.some(hit))), n = ui.zn || 60, sh = {}, miss = noRc();
+    const rng = ui.zp, L = receipts().filter(g => okIn(g.d, rng)), q = Insights.fold(ui.zq || ''), hit = l => q && Insights.fold(l.n).includes(q), P27 = L.filter(g => g.d >= PAY0), pc = { ok: 0, no: 0, wait: 0 }, pay = P27.length && ui.zpay || '', all = L.filter(g => (!pay || payOf(g) === pay) && (!q || Insights.fold(g.shop).includes(q) || g.it.some(hit))), n = ui.zn || 60, sh = {};
     if (!L.length && rng) return `<div class="row">${okBtn('zp')}</div><p class="mut">W tym okresie nie ma paragonów.</p>`;
     if (!L.length) return `${rcWait()}<section class="panel"><p>Tu zbiorą się wszystkie paragony razem z produktami.</p><div class="row">${rcBtns()}</div></section>`;
     P27.forEach(g => pc[payOf(g)]++);
     L.forEach(g => { const s = sh[g.shop] ||= [0, 0]; s[0] += g.sum; s[1]++; }); const top5 = Object.entries(sh).sort((a, b) => b[1][0] - a[1][0]).slice(0, 5), found = q ? all.flatMap(g => g.it.filter(hit)) : [];
     const W = WIDE.matches, cur = W && (all.find(g => g.k === ui.zo) || all[0]); let mon = ''; const head = g => { const m = g.d.slice(0, 7); if (m === mon) return ''; mon = m; const t = all.filter(q => q.d.startsWith(m)); return `<div class="row sp zm"><b>${cap(mn(m))}</b><span class="mut nw">${t.length} ${plur(t.length, 'paragon', 'paragony', 'paragonów')}, ${zl(sum(t, q => q.sum))}</span></div>`; };
-    return `<div class="row">${okBtn('zp')}${rcBtns()}</div>${rcWait()}${(h => h ? `<section class="panel inbx">${h}</section>` : '')(q || rng ? '' : [webLine(), zLine(L), netLine(), miss ? `<div class="ib"><span><b>Bez paragonu: ${miss.n} ${plur(miss.n, 'zakup', 'zakupy', 'zakupów')}</b>${ui.zmiss ? `<br>${miss.by.map(([s, k, v, d]) => `${s}: ${k} na ${zl(v)}, od ${dg(d)}`).join('<br>')}<br><span class="mut">W rozszerzeniu ustaw „Pobieraj od” na ${dg(miss.from)} ${miss.from.slice(0, 4)}. Zapisane już paragony pominę.</span>` : '<small>z wyciągu z banku</small>'}</span>${act('zmiss', ui.zmiss ? 'Zwiń' : 'Pokaż', { 'aria-expanded': String(!!ui.zmiss) })}</div>` : ''].join(''))}${W ? '<div class="spl">' : ''}<section class="panel"><input id="zq" type="search" data-live="1" data-ui="zq" value="${esc(ui.zq || '')}" placeholder="Szukaj sklepu lub produktu" aria-label="Szukaj sklepu lub produktu">${rng && !q ? `<p class="mut">${okSpan(rng)}: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}, <b class="nw">${zl(sum(L, g => g.sum))}</b>${(z => z > .5 ? `, wróciło ${zl(z)}` : '')(sum(L, g => g.zw || 0))}.</p>` : ''}
+    return `<div class="row zbar">${okBtn('zp')}${rcBtns()}${chkBtn(W ? undefined : 'Sprawdź')}</div>${rcWait()}${(h => h ? `<section class="inbx">${h}</section>` : '')(q || rng ? '' : zFigs(L))}${W ? '<div class="spl">' : ''}<section class="panel"><input id="zq" type="search" data-live="1" data-ui="zq" value="${esc(ui.zq || '')}" placeholder="Szukaj sklepu lub produktu" aria-label="Szukaj sklepu lub produktu">${rng && !q ? `<p class="mut">${okSpan(rng)}: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}, <b class="nw">${zl(sum(L, g => g.sum))}</b>${(z => z > .5 ? `, wróciło ${zl(z)}` : '')(sum(L, g => g.zw || 0))}.</p>` : ''}
     ${P27.length ? `<div class="chips pay">${[['', 'Wszystkie'], ...Object.entries(PAYT).filter(([k]) => pc[k] || pay === k).map(([k, t]) => [k, `${cap(t)}: ${pc[k]}`])].map(([k, t]) => act('zpay', t, { 'data-v': k, 'aria-pressed': String(pay === k) })).join('')}</div>` : ''}
     ${q ? `<p class="mut">${all.length} ${plur(all.length, 'paragon', 'paragony', 'paragonów')}${found.length ? `, znalezione produkty razem ${nf2.format(sum(found, l => l.a))} zł` : ''}.</p>` : ''}
     <div>${all.slice(0, n).map(g => { const op = W ? cur === g : ui.zo === g.k, show = op && !W ? g.it : g.it.filter(hit); return `${head(g)}<div class="pr${op && W ? ' on' : ''}"><button type="button" data-a="zo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(shn(g.shop))}<small>${dg(g.d)}, ${g.it.length} ${plur(g.it.length, 'pozycja', 'pozycje', 'pozycji')}${payOf(g) ? `, <span class="py ${payOf(g)}">${PAYT[payOf(g)]}</span>` : ''}${g.fx ? `, ${fxT(g.fx)}` : ''}</small></button><span class="r nw"><b>${nf2.format(g.sum)}</b>${g.zw ? `<small>zwrot ${nf2.format(g.zw)}</small>` : g.z?.w ? `<small>czeka zwrot ${nf2.format(g.z.w)}</small>` : g.sum - g.my > .005 ? `<small>moje ${nf2.format(g.my)}</small>` : ''}</span>${show.length || op && !W ? `<div class="sub">${rcL(show)}${op && !W ? rcB(g) : ''}</div>` : ''}</div>`; }).join('') || '<p class="mut">Nic nie pasuje.</p>'}</div>
@@ -1051,15 +1061,25 @@ function zSumUp(L) {
   const W = L.filter(g => g.z?.w), wk = new Set(W.map(g => g.k)), H = zMan().filter(r => !r.k || !wk.has(r.k)), y = iso().slice(0, 4), R1 = L.filter(g => g.zw > .005 && g.d.startsWith(y)); return { W, H, y, R1, n: W.length + H.length, a: R.r2(sum(W, g => g.z.w) + sum(H, r => +r.amt || 0)) };
 }
 // jedna linijka nad listą paragonów, szczegóły w oknie
-const zLine = L => { const z = zSumUp(L), t = zTerm().filter(g => !g.ok); return (t.length ? `<div class="ib"><span><b>Możesz jeszcze oddać: ${t.length} ${plur(t.length, 'zakup', 'zakupy', 'zakupów')}</b><small>najbliższy termin ${dg(t[0].end)}, ${leftSay(t[0].left)}</small></span>${act('dlg', 'Zobacz', { 'data-v': 'zter' })}</div>` : '') + (z.n || z.R1.length ? `<div class="ib"><span><b>Zwroty</b><small>${z.n ? `czeka ${z.n} na ${zl(z.a)}` : `w ${z.y} oddali Ci ${zl(sum(z.R1, g => g.zw))}`}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>` : ''); };
+const zLine = () => { const t = zTerm().filter(g => !g.ok); return t.length ? `<div class="ib"><span><b>Możesz jeszcze oddać: ${t.length} ${plur(t.length, 'zakup', 'zakupy', 'zakupów')}</b><small>najbliższy termin ${dg(t[0].end)}, ${leftSay(t[0].left)}</small></span>${act('dlg', 'Zobacz', { 'data-v': 'zter' })}</div>` : ''; };
 // ile naprawdę kosztują zakupy w sieci: zapłacone, oddane i to, co zostało; rachunki nie są zakupami
 function netSum(r) {
   const L = receipts().filter(g => okIn(g.d, r) && g.parts.some(p => isWeb(p.x) || isMail(p.x)) && g.it.some(l => l.a > 0 && l.k !== 'rachunki')), by = {}, kd = {}, add = (o, k, a, z, n) => { const q = o[k] ||= { k, a: 0, z: 0, n: 0, r: 0 }; q.a += a; q.z += z; q.n += n; if (z > .005) q.r += n; };
   for (const g of L) { const z = g.zw || 0; add(by, g.shop, g.sum, z, 1); const T = sum(g.it, l => l.a), F0 = g.it.filter(l => l.z && l.a > 0), fs = sum(F0, l => l.a); if (T > 0) for (const l of g.it) { const a = l.a * g.sum / T; add(kd, l.k || 'inne', a, fs > 0 ? l.z && l.a > 0 ? z * l.a / fs : 0 : z * l.a / T, 1); } }
   const t = R.r2(sum(L, g => g.sum)), z = R.r2(sum(L, g => g.zw || 0)), srt = o => Object.values(o).sort((p, q) => q.a - q.z - (p.a - p.z) || q.a - p.a); return { n: L.length, t, z, left: R.r2(t - z), w: R.r2(sum(L, g => g.z?.w || 0)), by: srt(by), kd: srt(kd).filter(q => q.k !== 'rachunki' && q.a > 1) };
 }
-const netLine = () => { const y = OKP().y, q = netSum(y); return q.n ? `<div class="ib"><span><b>Zakupy w internecie</b><small>${y.n.toLowerCase()}: zostało Ci ${zl(q.left)} z ${zl(q.t)}</small></span>${act('dlg', 'Zobacz', { 'data-v': 'siec' })}</div>` : ''; };
+const zFigs = L => { const z = zSumUp(L), y = OKP().y, q = netSum(y), one = (v, t, b, k) => `<button type="button" data-a="dlg" data-v="${v}"><span>${t}</span><b class="nw">${b}</b><small>${k}</small></button>`; return (z.n || z.R1.length ? one('zwr', 'Zwroty', zl(z.n ? z.a : sum(z.R1, g => g.zw)), z.n ? `czeka ${z.n} ${plur(z.n, 'zwrot', 'zwroty', 'zwrotów')}` : `oddali Ci w ${z.y}`) : '') + (q.n ? one('siec', 'Zakupy w internecie', zl(q.left), `${y.n.toLowerCase()}, bez zwrotów`) : ''); };
+// ---------- Do sprawdzenia: wszystko, co czeka na Twoją decyzję, w jednym oknie ----------
+const missLine = () => { const q = noRc(); return q ? `<div class="ib"><span><b>Bez paragonu: ${q.n} ${plur(q.n, 'zakup', 'zakupy', 'zakupów')}</b>${ui.zmiss ? `<br>${q.by.map(([s, k, v, d]) => `${s}: ${k} na ${zl(v)}, od ${dg(d)}`).join('<br>')}<br><span class="mut">W rozszerzeniu ustaw „Pobieraj od” na ${dg(q.from)} ${q.from.slice(0, 4)}. Zapisane już paragony pominę.</span>` : '<small>z wyciągu z banku</small>'}</span>${act('zmiss', ui.zmiss ? 'Zwiń' : 'Pokaż', { 'aria-expanded': String(!!ui.zmiss) })}</div>` : ''; };
+const dupLine = () => { const n = dupPairs().length; return n ? `<div class="ib"><span><b>${n === 1 ? 'Jeden zakup zapisany dwa razy?' : `${n} ${plur(n, 'zakup', 'zakupy', 'zakupów')} zapisane dwa razy?`}</b><small>zostaw jeden wpis albo potwierdź, że to dwa zakupy</small></span>${act('dlg', 'Pokaż', { 'data-v': 'dups' })}</div>` : ''; };
+const tipLine = () => tips().map(z => `<div class="ib"><span><b>${esc(z.i.name)}: zwykle ${n0(z.avg)}, w planie ${n0(z.plan)}</b><small>średnia z ${z.n} ${plur(z.n, 'miesiąca', 'miesięcy', 'miesięcy')}, zmiana od następnego</small></span>${act('tip', 'Wpisz ' + n0(z.avg), { 'data-v': z.i.id, 'data-i': z.avg })}</div>`).join('');
+const chkAll = () => [['Bank', bqNote()], ['Zakupy', zLine() + webLine() + dupLine() + missLine()], ['Budżet', (zdNote() || spNote()) + tipLine()]].map(([t, h]) => [t, h.replace(/class="note( warn)?"/g, 'class="ib"').replace(/(data-a="(?:bqgo|webfix)"[^>]*) class="pri"|class="pri"( data-a="(?:bqgo|webfix)")/g, '$1$2').replace(/\.<\/b>/g, '</b>').replace('>Szybkie sprawdzanie<', '>Sprawdź<')]).filter(q => q[1]);
+const chkN = L => sum(L, q => q[1].split('class="ib"').length - 1);
+const chkBtn = (t = 'Do sprawdzenia') => { const n = chkN(chkAll()); return n ? act('dlg', `${t}<i class="cnt">${n}</i>`, { 'data-v': 'spr', 'aria-label': `Do sprawdzenia: ${n}` }, 'chk') : ''; };
+const chkLine = () => { const L = chkAll(), n = chkN(L); return n ? `<button type="button" class="chkl" data-a="dlg" data-v="spr"><span><b>Do sprawdzenia</b><small>${L.map(q => q[0].toLowerCase()).join(', ')}</small></span><i class="cnt">${n}</i></button>` : ''; };
+const wAdd = () => rcBtns('', 'cam') + bkBtn('', 'up') + (FIN?.mail?.can() ? act('mail', ico('mail') + 'Gmail') : '');
 const zHome = () => { const b = ui.zb; ui.zb = 0; return b ? { t: 'zwr' } : null; };
+const sprHome = () => { const b = ui.sprb; ui.sprb = 0; return b && chkAll().length ? { t: 'spr' } : null; };
 const owing = () => Object.keys(S.tx).flatMap(m => txs(m).filter(x => owed(x) > 0).map(x => ({ x, m }))).sort((a, b) => a.x.d < b.x.d ? 1 : -1);
 const txName = x => shn(x.shop) || x.note || catName(x.cat);
 // zwrot najpierw spłaca umówioną część znajomych, a nadwyżka zmniejsza Twój koszt
@@ -1412,7 +1432,6 @@ function webFix(s) {
   }
   return moved;
 }
-const webNote = () => (n => n ? `<div class="note"><span><b>${n} ${plur(n, 'produkt', 'produkty', 'produktów')} z zakupów przez internet ${plur(n, 'czeka', 'czekają', 'czeka')} na dopasowanie.</b> Ułożę je bez Gemini.</span>${act('webfix', 'Uporządkuj', {}, 'pri')}</div>` : '')(webTodo());
 
 const webLine = () => (n => n ? `<div class="ib"><span><b>${n} ${plur(n, 'produkt', 'produkty', 'produktów')} do ułożenia</b><small>z zakupów przez internet, bez Gemini</small></span>${act('webfix', 'Uporządkuj')}</div>` : '')(webTodo());
 
@@ -1731,6 +1750,9 @@ const D = {
     ${F('Dla kogo (niekonieczne)', `<input id="pz-w" data-pzw="1" autocomplete="off" maxlength="40" value="${esc(z.who)}" list="pz-l"><datalist id="pz-l">${who.map(w => `<option value="${esc(w)}">`).join('')}</datalist>`)}
     <p class="mut">Wydatek zostaje w budżecie, a w działach trafi do „Prezenty”.</p><div class="row">${act('prsave', 'Zapisz', {}, 'pri')}${z.was ? act('prsave', 'To nie prezent', { 'data-v': 'del' }, 'gh') : ''}</div>`;
   },
+  spr() {
+    const L = chkAll(); return dh('Do sprawdzenia') + (L.map(([t, h]) => `<section class="spr"><h3>${t}</h3>${h}</section>`).join('') || '<p class="mut">Wszystko sprawdzone.</p>');
+  },
   dups() {
     const L = dupPairs(), one = (q, z, k) => `<div class="row sp"><span>${esc(q.shop || 'Wpis')}<small class="mut" style="display:block">${dg(q.d)}, ${q.rid ? `paragon, ${q.n} ${plur(q.n, 'pozycja', 'pozycje', 'pozycji')}` : q.bid ? 'z wyciągu' : 'wpisane ręcznie'}</small></span>${act('dupdel', 'Usuń ten', { 'data-i': z.id, 'data-v': k })}</div>`;
     return `${dh('Możliwe powtórki')}<p class="mut">Ta sama kwota w tym samym miejscu. Sprawdź, czy to jeden zakup zapisany dwa razy. Przy Allegro i Amazonie to dwa zamówienia z tymi samymi rzeczami jednego dnia.</p>${L.map(z => `<div class="rc"><b>${nf2.format(z.a.sum)} zł</b>${one(z.a, z, 'a')}${one(z.b, z, 'b')}<div>${act('dupno', 'To dwa osobne zakupy', { 'data-i': z.id }, 'gh')}</div></div>`).join('')}`;
@@ -1815,17 +1837,17 @@ const D = {
     const t = ui.tx, c = calc(), use = {}; if (!t) return '';
     for (const m in S.tx) for (const x of S.tx[m]) use[x.cat] = (use[x.cat] || 0) + 1;
     const cats = c.items.filter(i => i.type !== 'in' && i.part !== 'buy').sort((a, b) => (use[b.id] || 0) - (use[a.id] || 0) || daily(b) - daily(a));
+    const top = t.all || cats.length < 8 ? cats : cats.filter((i, k) => k < 5 || i.id === t.cat);
     const m = (t.d || iso()).slice(0, 7), it = t.cat && item(t.cat), p = it ? planRow(m).v[t.cat] || 0 : 0, was = it ? spent(m, t.cat) - (t.id && t.om === m ? t.oa : 0) : 0;
     const quick = t.id || !ai || !FIN ? '' : `<div class="qr">${area('add', 'np. wczoraj taxi 45 i kawa 12', 'Wydatki jednym zdaniem', 'aiadd')}<div class="row">${act('aiadd', ui.adding ? 'Czytam…' : 'Rozpisz', { disabled: !!ui.adding })}<span class="mut">Możesz też podyktować z klawiatury.</span></div></div>`;
-    return `${dh(t.id ? 'Popraw wpis' : 'Dodaj wydatek')}<div class="amtr">${F('Kwota', `<input class="n amt" id="tx-amt" data-tx="amt" inputmode="decimal" autocomplete="off" autofocus placeholder="0" value="${esc(t.amt)}" aria-label="Kwota">`)}${t.id ? '' : F('Waluta', `<select id="tx-cur" data-tx="cur" data-v="${esc(t.cur || 'PLN')}" aria-label="Waluta">${opt('PLN', 'zł', t.cur || 'PLN')}${CURS.map(c => opt(c, c, t.cur)).join('')}</select>`)}</div>${t.fx ? `<p class="mut">${fxSay(t.fx)}</p>` : t.cur && t.cur !== 'PLN' ? '<p class="mut">Przeliczę po średnim kursie NBP z dnia zakupu.</p>' : ''}${t.id ? '' : `<div class="row">${rcBtns()}</div>`}${quick}
-    <label class="sw"><input type="checkbox" id="tx-split" data-tx="split"${t.split ? ' checked' : ''}>Płaciłem też za znajomych</label>
-    ${t.split ? `<div class="rc"><div class="row">${shares('txshare', {}).replace(/<button[^>]*data-k="1".*?<\/button>/, '')}</div><div class="form">${F('Moja część', `<input class="n" id="tx-my" data-tx="my" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(t.my || '')}">`)}${F('Kto oddaje', `<input id="tx-who" data-tx="who" autocomplete="off" value="${esc(t.who || '')}" placeholder="np. Michał">`)}${F('Już oddali', `<input class="n" id="tx-back" data-tx="back" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(t.back || '')}">`)}</div><p class="mut">Do budżetu liczy się tylko Twoja część.${num(t.amt) && num(t.my) != null && t.my ? ` Znajomi mają oddać ${nf2.format(Math.max(0, R.r2(num(t.amt) - num(t.my) - (num(t.back) || 0))))} zł.` : ''}</p></div>` : ''}
-    <div class="f"><span>Na co</span><div class="chips">${cats.map(i => act('txcat', esc(i.name), { 'data-v': i.id, 'aria-pressed': String(t.cat === i.id) })).join('')}${act('txcat', 'Poza planem', { 'data-v': '', 'aria-pressed': String(t.cat === '') })}</div></div>
+    return `${dh(t.id ? 'Popraw wpis' : 'Dodaj wydatek')}${t.shop ? `<div class="row sp shl"><span><b>${esc(shn(t.shop))}</b>${shn(t.shop) !== t.shop ? `<small class="mut">w banku: ${esc(t.shop)}</small>` : ''}</span>${Bank.shop(t.shop) !== Bank.NONAME ? act('sh', 'Nazwa i zasada', { 'data-v': t.shop }) : ''}</div>` : ''}<div class="amtr">${F('Kwota', `<input class="n amt" id="tx-amt" data-tx="amt" inputmode="decimal" autocomplete="off" autofocus placeholder="0" value="${esc(t.amt)}" aria-label="Kwota">`)}${t.id ? '' : F('Waluta', `<select id="tx-cur" data-tx="cur" data-v="${esc(t.cur || 'PLN')}" aria-label="Waluta">${opt('PLN', 'zł', t.cur || 'PLN')}${CURS.map(c => opt(c, c, t.cur)).join('')}</select>`)}</div>${t.fx ? `<p class="mut">${fxSay(t.fx)}</p>` : t.cur && t.cur !== 'PLN' ? '<p class="mut">Przeliczę po średnim kursie NBP z dnia zakupu.</p>' : ''}${t.id ? '' : `<div class="row wact">${wAdd()}</div>`}${quick}
+    <div class="f"><span>Na co</span><div class="chips">${top.map(i => act('txcat', esc(i.name), { 'data-v': i.id, 'aria-pressed': String(t.cat === i.id) })).join('')}${act('txcat', 'Poza planem', { 'data-v': '', 'aria-pressed': String(t.cat === '') })}${cats.length > top.length || t.all ? act('txall1', t.all ? 'Mniej ▴' : 'Więcej ▾', { 'aria-expanded': String(!!t.all) }) : ''}</div></div>
     ${it?.jar ? `<p class="mut">W skarbonce ${n0(jarBal(it.jar) + (t.id && isJar(t.ocat) && t.ocat === t.cat ? t.oa : 0))} zł. Ten wydatek nie obciąży budżetu.</p>` : it ? `<p class="mut">W ${ml(m)}: wydane ${n0(was)} z ${n0(p)}, zostało ${n0(p - was)}.</p>` : ''}
     <div class="form">${F('Kiedy', DATE('tx-d', t.d || iso(), 'Data', { 'data-tx': 'd' }))}${F('Notatka', `<input id="tx-note" data-tx="note" autocomplete="off" value="${esc(t.note)}" placeholder="np. Biedronka" aria-label="Notatka">`)}</div>
-    ${t.shop ? `<div class="row sp shl"><span><b>${esc(shn(t.shop))}</b>${shn(t.shop) !== t.shop ? `<small class="mut">w banku: ${esc(t.shop)}</small>` : ''}</span>${Bank.shop(t.shop) !== Bank.NONAME ? act('sh', 'Nazwa i zasada', { 'data-v': t.shop }) : ''}</div>` : ''}
+    <label class="sw"><input type="checkbox" id="tx-split" data-tx="split"${t.split ? ' checked' : ''}>Płaciłem też za znajomych</label>
+    ${t.split ? `<div class="rc"><div class="row">${shares('txshare', {}).replace(/<button[^>]*data-k="1".*?<\/button>/, '')}</div><div class="form">${F('Moja część', `<input class="n" id="tx-my" data-tx="my" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(t.my || '')}">`)}${F('Kto oddaje', `<input id="tx-who" data-tx="who" autocomplete="off" value="${esc(t.who || '')}" placeholder="np. Michał">`)}${F('Już oddali', `<input class="n" id="tx-back" data-tx="back" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(t.back || '')}">`)}</div><p class="mut">Do budżetu liczy się tylko Twoja część.${num(t.amt) && num(t.my) != null && t.my ? ` Znajomi mają oddać ${nf2.format(Math.max(0, R.r2(num(t.amt) - num(t.my) - (num(t.back) || 0))))} zł.` : ''}</p></div>` : ''}
     ${t.it ? `<div><h3>Z paragonu</h3>${t.it.map(l => `<div class="row sp" style="min-height:34px"><span>${esc(l.n)}</span><span class="nw">${nf2.format(l.a)}</span></div>`).join('')}</div>` : ''}
-    <div class="row">${act('txsave', 'Zapisz', {}, 'pri')}${t.id ? act('zwopen', 'Zwrot', { 'data-k': t.k }) + act('propen', 'Prezent', { 'data-k': t.k }) + act('txdel', 'Usuń', {}, 'gh') : act('txsave', 'Zapisz i dodaj kolejny', { 'data-v': 'more' })}</div>`;
+    <div class="row skb">${act('txsave', 'Zapisz', {}, 'pri')}${t.id ? act('zwopen', 'Zwrot', { 'data-k': t.k }) + act('propen', 'Prezent', { 'data-k': t.k }) + act('txdel', 'Usuń', {}, 'gh') : act('txsave', 'Zapisz i dodaj kolejny', { 'data-v': 'more' })}</div>`;
   },
   jar({ id }) {
     const j = S.jars.find(q => q.id === id); if (!j) return ''; const p = `jars.#${id}`, b = jarBal(j), pl = jarPlan(j), H = [...(j.log || []).map(q => ({ d: q.d, a: q.amt, n: q.o ? (q.amt > 0 ? 'Przełożone z: ' : 'Przełożone do: ') + (S.jars.find(z => z.id === q.o)?.name || 'usuniętej skarbonki') : q.amt > 0 ? 'Dołożone' : 'Wyjęte' })), ...allTx().filter(x => x.cat === 'jar:' + id).map(x => ({ d: x.d, a: -x.amt, n: x.shop || x.note || 'Wydatek' }))].sort((x, y) => x.d < y.d ? 1 : -1).slice(0, 12);
@@ -1857,7 +1879,7 @@ const D = {
     <div class="figs">${fig('Obecnie', zl(c.nowEnd), S.jars.length ? 'z kont, bez skarbonek' : 'z kont')}${fig('Miało być', zl(r.bal), 'według planu')}${fig('Różnica', sg(d), '', d < 0)}${txs(c.start).length ? fig('Wydane', zl(sum(txs(c.start), x => x.amt)), 'w planie ' + zl(r.out + r.ret - jarIn(r))) : ''}</div>${act('closeMonth', 'Zamknij i przejdź do: ' + mn(M.add(c.start, 1)), {}, 'pri')}`;
   }
 };
-function open(d) { const same = ui.dlg?.t === d.t; ui.dlg = d; render(); if (!same) $('dlg').scrollTop = 0; }
+function open(d) { ui.sprb = d.t !== 'spr' && (ui.dlg?.t === 'spr' || !!ui.dlg && ui.sprb); const same = ui.dlg?.t === d.t; ui.dlg = d; render(); if (!same) $('dlg').scrollTop = 0; }
 
 // ---------- rysowanie: poprawiamy istniejące elementy, żeby nie gubić kursora ani kliknięć ----------
 function morph(a, b) {
@@ -1907,7 +1929,7 @@ function render() {
   const v = view(), g = navOf(v), link = (k, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${ico(k)}<span>${VIEWS[k]}</span></a>`;
   fill($('side'), `<div class="brand">${esc(S.settings.name || 'Finanse')}</div>${['start', 'wydatki', 'plan', 'majatek'].map(k => link(k, k === g)).join('')}<div class="gap"></div>${NAV.wiecej[1].filter(shown(v)).map(k => link(k, k === v)).join('')}`);
   fill($('tabs'), Object.keys(NAV).map(k => link(k, k === g)).join(''));
-  top(); charts = {}; $('fab').hidden = empty || !['wydatki', 'plan'].includes(v);
+  top(); charts = {}; $('fab').hidden = empty || !['wydatki', 'plan'].includes(v); if (v === 'wydatki' ? scrollY < 300 : scrollY < 120) $('fab').classList.toggle('off', v === 'wydatki');
   if (empty) { fill($('main'), `<section class="panel" style="margin-top:8vh"><h1>Pusto tu jeszcze</h1><p class="mut">Zacznij od zera albo wczytaj kopię zapisaną w Ustawieniach.</p><div class="row">${act('fresh', 'Zacznij od zera', {}, 'pri')}</div>${F('Wczytaj kopię (.json)', '<input type="file" id="file" accept=".json,application/json">')}</section>`); return; }
   const c = calc();
   fill($('main'), subnav(v) + V[v](c));
@@ -1968,7 +1990,7 @@ const NEW = {
 };
 const A = {
   hide: () => { hidden = !hidden; try { localStorage.setItem('fin-hide', hidden ? '1' : '0'); } catch (e) {} render(); },
-  stab: d => { ui.st = d.v; render(); },
+  stab: d => { ui.st = d.v; render(); if (!WIDE.matches) scrollTo(0, 0); },
   panel: d => edit(s => { const t = panels(); s.settings.panels = t.includes(d.v) ? t.filter(k => k !== d.v) : [...t, d.v]; }),
   panelup: d => edit(s => { const t = [...panels()], i = t.indexOf(d.v); if (i > 0) t.splice(i - 1, 0, ...t.splice(i, 1)); s.settings.panels = t; }),
   accent0: () => edit(s => { s.settings.accent = ''; }),
@@ -2100,7 +2122,7 @@ const A = {
   rcagain: d => { const q = ui.rc.find(z => z.id === d.v); q.st = RF[d.v] ? 'wait' : 'err'; if (!RF[d.v]) q.msg = 'Strona się odświeżyła. Wybierz plik jeszcze raz.'; render(); rcRead(); },
   txall: () => { ui.txAll = !ui.txAll; render(); },
   mjed: () => { ui.ed = !ui.ed; render(); },
-  zk: d => { ui.zk = d.v; render(); scrollTo(0, 0); const e = document.querySelector('main>.chips [aria-pressed=true]'); if (e) e.parentElement.scrollLeft = e.offsetLeft - (e.parentElement.clientWidth - e.offsetWidth) / 2; },
+  zk: d => { ui.zk = d.v; ui.zkm = false; render(); scrollTo(0, 0); }, zkm: () => { ui.zkm = !ui.zkm; render(); },
   zpay: d => { ui.zpay = d.v; ui.zo = null; render(); },
   zo: d => { ui.zo = ui.zo === d.v ? null : d.v; render(); },
   zmore: () => { ui.zn = (ui.zn || 60) + 100; render(); },
@@ -2274,6 +2296,7 @@ const A = {
   wall: () => { ui.wc = ui.wk = null; render(); }, wopen: () => { ui.wo = !ui.wo; render(); },
   wcat: d => { ui.wc = ui.wc === d.v && !ui.wk ? null : d.v; ui.wk = null; ui.wq = ''; render(); if (ui.wc != null && !WIDE.matches) document.querySelector('.w2')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
   wkind: d => { const on = ui.wk === d.v && ui.wc === d.c; ui.wk = on ? null : d.v; ui.wc = on ? null : d.c; ui.wq = ''; render(); if (ui.wc != null && !WIDE.matches) document.querySelector('.w2')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
+  txall1: () => { ui.tx.all = !ui.tx.all; render(); },
   zmiss: () => { ui.zmiss = !ui.zmiss; render(); },
   tx: d => { const m = d.m && d.m !== today() ? d.m : null; ui.tx = { amt: '', cat: d.c ?? null, note: '', d: m ? lastDay(m) : null }; open({ t: 'tx' }); $('tx-amt')?.focus(); },
   txedit: d => { const x = txs(d.m).find(q => q.id === d.v); if (!x) return; ui.tx = { id: x.id, amt: nfi.format(gross(x)), split: !!x.full, k: gKey(x), my: x.full ? nfi.format(x.za ?? x.amt) : '', who: x.who || '', back: x.back ? nfi.format(x.back) : '', cat: item(x.cat) ? x.cat : '', note: x.note || '', d: x.d, fx: x.fx, om: d.m, oa: x.amt, ocat: x.cat, it: x.it, shop: x.it?.length ? '' : x.shop || '' }; open({ t: 'tx' }); },
@@ -2330,7 +2353,7 @@ const A = {
   aion: async () => { const k = $('ai-key').value.trim(); if (k.length < 20) { ui.aiMsg = 'To nie wygląda na klucz. Skopiuj go w całości.'; return render(); } ui.aiMsg = ''; ui.aiBusy = true; render(); try { await FIN.aiKey(k); toast('Gemini włączone.'); } catch (e) { ui.aiMsg = RCERR[e?.code] || RCERR.ainet; } ui.aiBusy = false; render(); },
   aioff: async () => { await FIN.aiKey(''); toast('Klucz usunięty.'); },
   undo: () => undo(past, next), redo: () => undo(next, past),
-  close: () => { ui.dlg = /^(zw|back)$/.test(ui.dlg?.t) ? zHome() : null; render(); }, go: d => { ui.dlg = null; location.hash = d.v; },
+  close: () => { ui.dlg = /^(zw|back)$/.test(ui.dlg?.t) ? zHome() || sprHome() : sprHome(); render(); }, go: d => { ui.dlg = null; location.hash = d.v; },
   range: d => { ui.range = d.v; render(); }, mode: d => { ui.mode = d.v; render(); }, year: d => { ui.year = +d.v; ui.pm = null; render(); }, pmon: d => { ui.pm = d.v; render(); },
   loan: d => { ui.loan = +d.v; render(); }, open: d => { ui.open = ui.open === d.v ? null : d.v; render(); },
   month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => { if (d.v === 'back') ui.zb = ui.dlg?.t === 'zwr'; const k = d.v === 'contract' && S.contracts.find(q => q.id === d.i); if (k && k.mode === 'mies' && rate0(k) && DEFN.test(k.name)) edit(s => { s.contracts.find(q => q.id === d.i).mode = 'godz'; }); open({ t: d.v, id: d.i }); }, // pusta umowa zaczyna od stawki godzinowej
@@ -2562,7 +2585,9 @@ function takeBank(m) {
   bqSet({ list: Object.values(by), need: Array.isArray(m.need) ? m.need : [] }); const L = BQ().list; if (!L.length) return render();
   if (bqN() === 0 && !ui.dlg || m.go && !ui.dlg) return bkRead([], L); render();
 }
-const bqNote = () => { const n = bqN(), L = BQ().need; return skNote() + (n ? `<div class="note"><span><b>${n} ${plur(n, 'operacja', 'operacje', 'operacji')} z banku ${plur(n, 'czeka', 'czekają', 'czeka')} na sprawdzenie.</b></span>${act('bqgo', 'Sprawdź', {}, 'pri')}</div>` : '') + (L.length ? `<div class="note warn"><span><b>${esc([...new Set(L.map(q => q.n))].join(', '))}: ${L.some(q => !q.d) ? 'zgoda na pobieranie wygasła' : `zgoda na pobieranie kończy się ${dg(L[0].d)}`}.</b></span>${document.documentElement.dataset.finExt ? act('bqext', 'Odnów') : '<small>Odnowisz ją w rozszerzeniu na komputerze.</small>'}</div>` : ''); };
+// wygasła zgoda zatrzymuje pobieranie, więc widać ją też od razu na Starcie
+const bqWarn = () => { const L = BQ().need; return (L.length ? `<div class="note warn"><span><b>${esc([...new Set(L.map(q => q.n))].join(', '))}: ${L.some(q => !q.d) ? 'zgoda na pobieranie wygasła' : `zgoda na pobieranie kończy się ${dg(L[0].d)}`}.</b></span>${document.documentElement.dataset.finExt ? act('bqext', 'Odnów') : '<small>Odnowisz ją w rozszerzeniu na komputerze.</small>'}</div>` : ''); };
+const bqNote = () => { const n = bqN(); return skNote() + (n ? `<div class="note"><span><b>${n} ${plur(n, 'operacja', 'operacje', 'operacji')} z banku ${plur(n, 'czeka', 'czekają', 'czeka')} na sprawdzenie.</b></span>${act('bqgo', 'Sprawdź', {}, 'pri')}</div>` : '') + bqWarn(); };
 if (FIN) { const seen = new Set(); addEventListener('message', e => {
   if (e.source === window && e.origin === location.origin && e.data?.t === 'fin-bank' && Array.isArray(e.data.list) && ready && !empty) { postMessage({ t: 'fin-bank-ok', key: e.data.key }, location.origin); if (!seen.has(e.data.key)) { seen.add(e.data.key); takeBank(e.data); } return; }
   if (e.source !== window || e.origin !== location.origin || e.data?.t !== 'fin-rec' || !Array.isArray(e.data.recs) || !ready || empty) return;
@@ -2607,8 +2632,8 @@ async function load(t) {
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
 }
-let scY = 0; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - scY) < 8) return; $('fab').classList.toggle('off', y > scY && y > 120); scY = y; }, { passive: true });
-addEventListener('hashchange', () => { ui.dlg = null; render(); scrollTo(0, 0); chatEnd(); });
+let scY = 0; addEventListener('scroll', () => { const y = scrollY; if (Math.abs(y - scY) < 8) return; $('fab').classList.toggle('off', y > scY && y > 120 || y < 300 && view() === 'wydatki'); scY = y; }, { passive: true });
+let wasV = ''; addEventListener('hashchange', () => { ui.dlg = null; if (wasV === 'ustawienia' && view() !== wasV) ui.st = null; wasV = view(); render(); scrollTo(0, 0); chatEnd(); });
 let rz; const ro = new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { for (const id in charts) draw(id); }); }); ro.observe($('main'));
 
 // ---------- start ----------
