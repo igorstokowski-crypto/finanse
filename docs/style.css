@@ -398,4 +398,5 @@ main .kmt button{background:none;padding:0 4px;margin:0 -4px;min-height:38px;min
 .rec button{white-space:nowrap;padding:0 8px}
 @media(min-width:1000px){body main{max-width:1440px}}
 @media(min-width:1240px){main:has(.sus){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}main:has(.sus)>*{grid-column:1/-1}main:has(.sus)>.panel:has(.sus){grid-column:auto;align-content:start}}@media(min-width:1000px){#top{max-width:1440px;width:100%}}
+.li.zdr{grid-template-columns:minmax(0,1fr) 72px auto;gap:8px}.li.spr{grid-template-columns:minmax(0,1fr) 110px;gap:12px;align-items:center}.li.spr .sw{margin:0}.li.zt{grid-template-columns:minmax(0,1fr)}.li.zt small{display:block}
 .li.ownr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px}.li.ownr>:nth-child(1){grid-column:1/3}.li.ownr>:nth-child(3){grid-column:1}.li.ownr select{min-width:0;width:100%}
