@@ -210,6 +210,7 @@
     mail: gmail, pdf: here + 'vendor/pdf/', off: () => !navigator.onLine, ocr,
     started: async h => { const q = new URLSearchParams(location.search); if (!q.size) return; history.replaceState(null, '', location.pathname + location.hash); if (q.has('dodaj')) h.add(); if (q.has('plik')) { const f = await shared(); if (f.length) h.take(f); } },
     panel: () => `<section class="panel"><h2>Konto i synchronizacja</h2>${user ? `<p>Zalogowane konto: <b>${esc(user.email)}</b></p><p class="mut">Zmiany pojawiają się na innych urządzeniach od razu. Bez internetu zapisują się tutaj i wysyłają później.</p><div class="row"><button type="button" data-a="fin" data-v="out">Wyloguj</button></div>` : CFG ? '<p class="mut">Dane są tylko na tym urządzeniu. Po zalogowaniu przeniosę je na konto, jeśli jest puste.</p><div class="row"><button type="button" class="pri" data-a="fin" data-v="in">Zaloguj przez Google</button></div>' : '<p class="mut">Synchronizacja nie jest jeszcze włączona, dane są tylko na tym urządzeniu. Rób kopię, dopóki jej nie ma.</p>'}${prompt ? '<div class="row"><button type="button" data-a="fin" data-v="install">Zainstaluj aplikację</button></div>' : ''}</section>`,
+    me: () => user?.displayName || '',
     lock: () => LOCK.panel(), locked: () => LOCK.on(), canReset: () => !!CFG && !localStorage.getItem('fin-local'),
     act: async v => {
       if (v.startsWith('lk-')) return LOCK.act(v.slice(3));

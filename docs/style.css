@@ -405,3 +405,4 @@ main .kmt button{background:none;padding:0 4px;margin:0 -4px;min-height:38px;min
 .okb::after{content:"";display:inline-block;width:7px;height:7px;margin:0 0 3px 9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}.mnav h1 .okb{background:none!important;font:inherit;color:inherit;letter-spacing:inherit;min-height:44px;padding:0 6px;white-space:nowrap}.mnav.rng{justify-content:space-between}.mnav.rng h1{text-align:left;min-width:0}.mnav.rng h1 .okb{padding-left:0;white-space:normal;text-align:left}.rsp{margin-top:-6px}
 .okc button{min-height:44px}.smv{border-bottom:1px solid var(--line);padding-left:16px}.li.nrow{grid-template-columns:minmax(0,1fr) auto;gap:12px}.li.nrow small{display:block;color:var(--mut);font-weight:400}
 .f>.form+.row{margin-top:12px}
+.skb{position:sticky;bottom:0;background:var(--panel);padding:12px 0;z-index:2}.bk .sub small{display:block}
