@@ -501,6 +501,17 @@ function planRow(m) {
   c.extra ||= {};
   return c.extra[m] ||= Engine.compute({ ...S, settings: { ...S.settings, base: c.base, start: m, end: m } }).rows[0];
 }
+// miesiące sprzed początku planu: kwoty biorę z pierwszego miesiąca planu, bo wcześniejszych nikt nie wpisał
+const odM = m => `od ${GEN[M.mon(m) - 1]} ${M.year(m)}`, planB = () => S.settings.base || calc().start, planOld = m => m < planB();
+function planRef(m) {
+  const r = planRow(m); if (!planOld(m)) return r; const c = calc(); c.ref ||= {}; if (c.ref[m]) return c.ref[m];
+  const B = planRow(planB()), v = { ...r.v }; let out = r.out, ret = r.ret;
+  for (const i of c.items) if (i.type !== 'in' && !i.loan && !i.jar && !(v[i.id] > 0) && i.x?.ov?.[m] == null && !i.x?.months?.length && !i.x?.big && B.v[i.id] > 0) { v[i.id] = B.v[i.id]; if (i.type === 'ret') ret += v[i.id]; else out += v[i.id]; }
+  return c.ref[m] = { ...r, v, out, ret };
+}
+// dlaczego pozycja nie ma kwoty w tym miesiącu
+const noPlan = (i, m) => { const q = calc().rows.slice(0, 60).find(q => q.m > m && q.v[i.id] > 0); return q ? `w planie ${odM(q.m)}` : 'bez planu'; };
+const planSay = m => planOld(m) ? `<p class="mut plo">Plan masz ${odM(planB())}, więc ten miesiąc porównuję z tamtymi kwotami.</p>` : '';
 const item = id => calc().items.find(i => i.id === id);
 const catName = id => id ? item(id)?.name || 'Poza planem' : 'Poza planem';
 // „codzienne” wydatki zapisuje się na bieżąco, reszta to rachunki do odhaczenia
@@ -631,7 +642,7 @@ function kindMonths(m) {
   return `<section class="panel" id="kmonths"><div class="head"><h2>Miesiąc po miesiącu</h2>${seg('kmn', [[3, '3 mies.'], [6, '6 mies.'], [12, '12 mies.']], n)}</div><div class="scroll"><table class="kmt"><thead><tr><th></th>${ms1.map(q => `<th${q === now ? ' class="now"' : ''}>${MS[M.mon(q) - 1]}${M.mon(q) === 1 || q === ms1[0] && M.year(q) !== M.year(now) ? `<small>${M.year(q)}</small>` : ''}</th>`).join('')}<th>Średnio</th></tr></thead><tbody>${body}<tr class="sumr"><th scope="row">Razem</th>${ms1.map(q => `<td${q === now ? ' class="now"' : ''}>${n0(tot(q))}</td>`).join('')}<td class="avg">${n0(mean(tot))}</td></tr></tbody></table></div><p class="mut">Kliknij kwotę, żeby zobaczyć, co to było.${full.length && full.length < ms1.length ? ` Średnia bez bieżącego miesiąca, bo jeszcze trwa.` : ''}</p></section>`;
 }
 function spendPanel(m) {
-  const r = planRow(m), now = today(), known = new Set(calc().items.map(i => i.id));
+  const r = planRef(m), now = today(), known = new Set(calc().items.map(i => i.id));
   const rows = calc().items.filter(i => i.type !== 'in' && !i.jar).map(i => ({ i, p: r.v[i.id] || 0, s: spent(m, i.id) })).filter(q => q.p > 0 || q.s).sort((a, b) => daily(b.i) - daily(a.i) || (b.s > 0) - (a.s > 0) || b.p - a.p);
   const off = sum(txs(m).filter(x => !known.has(x.cat)), x => x.amt), left = m === now ? dim(m) - new Date().getDate() + 1 : 0, tp = sum(rows, q => q.p), jr = sum(txs(m).filter(x => isJar(x.cat) && known.has(x.cat)), x => x.amt), ts = sum(txs(m), x => x.amt) - jr, ln = m === now ? leftNow() : { free: tp - ts, bills: 0 }, over = ln.free < -.5;
   const say = ({ i, p, s }) => s > p + .5 ? `<span class="bad">${n0(s - p)} ponad plan</span>` : `zostało ${n0(p - s)}${left > 1 && daily(i) && !i.x.link && !i.x.kd && p - s >= left ? `, po ${n0(Math.floor((p - s) / left))} dziennie` : ''}`;
@@ -639,8 +650,8 @@ function spendPanel(m) {
   const sub = q => subBars(m, q.i.id);
   const open = WIDE.matches || ui.wo, fz = sum(txs(m), x => x.zf || 0);
   return `<section class="panel wsum${open ? '' : ' cut'}"><div><p class="mut">Wydane</p><p class="wbig nw">${zl(ts + jr)}</p></div>${zRow1(fz)}
-    ${tp ? `<div class="wbar"><i role="img" aria-label="${Math.round(ts / tp * 100)}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(-ln.free)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(ln.free)}`}</b><span class="mut nw">plan ${zl(tp)}</span></div>${ln.bills ? `<small class="mut">${over ? billSay(ln) : `po odłożeniu ${zl(ln.bills)} na rachunki`}</small>` : ''}</div>` : ''}
-    ${!open ? '' : shown.length || off || jr ? `<div class="bars">${shown.map(q => bar(`<b>${esc(q.i.name)}</b><small>${q.p ? say(q) : 'bez planu'}</small>`, `<b>${n0(q.s)}</b>${q.p ? ` <span class="mut">z ${n0(q.p)}</span>` : ''}`, q.p ? q.s / q.p * 100 : 100, !q.p ? 'var(--c3)' : q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', pick(q.i.id)) + sub(q)).join('')}${off ? bar('<b>Poza planem</b>', `<b>${n0(off)}</b>`, 100, 'var(--c4)', pick('')) : ''}${jr ? bar('<b>Ze skarbonek</b><small>nie obciąża budżetu</small>', `<b>${n0(jr)}</b>`, 100, 'var(--c2)') : ''}</div>` : '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>'}
+    ${tp ? `<div class="wbar"><i role="img" aria-label="${Math.round(ts / tp * 100)}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(-ln.free)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(ln.free)}`}</b><span class="mut nw">plan ${zl(tp)}</span></div>${ln.bills ? `<small class="mut">${over ? billSay(ln) : `po odłożeniu ${zl(ln.bills)} na rachunki`}</small>` : ''}${planSay(m)}</div>` : ''}
+    ${!open ? '' : shown.length || off || jr ? `<div class="bars">${shown.map(q => bar(`<b>${esc(q.i.name)}</b><small>${q.p ? say(q) : noPlan(q.i, m)}</small>`, `<b>${n0(q.s)}</b>${q.p ? ` <span class="mut">z ${n0(q.p)}</span>` : ''}`, q.p ? q.s / q.p * 100 : 100, !q.p ? 'var(--c3)' : q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', pick(q.i.id)) + sub(q)).join('')}${off ? bar('<b>Poza planem</b>', `<b>${n0(off)}</b>`, 100, 'var(--c4)', pick('')) : ''}${jr ? bar('<b>Ze skarbonek</b><small>nie obciąża budżetu</small>', `<b>${n0(jr)}</b>`, 100, 'var(--c2)') : ''}</div>` : '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>'}
     ${open && kindMonths(m) ? `<div>${act('kmopen', 'Porównaj miesiące', {}, 'gh')}</div>` : ''}${WIDE.matches ? '' : `<div class="row sp wft">${act('wopen', ui.wo ? 'Zwiń ▴' : 'Na co poszło ▾', { 'aria-expanded': String(!!ui.wo) }, 'gh')}${chkBtn()}</div>`}${open && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}</section>`;
 }
 
@@ -800,7 +811,7 @@ function alerts() {
 const SUM = {
   miesiac(c, tabs) {
     const now = today(), keys = Object.keys(S.tx).filter(m => S.tx[m].length).sort(), lo = [keys[0] || now, now].sort()[0], m = ui.wm && ui.wm >= lo && ui.wm <= now ? ui.wm : now, pm = M.add(m, -1), cur = m === now, lim = cur ? new Date().getDate() : 31;
-    const t = txs(m), p = txs(pm).filter(x => +x.d.slice(8) <= lim), out = sum(t, x => x.amt), po = sum(p, x => x.amt), [inn, src] = income(m), r = planRow(m), plan = r.out + r.ret - jarIn(r), bud = out - sum(t.filter(x => isJar(x.cat) && item(x.cat)), x => x.amt);
+    const t = txs(m), p = txs(pm).filter(x => +x.d.slice(8) <= lim), out = sum(t, x => x.amt), po = sum(p, x => x.amt), [inn, src] = income(m), r = planRef(m), plan = r.out + r.ret - jarIn(r), bud = out - sum(t.filter(x => isJar(x.cat) && item(x.cat)), x => x.amt);
     const by = L => { const o = {}; for (const x of L) { const k = item(x.cat) ? x.cat : ''; o[k] = (o[k] || 0) + x.amt; } return o; }, A = by(t), B = by(p), ch = p.length ? [...new Set([...Object.keys(A), ...Object.keys(B)])].map(k => [k, (A[k] || 0) - (B[k] || 0)]).filter(q => Math.abs(q[1]) >= 5).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7) : [], mx = Math.max(1, ...ch.map(q => Math.abs(q[1])));
     // bez wpływów z firmy porównanie z przychodem nic by nie mówiło
     const noF = S.incm[m] == null && src === 'z wyciągów' && !Firm.earned(S.firm, m) && c.firm?.cash?.(m) > 0, lf = cur ? leftNow().free : plan - bud;

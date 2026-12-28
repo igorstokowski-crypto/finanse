@@ -445,3 +445,4 @@ main>.seg{justify-self:start}@media(max-width:600px){main>.zkt{display:grid;grid
 .jkh.row{flex-wrap:nowrap}.jkh h3 small{display:block}
 main .dpl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;width:100%;text-align:left;align-items:center;font-weight:400}.dpl small{display:block}.dpl .r{text-align:right}
 main .panel .dpl{background:none;border-radius:0;padding:10px 0;white-space:normal}
+body main p.plo.mut{display:block;margin:4px 0 0;font-size:calc(14px*var(--fs,1))}
