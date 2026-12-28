@@ -1228,6 +1228,13 @@ let orC = {}; function orph() {
   const v = Object.values(G).map(g => { const top = SPL.map(q => [q, sum(q[1], k => g.k[k] || 0)]).sort((a, b) => b[1] - a[1])[0], sure = top[1] >= g.a * .6 && !kCat(top[0][1][0]); return { ...g, kd: sure ? top[0][1] : null, nm: sure ? top[0][0] : webOther() === 'poza' ? 'Inne' : 'Przywrócona', avg: Math.round(g.a / Math.max(1, g.ms.size) / 10) * 10, top: Object.entries(g.sh).sort((a, b) => b[1] - a[1]).slice(0, 5) }; }).sort((a, b) => b.a - a.a);
   orC = { t: S.tx, s: S.streams, j: S.jars, v }; return v;
 }
+// prawdziwa nazwa i kwoty zgubionej kategorii z codziennych kopii, od najnowszej
+let orF = {}, orB = 0; async function orFind() {
+  if (orB || !FIN?.copies || FIN.off()) return; const need = () => orph().filter(g => !(g.id in orF)).map(g => g.id); if (!need().length) return; orB = 1;
+  try { const ids = Object.keys(await FIN.copies.list()).sort().reverse().slice(0, 14); for (const i of ids) { if (!need().length) break; const j = JSON.parse(await FIN.copies.get(i) || 'null'); if (!Array.isArray(j?.streams) || !idsOk(j)) continue; for (const g of need()) { const x = j.streams.find(q => q.id === g); if (x) orF[g] = clone(x); } } for (const g of need()) orF[g] = null; } catch (e) { }
+  orB = 0; if (ui.dlg?.t === 'orph') render();
+}
+const orBack = (s, g, name) => { const f = orF[g.id], o = s.streams.find(x => x.id === rcDef()), G = s.groups.some(x => x.id === f?.grp) ? f.grp : o?.grp || s.groups.find(x => x.type === 'out')?.id; s.streams.push(f ? { ...clone(f), name: name || f.name, grp: G } : { id: g.id, name: name || g.nm, grp: G, steps: [{ from: today(), amt: g.avg }], to: '', months: [], ov: {}, todo: false, ...(g.kd ? { kd: g.kd } : {}) }); };
 const orphLine = () => { const L = orph(), n = sum(L, g => g.n), a = sum(L, g => g.a); return a >= 1 ? `<div class="ib"><span><b>${n} ${plur(n, 'zakup', 'zakupy', 'zakupów')} bez kategorii, razem ${zl(a)}</b><small>ich kategorii nie ma już w planie</small></span>${act('dlg', 'Napraw', { 'data-v': 'orph' })}</div>` : ''; };
 // ---------- Do sprawdzenia: wszystko, co czeka na Twoją decyzję, w jednym oknie ----------
 const missLine = () => { const q = noRc(); return q ? `<div class="ib"><span><b>Bez paragonu: ${q.n} ${plur(q.n, 'zakup', 'zakupy', 'zakupów')}</b>${ui.zmiss ? `<br>${q.by.map(([s, k, v, d]) => `${s}: ${k} na ${zl(v)}, od ${dg(d)}`).join('<br>')}<br><span class="mut">W rozszerzeniu ustaw „Pobieraj od” na ${dg(q.from)} ${q.from.slice(0, 4)}. Zapisane już paragony pominę.</span>` : '<small>z wyciągu z banku</small>'}</span>${act('zmiss', ui.zmiss ? 'Zwiń' : 'Pokaż', { 'aria-expanded': String(!!ui.zmiss) })}</div>` : ''; };
@@ -2131,9 +2138,9 @@ const D = {
     <div class="row skb">${act('close', 'Gotowe', {}, 'pri')}${a.until || +a.rate ? act('nountil', 'Usuń z listy', { 'data-v': a.id }, 'gh') : ''}</div>`;
   },
   orph() {
-    const L = orph(), cs = [...rcCats().map(c => [c.id, c.name]), ['poza', 'Poza planem']];
-    return `${dh('Zakupy bez kategorii')}${!L.length ? '<p>Wszystkie zakupy mają kategorię.</p>' : `<p>Kategoria zniknęła z planu, ale zakupy zostały. Przywróć ją albo przenieś zakupy do innej.</p>${L.map(g => `<section class="f"><h3>${g.n} ${plur(g.n, 'zakup', 'zakupy', 'zakupów')}, ${zl(g.a)}</h3><p>${g.top.map(([n, a]) => `${esc(n)} ${n0(a)}`).join(', ')}</p>
-    <div class="form">${F('Nazwa kategorii', `<input id="orn-${esc(g.id)}" data-orn="${esc(g.id)}" autocomplete="off" value="${esc(ui.orn?.[g.id] ?? g.nm)}">`)}${F('Albo przenieś do', `<select id="orm-${esc(g.id)}" data-orm="${esc(g.id)}">${opt('', 'wybierz', '')}${cs.map(([v, t]) => opt(v, t, '')).join('')}</select>`)}</div><p>W planie wpiszę ${zl(g.avg)} na miesiąc, tyle zwykle wychodzi. Zmienisz to w Budżecie.</p><div>${act('orback', 'Przywróć kategorię', { 'data-v': g.id }, 'pri')}</div></section>`).join('')}`}`;
+    setTimeout(orFind, 0); const L = orph(), kn = L.filter(g => orF[g.id]), cs = [...rcCats().map(c => [c.id, c.name]), ['poza', 'Poza planem']];
+    return `${dh('Zakupy bez kategorii')}${!L.length ? '<p>Wszystkie zakupy mają kategorię.</p>' : `<p>Kategoria zniknęła z planu, ale zakupy zostały. Przywróć ją albo przenieś zakupy do innej.</p>${orB ? '<p role="status">Szukam jej w kopiach z ostatnich dni…</p>' : ''}${kn.length > 1 ? `<div>${act('orall', `Przywróć wszystkie z kopii (${kn.length})`, {}, 'pri')}</div>` : ''}${L.map(g => `<section class="f"><h3>${g.n} ${plur(g.n, 'zakup', 'zakupy', 'zakupów')}, ${zl(g.a)}</h3><p>${g.top.map(([n, a]) => `${esc(n)} ${n0(a)}`).join(', ')}</p>
+    <div class="form">${F('Nazwa kategorii', `<input id="orn-${esc(g.id)}" data-orn="${esc(g.id)}" autocomplete="off" value="${esc(ui.orn?.[g.id] ?? orF[g.id]?.name ?? g.nm)}">`)}${F('Albo przenieś do', `<select id="orm-${esc(g.id)}" data-orm="${esc(g.id)}">${opt('', 'wybierz', '')}${cs.map(([v, t]) => opt(v, t, '')).join('')}</select>`)}</div><p>${orF[g.id] ? 'Nazwę i kwoty w planie mam z kopii.' : `W planie wpiszę ${zl(g.avg)} na miesiąc, tyle zwykle wychodzi. Zmienisz to w Budżecie.`}</p><div>${act('orback', 'Przywróć kategorię', { 'data-v': g.id }, 'pri')}</div></section>`).join('')}`}`;
   },
   delst({ i, p }) {
     const x = S.streams.find(q => q.id === i); if (!x) return ''; const L = allTx().filter(t => t.cat === i), W = webOther(), cs = [...rcCats().filter(c => c.id !== i).map(c => [c.id, c.name]), ['poza', 'Poza planem']];
@@ -2771,11 +2778,12 @@ const A = {
   add: d => { if (d.v === 'loan') ui.fold.kw = 1; edit(s => { NEW[d.v](s, d.g); if (d.v === 'sup') ui.sop[s.supplements.at(-1).id] = 1; }); },
   fold: d => { ui.fold[d.v] = !ui.fold[d.v]; render(); }, supop: d => { ui.sop[d.v] = !ui.sop[d.v]; render(); }, retall: () => { ui.retall = !ui.retall; render(); },
   orback: d => {
-    const g = orph().find(q => q.id === d.v); if (!g) return; const name = (ui.orn?.[g.id] ?? g.nm).trim() || g.nm; if (orph().length < 2) ui.dlg = null;
-    edit(s => { const G = s.streams.find(x => x.id === rcDef())?.grp || s.groups.find(x => x.type === 'out')?.id; s.streams.push({ id: g.id, name, grp: G, steps: [{ from: today(), amt: g.avg }], to: '', months: [], ov: {}, todo: false, ...(g.kd ? { kd: g.kd } : {}) }); }, `Kategoria „${name}” wróciła.`);
+    const g = orph().find(q => q.id === d.v); if (!g) return; const name = (ui.orn?.[g.id] ?? orF[g.id]?.name ?? g.nm).trim() || g.nm; if (orph().length < 2) ui.dlg = null;
+    edit(s => orBack(s, g, name), `Kategoria „${name}” wróciła.`);
   },
+  orall: () => { const L = orph().filter(g => orF[g.id]); if (orph().length === L.length) ui.dlg = null; edit(s => { for (const g of L) orBack(s, g, (ui.orn?.[g.id] || '').trim()); }, `Przywrócone kategorie: ${L.length}.`); },
   delgo: d => { const to = $('delto').value; ui.dlg = null; edit(s => { catMove(s, d.v, to); s.streams = s.streams.filter(x => x.id !== d.v); }, 'Usunięte, zakupy przeniesione.'); },
-  del: d => /^streams\.#[^.]+$/.test(d.p) && !S.streams.find(x => x.id === d.p.slice(9))?.kd && allTx().some(t => t.cat === d.p.slice(9)) ? open({ t: 'delst', i: d.p.slice(9), p: d.p }) : edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); const x = o[i], W = x?.kd && webOther(); o.splice(i, 1); if (W && W !== 'poza') { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === x.id) t.cat = W; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === x.id) r.c = W; } }, 'Usunięte.'),
+  del: d => /^streams\.#[^.]+$/.test(d.p) && !(S.streams.find(x => x.id === d.p.slice(9))?.kd && webOther() !== 'poza') && allTx().some(t => t.cat === d.p.slice(9)) ? open({ t: 'delst', i: d.p.slice(9), p: d.p }) : edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); const x = o[i], W = x?.kd && webOther(); o.splice(i, 1); if (W && W !== 'poza') { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === x.id) t.cat = W; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === x.id) r.c = W; } }, 'Usunięte.'),
   up: d => edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); if (i > 0) o.splice(i - 1, 0, ...o.splice(i, 1)); }),
   addstep: d => edit(s => { const [o, k] = walk(s, d.p), a = o[k] ||= [], l = a.at(-1); let f = M.add(l?.from && l.from > s.settings.start ? l.from : s.settings.start, 12); a.push({ from: f, amt: l?.amt || 0 }); }),
   delstep: d => edit(s => { const [o, k] = walk(s, d.p); o[k].splice(+d.i, 1); }),

@@ -56,19 +56,36 @@
     // albo inne urządzenie nadpisało go starszą wersją, nakładam swoje zmiany jeszcze raz.
     let dev = localStorage.getItem('fin-dev'); if (!dev) localStorage.setItem('fin-dev', dev = 'u' + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, '0')).join(''));
     let own = {}; try { const o = JSON.parse(localStorage.getItem('fin-own') || '{}'); if (o.uid === user.uid) own = o.log || {}; } catch (e) { }
-    const save = () => { try { localStorage.setItem('fin-own', JSON.stringify({ uid: user.uid, log: own })); } catch (e) { try { localStorage.removeItem('fin-own'); } catch (x) { } } };
+    const there = {}, un = {}, put = () => localStorage.setItem('fin-own', JSON.stringify({ uid: user.uid, log: own }));
+    // gdy brakuje miejsca, najpierw wyrzucam z pamięci zmiany, które chmura już ma
+    const save = () => { try { put(); return true; } catch (e) { for (const id in own) { const have = hist[id]?.[dev] || 0; own[id].log = own[id].log.filter(q => q[0] > have); if (!own[id].log.length) delete own[id]; } try { put(); return true; } catch (x) { try { localStorage.removeItem('fin-own'); } catch (y) { } return false; } } };
     const heal = (id, x, pending) => {
       const o = own[id], have = x.h?.[dev] || 0; if (!o) return vals[id];
       if (have >= o.n) { if (isTx(id) && !pending) { delete own[id]; save(); } return vals[id]; }
-      if (!x.h && !isTx(id)) return vals[id];
-      setTimeout(redo, 0, id); return late(id, have);
+      if (!x.h && !o.z && !isTx(id)) return vals[id];
+      setTimeout(redo, 0, id); const v = late(id, have); if (!isTx(id)) vals[id] = v; return v;
     };
     const late = (id, have) => { let v = vals[id]; for (const [n, p] of own[id].log) if (n > have) v = Engine.patch(v, p); return v; };
     // zapisuje brakujące zmiany, ale dopiero gdy nic mojego nie jest w drodze
-    const redo = id => { const have = hist[id]?.[dev] || 0; if (!fly[id] && own[id] && have < own[id].n) write(id, late(id, have), 0, 1); };
+    const redo = id => { const have = hist[id]?.[dev] || 0; if (!fly[id] && own[id] && have < own[id].n) isTx(id) ? write(id, late(id, have), 0, 1) : there[id] && push(id); };
+    // Kategorie, plan i ustawienia to całe dokumenty. Zapis najpierw czyta aktualną wersję z chmury i dokłada do niej tylko moje zmiany,
+    // więc urządzenie ze starszą wersją niczego nie skasuje. Bez internetu zmiany czekają w dzienniku na urządzeniu.
+    function push(id) {
+      const ref = col.doc(id); let top = 0; fly[id] = (fly[id] || 0) + 1;
+      return fs.runTransaction(async t => {
+        const x = (await t.get(ref)).data() || {}, o = own[id], have = x.h?.[dev] || 0; if (!o) return; top = o.n;
+        const E = o.log.filter(q => q[0] > have || un[id]?.has(q[0])); if (!E.length) return; if (x.v == null) throw { code: 'gone' };
+        let v = JSON.parse(x.v); for (const q of E) v = Engine.patch(v, q[1]);
+        t.set(ref, { v: JSON.stringify(v), h: { ...x.h, [dev]: Math.max(o.n, have + 1) } });
+      }).then(() => { fly[id]--; for (const n of un[id] || []) if (n <= top) un[id].delete(n); if (own[id]?.n > top) setTimeout(redo, 0, id); }, e => {
+        fly[id]--; if (e.code === 'permission-denied') { delete own[id]; delete un[id]; save(); throw e; }
+        setTimeout(redo, 5000, id);
+      });
+    }
+    addEventListener('online', () => { for (const id in own) setTimeout(redo, 300, id); });
     const read = d => {
       const x = d.data(), id = d.id; hist[id] = x.h || {};
-      if (!isTx(id)) { if (x.v == null) return undefined; vals[id] = JSON.parse(x.v); return heal(id, x, d.metadata.hasPendingWrites); }
+      if (!isTx(id)) { if (x.v == null) return undefined; there[id] = 1; vals[id] = JSON.parse(x.v); return heal(id, x, d.metadata.hasPendingWrites); }
       const e = x.e || {}; known[id] = {}; for (const k in e) { known[id][k] = e[k].j; order[k] = e[k].n; }
       vals[id] = Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j)); return heal(id, x, d.metadata.hasPendingWrites);
     };
@@ -88,7 +105,9 @@
     function write(id, v, b, again) {
       if (vals[id] === undefined && b !== undefined) vals[id] = b; // sekcji nie ma jeszcze w chmurze: punktem wyjścia są ustawienia domyślne
       const ref = col.doc(id), p = Engine.diff(vals[id], v), o = own[id]; if (!p && !again) return Promise.resolve();
-      const n = Math.max(o?.n || 0, hist[id]?.[dev] || 0) + 1; own[id] = { n, log: [...(o?.log || []), ...(p && !again ? [[n, p]] : [])].slice(-60) }; save();
+      const n = Math.max(o?.n || 0, hist[id]?.[dev] || 0) + 1, L = [...(o?.log || []), ...(p && !again ? [[n, p]] : [])], had = hist[id]?.[dev] || 0;
+      own[id] = { n, log: L.filter((q, i) => i >= L.length - 60 || !isTx(id) && q[0] > had), ...(o?.z || !isTx(id) && !Object.keys(hist[id] || {}).length ? { z: 1 } : {}) }; const kept = save();
+      if (!isTx(id) && there[id] && kept) { vals[id] = v; (un[id] ||= new Set()).add(n); return fly[id] ? Promise.resolve() : sent(push(id)); }
       hist[id] = { ...hist[id], [dev]: n }; vals[id] = v; let job;
       if (!isTx(id)) job = ref.set({ v: JSON.stringify(v), h: hist[id] });
       else {
