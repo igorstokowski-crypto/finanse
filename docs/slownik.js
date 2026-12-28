@@ -515,6 +515,8 @@ Fryzjer (Booksy):booksy|Jean Louis David:jean louis|Versum:\bversum|Moment.pl:\b
 Siepomaga:siepomaga|Zrzutka.pl:zrzutka|Pomagam.pl:\bpomagam pl|Ratujemy Zwierzaki:ratujemy ?zwierz|WOŚP:\bwosp\b|Patronite|Tipply:\btipply|Zbiórka:\bfundacj|\bcaritas|\bpck\b|ocalone ?lapki|\bschronisk
 # siłownia
 Zdrofit|CityFit|Just Gym:just ?gym|McFit|Well Fitness:well ?fitness|Calypso:\bcalypso fit|Xtreme Fitness|Fabryka Formy|Smart Gym:smart ?gym|Energy Fitness|My Fitness Place|Herkules:\bherkules (klasyk|gym|silown|fit)|Benefit Systems:multisport|benefit systems|Siłownia:\bfitness|\bsilowni|\bgym\b|crossfit|\bkulturyst
+# opłaty
+Opłaty bankowe:\boplaty bankowe|Podatek od odsetek:\bpodatek od odsetek
 # raty
 Kredyt ratalny:kredyt ratalny|splata (raty|kredytu)|\braty? kredyt
 # usługi

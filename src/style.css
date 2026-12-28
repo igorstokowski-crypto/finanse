@@ -431,3 +431,4 @@ main .penl{display:grid;grid-template-columns:minmax(0,1fr) 90px 44px;gap:10px;a
 
 .pplr{grid-template-columns:minmax(0,1fr) minmax(0,8.5rem) auto;align-items:center}
 .mvr{grid-template-columns:minmax(0,1fr) auto}
+.kgr .seg{justify-self:start;margin-bottom:4px}.smp small{display:block;color:var(--mut)}.smp{grid-template-columns:minmax(0,1fr)}.nnr{grid-template-columns:minmax(0,1fr) auto}.nnf{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nnh{grid-column:1/-1}

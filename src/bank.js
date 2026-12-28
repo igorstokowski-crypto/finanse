@@ -51,7 +51,7 @@ const Bank = (() => {
     const p2p = /p2p|przelew na telefon/.test(all), org = desc.match(/transakcja ([\d ]+[.,]\d\d) ([A-Z]{3})\b/i), card = /^transakcja [\d.,]+ [a-z]{3}\b/i.test(desc) || /zakup|platnosc|card|purchase/.test(type + ' ' + fold(desc)) && !p2p || !!isCard && !p2p;
     let kind, nm = shop(scrub(other || desc) || 'Przelew'), note = '';
     if (out && CASHW.test(all)) { kind = 'ask'; nm = 'Wypłata z bankomatu'; }
-    else if (out && !other && !card && FEE.test(fold(desc))) { kind = 'out'; nm = 'Opłaty bankowe'; }
+    else if (out && !other && !card && FEE.test(fold(desc))) { kind = 'out'; nm = /^podatek od odsetek/.test(fold(desc)) ? 'Podatek od odsetek' : 'Opłaty bankowe'; note = name; }
     else if (OWNT.test(all)) { kind = 'own'; nm = 'Przelew między swoimi kontami'; }
     else if (fc && /wymian|exchange/.test(all) || /lokat[ay]|\bsfio\b|subfundusz|^gotowe strategie/.test(all + ' ') || /^gotowe strategie/.test(fold(other)) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /sfio|subfundusz|gotowe strategie/.test(all) ? 'Inwestycja' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
     else if (p2p) {
