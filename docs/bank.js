@@ -27,7 +27,7 @@ const Bank = (() => {
   const scrub = t => t.replace(/\+?[\dx*]*\d{3}[x*]{2,}\d*|\+?\d[\dx*]{6,}/gi, ' ').replace(/\b(od|do):(?=\s|$)/gi, ' ').replace(/[ ;,:.]+$/, '').replace(/\s+/g, ' ').trim();
   const title = t => /[a-ząćęłńóśźż]/.test(t) ? t : t.toLowerCase().replace(/(^|[\s.-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 
-  const KNOWN = [[/wksklep|\bwk dzik/, 'WK DZIK'], [/^bolt/, 'Bolt'], [/^uber/, 'Uber'], [/castorama/, 'Castorama'], [/^doz\b/, 'DOZ Apteka'], [/zen com/, 'ZEN'], [/allegro/, 'Allegro'], [/orlen/, 'Orlen'], [/leroy/, 'Leroy Merlin'], [/ikea/, 'IKEA'], [/decathlon/, 'Decathlon'], [/pepco/, 'Pepco'], [/hebe/, 'Hebe'], [/^amzn|^amazon/, 'Amazon'], [/^e on\b/, 'E.ON'], [/^p4( sp|$)/, 'Play'], [/pstryk/, 'Pstryk'], [/inpost/, 'InPost'], [/zooart/, 'Zooart'], [/peek cloppenburg/, 'Peek & Cloppenburg'], [/maratonwar/, 'Maraton Warszawski'], [/^stokrotka/, 'Stokrotka'], [/^aldi/, 'Aldi'], [/^putka/, 'Putka'], [/^mcdonald/, 'McDonald’s'], [/^(pl )?kfc\b/, 'KFC'], [/^subway/, 'Subway'], [/^eurospar/, 'Eurospar'], [/^lewiatan/, 'Lewiatan'], [/^spolem|^spoldzieln/, 'Społem'], [/^costa coff/, 'Costa Coffee'], [/booksy/, 'Booksy'], [/steampowered/, 'Steam'], [/^terg\b/, 'Media Expert'], [/^tedi\b/, 'TEDi'], [/ridedott/, 'Dott']];
+  const KNOWN = [[/^wearmedicine/, 'Medicine'], [/^eonp|\be on polska/, 'E.ON'], [/^8a pl/, '8a.pl'], [/^orange flex/, 'Orange Flex'], [/^rtv euro/, 'RTV Euro AGD'], [/^empik/, 'Empik'], [/^zalando/, 'Zalando'], [/^ostrovit/, 'Ostrovit'], [/^adidaspl|^adidas pl/, 'Adidas'], [/^frisco/, 'Frisco'], [/^airbnb/, 'Airbnb'], [/^(hotel at )?booking com/, 'Booking.com'], [/^doz pl/, 'DOZ Apteka'], [/^ubr\b/, 'Uber'], [/^t mobile/, 'T-Mobile'], [/^intercity|^pkp intercity|^bilet intercity|^www bilet intercity/, 'PKP Intercity'], [/wksklep|\bwk dzik/, 'WK DZIK'], [/^bolt/, 'Bolt'], [/^uber/, 'Uber'], [/castorama/, 'Castorama'], [/^doz\b/, 'DOZ Apteka'], [/zen com/, 'ZEN'], [/allegro/, 'Allegro'], [/orlen/, 'Orlen'], [/leroy/, 'Leroy Merlin'], [/ikea/, 'IKEA'], [/decathlon/, 'Decathlon'], [/pepco/, 'Pepco'], [/hebe/, 'Hebe'], [/^amzn|^amazon/, 'Amazon'], [/^e on\b/, 'E.ON'], [/^p4( sp|$)/, 'Play'], [/pstryk/, 'Pstryk'], [/inpost/, 'InPost'], [/zooart/, 'Zooart'], [/peek cloppenburg/, 'Peek & Cloppenburg'], [/maratonwar/, 'Maraton Warszawski'], [/^stokrotka/, 'Stokrotka'], [/^aldi/, 'Aldi'], [/^putka/, 'Putka'], [/^mcdonald/, 'McDonald’s'], [/^(pl )?kfc\b/, 'KFC'], [/^subway/, 'Subway'], [/^eurospar/, 'Eurospar'], [/^lewiatan/, 'Lewiatan'], [/^spolem|^spoldzieln/, 'Społem'], [/^costa coff/, 'Costa Coffee'], [/booksy/, 'Booksy'], [/steampowered/, 'Steam'], [/^terg\b/, 'Media Expert'], [/^tedi\b/, 'TEDi'], [/ridedott/, 'Dott']];
   // z opisu banku zostaje sama nazwa sklepu, bez kwoty, daty, protokołu i dopisków operatora
   const NONAME = 'Płatność w internecie';
   function tidy(t) {
@@ -111,6 +111,7 @@ const Bank = (() => {
   function read(text) {
     if (/^\{?:20:|\n:61:/m.test(text.slice(0, 3000)) && /:60[FM]:/.test(text)) return mt940(text);
     const rows = csv(text), col = (h, ...rs) => { for (const r of rs) { const i = h.findIndex(x => r.test(x)); if (i >= 0) return i; } return -1; };
+    const zi = rows.findIndex(r => fold(r[0] || '') === 'date' && r.some(x => fold(x) === 'transaction type') && r.some(x => fold(x) === 'settlement amount')); if (zi >= 0) return zen(rows, zi);
     let hi = -1, H = [];
     for (let i = 0; i < Math.min(rows.length, 80); i++) { const h = rows[i].map(fold); if (h.filter(Boolean).length > 3 && h.some(x => /^(data|date|time|started)/.test(x)) && h.some(x => /kwota|amount|obciazenia/.test(x))) { hi = i; H = h; break; } }
     if (hi < 0) return null;
@@ -135,6 +136,33 @@ const Bank = (() => {
       ops.push(kindOf({ id: hash(key + '|' + n), name, d: x.d, amt: Math.abs(x.amt), out, desc, type, other, all, fc, mine }));
     }
     return { name, ops, fx, per };
+  }
+  // ZEN: wyciąg CSV po angielsku, daty „1 Jan 2026”, sklep razem z miastem i numerem karty w jednym polu
+  const MIES = 'janfebmaraprmayjunjulaugsepoctnovdec', dayEn = v => { const m = String(v).match(/^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})$/), i = m ? MIES.indexOf(m[2].toLowerCase()) : -1; return i >= 0 && i % 3 === 0 ? `${m[3]}-${String(i / 3 + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
+  const CITY = /\s+(warszawa|warsaw|poznan|krakow|lodz|wroclaw|gdansk|gdynia|sopot|torun|katowice|gliwice|lublin|opole|bialystok|szczecin|bydgoszcz|zlotow|deblin|piaseczno|sosnowiec|jelenia gora|zakopane|wieliczka|luxembourg|amsterdam|london|dublin|berlin|vilnius|stockholm|copenhagen|geneva|leeds|budapest|roma|rome|napoli|milano|paris|praha|wien)$/i;
+  const zenName = t => { let n = t.replace(/\s*CARD: .*$/, '').replace(/,[A-Z]{3}$/, '').trim(); n = n.replace(/\s+[A-Z]{3}$/, m => /^(POL|LUX|NLD|DEU|LTU|GBR|IRL|USA|HUN|ITA|FRA|ESP|CZE|AUT|CHE|DNK|SWE|EST|LVA|SVK|BEL|PRT|GRC|HRV)$/.test(m.trim()) ? '' : m); if (/allegro/i.test(n)) return 'Allegro'; if (/^(amzn|amazon)/i.test(n)) return 'Amazon'; if (/^airbnb/i.test(n)) return 'Airbnb'; if (/^(tgtg|too good to go)/i.test(n)) return 'Too Good To Go'; if (/^storytel/i.test(n)) return 'Storytel'; if (/^google/i.test(n)) return 'Google'; if (/uber\.com/i.test(n)) return 'Uber'; if (/^morele/i.test(n.replace(/^melements ?\*/i, ''))) return 'Morele.net'; if (/^lite e-commerce/i.test(n)) return 'Lite e-Commerce'; if (/^boardgamearena/i.test(n)) return 'Board Game Arena'; return n.replace(/^(pp|p24|payu|ing|blm|pro|bkg|pep|sumup|paypro|melements|smartfon|ubr|sq|zettle|ea) ?\* ?/i, '').replace(/^(www|https?)[.:/]+/i, '').replace(CITY, '').trim() || n; };
+  function zen(rows, hi) {
+    const H = rows[hi].map(fold), ix = n => H.indexOf(n), c = { d: ix('date'), t: ix('transaction type'), n: ix('description'), a: ix('settlement amount'), cur: ix('settlement currency'), oa: ix('original amount'), oc: ix('original currency'), b: ix('balance') };
+    const own = rows.findIndex(r => /^account owner/i.test(r[0] || '')), me = own >= 0 ? fold(rows[own + 1]?.[0] || '').split(' ').filter(Boolean) : [], mine = t => { const w = fold(t).split(' '); return me.length > 1 && w.includes(me[0]) && w.includes(me.at(-1)); };
+    const per = (rows.slice(0, hi).map(r => r.join(' ')).join('\n').match(/^Date: (.+?) to (.+)$/m) || []).slice(1).map(dayEn), seen = {}, ops = [];
+    for (const r of rows.slice(hi + 1)) {
+      const d = dayEn(r[c.d] || ''), a = money(r[c.a] || ''); if (!d || !a) continue;
+      const t = fold(r[c.t]), raw = r[c.n] || '', f = fold(raw), out = a < 0, cur = (r[c.cur] || 'PLN').toUpperCase(), fc = cur !== 'PLN' ? cur : '', key = ['ZEN', cur, d, a, f, r[c.b] || ''].join('|'), n = seen[key] = (seen[key] || 0) + 1;
+      const o = { id: hash(key + '|' + n), bank: 'ZEN', d, amt: Math.abs(a), note: '', ...(fc ? { cur: fc } : {}) }, done = (kind, nm, y) => ops.push({ ...o, kind, nm: nm.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm), ...y });
+      if (/^card/.test(t) && /^revolut/i.test(raw)) done('own', 'Doładowanie Revolut');
+      else if (/^card/.test(t)) { const nm = shop(zenName(raw)) || 'Płatność kartą', oc = (r[c.oc] || '').toUpperCase(), oa = Math.abs(money(r[c.oa] || '') || 0), fx = !fc && /^[A-Z]{3}$/.test(oc) && oc !== 'PLN' && oa ? { fx: { c: oc, a: oa } } : {}; if (/refund/.test(t) || !out) done('friend', nm, { card: 1, ret: true, ...fx }); else done('out', nm, { card: 1, ...fx }); }
+      else if (/^cashback/.test(t)) done(out ? 'stor' : 'in', 'Cashback ZEN', out ? {} : { cb: 1 });
+      else if (/exchange/.test(t)) done('own', 'Wymiana walut');
+      else if (/account top up/.test(f)) done('own', 'Doładowanie ZEN', { top: 1 });
+      else if (/moneyback|reward/.test(f)) done('in', 'Moneyback ZEN');
+      else if (mine(raw) || /atm (cash )?deposit settlement/.test(f) || Math.abs(a) <= .05) done('own', mine(raw) ? 'Przelew między swoimi kontami' : 'Wpłata gotówki');
+      else if (out && /\bfee\b|subscription/.test(f)) done('out', 'Opłaty bankowe', { note: 'ZEN' });
+      else { const w = title(raw.split(/,|\bPL\b/)[0].trim()) || 'Przelew'; done(out ? 'ask' : 'in', w, { note: '' }); }
+    }
+    // cofnięty cashback pomniejsza wcześniejszy, bo to nie jest wydatek
+    for (const s of ops.filter(o => o.kind === 'stor')) { let v = s.amt; for (const x of ops.filter(o => o.cb && o.d <= s.d && o.amt > 0).sort((a, b) => Math.abs(a.amt - s.amt) - Math.abs(b.amt - s.amt) || (a.d < b.d ? 1 : -1))) { if (v < .005) break; const k = Math.min(v, x.amt); x.amt = Math.round((x.amt - k) * 100) / 100; v -= k; } s.kind = 'own'; }
+    for (const o of ops) { if (o.cb && o.amt < .005) { o.kind = 'own'; o.amt = 0; } delete o.cb; }
+    return { name: 'ZEN', ops: ops.filter(o => o.amt > 0), fx: 0, per: per.length === 2 && per[0] && per[1] ? per : ops.length ? [ops.map(o => o.d).sort()[0], ops.map(o => o.d).sort().at(-1)] : null };
   }
   // MT940 z Alior Business. Rachunek VAT tylko powtarza ruchy z głównego, więc nic z niego nie zapisujemy.
   const firmName = t => { const c = t.replace(/\s+/g, ' ').replace(/[ ,]+(sp\.? ?z|sp\. ?(k|j|p)\.|sp(ó|o)(ł|l)ka\b|s\. ?a\.|s\.k\.).*$/i, '').trim() || t; return title(c); };

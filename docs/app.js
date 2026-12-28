@@ -1246,11 +1246,18 @@ async function bkRead(files, api, old) {
   for (const k in G) { const L = G[k], a = R.r2(sum(L, gross)); if (!L[0].gm) continue; const P = B.ops.filter(o => (o.kind === 'out' || o.kind === 'ask') && !o.st && o.amt < a && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 30 && zNear({ shop: L[0].shop || '' }, o.nm)), c = zSum(P, a, o => o.amt); if (c) { c.forEach(o => { o.st = 'have'; o.ref = L.map(x => x.id); }); delete G[k]; } }
   // przelew ze sklepu, na który czekasz, to zwrot, a nie przychód
   for (const o of B.ops) if (o.kind === 'in' && !o.st && !/urzad|skarb|podatk|^zus/.test(Bank.fold(o.nm + ' ' + o.note)) && (/zwrot|refund/.test(Bank.fold(o.note + ' ' + o.nm)) && zBuys(o.d, o.amt).some(g => zNear(g, o.nm)) || zGuess(o.d, o.amt, o.nm)?.z)) { o.kind = 'friend'; o.ret = true; }
+  // doładowanie ZEN widać też w drugim banku jako „przelew na telefon”: to Twoje pieniądze, a nie rozliczenie z kimś
+  const tops = B.ops.filter(o => o.top && !seen.has(o.id)), tu = new Set(), near = (o, q) => !tu.has(o.id) && dd(o.d, q.d) <= 3; B.own = [];
+  if (tops.length) for (const [w, q] of [...(S.todo.mv || []).filter(q => q.a > 0 && q.t === 'p2p').map(q => [0, q]), ...B.ops.filter(o => !o.st && o.kind === 'ask' && o.mv === 'p2p').map(o => [1, { id: o.id, d: o.d, a: o.amt, w: o.nm, nt: o.note, o }])]) {
+    if (!/^Przelew na telefon/.test(q.w) || q.nt && !/^(przelew|transakcja)? ?p2p(-wychodz\S*)?$/i.test(q.nt.trim())) continue; const L = tops.filter(o => near(o, q)), one = L.find(o => Math.abs(o.amt - q.a) < .005); let hit = one && [one];
+    if (!hit && q.a >= 50) for (let i = 0; i < L.length && !hit; i++) for (let j = i + 1; j < L.length; j++) if (Math.abs(L[i].amt + L[j].amt - q.a) < .005) { hit = [L[i], L[j]]; break; }
+    if (!hit) continue; hit.forEach(o => tu.add(o.id)); if (w) { q.o.kind = 'own'; delete q.o.c; delete q.o.mv; } else B.own.push(q.id);
+  }
   const ow = owing(); for (const o of B.ops) if (o.kind === 'friend' && !o.ret && !o.st && !o.tgt && !ow.some(q => q.x.d <= o.d && (!q.x.who || Bank.fold(o.nm).includes(Bank.fold(q.x.who).split(' ')[0])))) o.tgt = 'p2p';
   for (const o of B.ops) if (o.ret && !o.st) { const g = zGuess(o.d, o.amt, o.nm); if (g && (g.z || g.xid)) o.tgt = 's:' + g.x.id; }
   // zwrot całego zakupu kasuje oba wpisy, a częściowy pomniejsza ostatni zakup w tym sklepie
   const buys = B.ops.filter(o => o.kind === 'out' && !o.st).sort((a, b) => a.d < b.d ? 1 : -1), left = {}, rets = B.ops.filter(o => o.ret && !o.st && !o.tgt), fits = (o, q) => q.key === o.key && !q.st && q.d <= o.d && dd(q.d, o.d) <= 60;
-  for (const o of rets) { const q = buys.find(q => fits(o, q) && Math.abs(q.amt - o.amt) < .005); if (q) q.st = o.st = 'cancel'; }
+  for (const o of rets) { const q = buys.find(q => (fits(o, q) || o.bank === 'ZEN' && q.key === o.key && !q.st && q.d <= o.d && dd(q.d, o.d) <= 120) && Math.abs(q.amt - o.amt) < .005); if (q) q.st = o.st = 'cancel'; }
   for (const o of rets) if (!o.st) { const q = buys.find(q => fits(o, q) && dd(q.d, o.d) <= 30 && (left[q.id] ?? q.amt) >= o.amt); if (q) { left[q.id] = (left[q.id] ?? q.amt) - o.amt; o.tgt = 'b:' + q.id; } }
   ui.bk = B; if (api && B.ops.every(o => o.st === 'dup' || o.st === 'wait' || o.kind === 'own')) return A.bksave({}); open({ t: 'bk' });
   // do AI idą tylko nazwy sklepów i firm, bez kwot i numerów; imię i nazwisko z przelewu zostaje na urządzeniu
@@ -1258,7 +1265,7 @@ async function bkRead(files, api, old) {
   B.busy = false; render();
 }
 // kategoria z kodu rodzaju sklepu, jeśli masz pasującą w budżecie
-const SHOPCAT = [[o => /suplement/i.test(o.nm), /suplement/i], [o => /^(e\.on|pstryk|tauron|pge|enea|energa)/i.test(o.nm) || o.mcc === '4900', /prąd|energ/i], [o => /^(4814|4899)$/.test(o.mcc), /telefon/i], [o => /^(54\d\d|581[1-4])$/.test(o.mcc), /jedzen|spoż/i], [o => /^(41[1-3]\d)$/.test(o.mcc), /transport|przejazd|dojazd|taxi/i], [o => /^(5122|5912)$/.test(o.mcc), /lek|aptek|zdrow/i], [o => o.mcc === '7230', /fryzj|barber|uroda/i], [o => /^56\d\d$/.test(o.mcc), /ubran|odzież/i]];
+const SHOPCAT = [[o => /suplement|ostrovit|\bsfd\b|\bkfd\b|goodwhey/i.test(o.nm), /suplement/i], [o => /^(e\.on|pstryk|tauron|pge|enea|energa)/i.test(o.nm) || o.mcc === '4900', /prąd|energ/i], [o => /^(4814|4899)$/.test(o.mcc), /telefon/i], [o => /^(54\d\d|581[1-4])$/.test(o.mcc), /jedzen|spoż/i], [o => /^(41[1-3]\d)$/.test(o.mcc), /transport|przejazd|dojazd|taxi/i], [o => /^(5122|5912)$/.test(o.mcc), /lek|aptek|zdrow/i], [o => o.mcc === '7230', /fryzj|barber|uroda/i], [o => /^56\d\d$/.test(o.mcc), /ubran|odzież/i]];
 const shopCat = o => { for (const [f, re] of SHOPCAT) if (f(o)) { const c = rcCats().find(c => re.test(c.name)); if (c) return c.id; } return ''; };
 const FOODW = /piekarni|cukierni|mcdonald|\bkfc\b|kebab|stokrotk|eurospar|\bspar\b|lewiatan|spolem|delikates|kawiarn|\bcafe|coffe|cookie|\bbar\b|restaur|pizz|sushi|ramen|wedzarni|lodolandi|lody|subway|starbucks|wypieki|croiss|bubble|burger|bistro|foodsi|\bputka\b|asian cuis|\bkeb\b|\bcrois|\bpieka|galeria sma|soplicowo|mleczarni|warzyw|spozywcz|\bpiek\b/, RIDEW = /\bbolt\b|\buber\b|\bdott\b|\bztm\b|\bmpk\b|\bmpsa\b|jakdojade|koleje|intercity|\bpkp\b|freenow|\blime\b/;
 const RESTW = /kwiac|legia|graw|\btedi\b|fundac|ratujem|zaklady bu|lapki|kiosk|oplaty bankowe|fryzjer|barber/;
@@ -1432,7 +1439,7 @@ function kindCat(k, n = '') {
   return kCat(k) || webOther();
 }
 // kategorie, między którymi wolno przenosić samemu; Twoich osobnych (np. Restauracje) nie ruszam
-const kCat = k => { const L = rcCats(), kd = new Map(S.streams.map(x => [x.id, x.kd])); return (L.find(c => kd.get(c.id)?.includes(k)) || L.find(c => WCAT[k]?.test(Insights.fold(c.name))))?.id; };
+const kCat = k => { const L = rcCats(), kd = new Map(S.streams.map(x => [x.id, x.kd])); return (L.find(c => kd.get(c.id)?.includes(k)) || L.find(c => !/^jar:/.test(c.id) && WCAT[k]?.test(Insights.fold(c.name))))?.id; };
 const autoCat = c => !c || c === 'poza' || c === rcDef() || c === webOther() || /^(suplem|internet)/.test(Insights.fold(catName(c))) || !!S.streams.find(x => x.id === c)?.kd;
 const PACK = /^(kaucj|puszka zwrot|butelka pet|torb|reklamowk)/;
 // jedna pozycja: rodzaj i kategoria; tail to rabat, dostawa, torba albo kaucja, które idą za resztą
@@ -1571,7 +1578,7 @@ const webTail = (L, set) => { const top = L.filter(l => !EXTRA.test(l.n) && !l.r
 // Kategoria „Internet” to abonament, a nie zakupy w sklepie internetowym
 const NETOK = /internet(?!ow)|abonament|swiatlow|mb ?\/ ?s|telekom|\borange\b|\bupc\b|netia|vectra|\binea\b|t-mobile|\bplay\b|\bplus\b|supermedia|router/, netBad = (c, t, shop) => !!c && /^internet/.test(Insights.fold(catName(c))) && !NETOK.test(Insights.fold(t + ' ' + (shop || ''))) && ruleOf('@' + (shop || ''))?.c !== c;
 // Zakupy z faktur i maili sklepów: rodzaj z nazwy, a gdy nic nie mówi, to ze sklepu
-const MSHOP = [['rozrywka', /multikin|cinema|helios|finat|bilet|steam|teatr|netflix|spotify/], ['gry planszowe', /\brebel|planszow/], ['książki', /empik|ksiegar|bonito|swiat ?ksiaz|taniaksiazka|tantis/], ['przesyłki', /furgonetk|inpost|\bdpd\b|\bdhl\b|poczta polska/], ['ubrania i dodatki', /wksklep|\bwk dzik|medicine|zalando|reserved|zara|\bh ?&? ?m\b|house|cropp|sinsay|mohito|4f|adidas|nike|ccc|eobuwie|modivo|answear|deichmann|vinted|decathlon/], ['chemia i kosmetyki', /rossmann|hebe|sephora|douglas|notino|drogeri/], ['zdrowie i suplementy', /aptek|ostrovit|gemini|doz\b|klinik|przychodn|zzoz|dentyst|stomatolog|szpital|lekarsk|medicover|luxmed|lux med/], ['zwierzęta', /zooplus|zooart|maxi ?zoo|kakadu/], ['dom i ogród', /ikea|castorama|leroy|\bobi\b|jysk|pepco/]], PACZ = /kurier|paczkomat|nadani[ea] (paczk|przesyl)/, SERV = /akcyz|\benergi[ai]\b|dystrybuc|abonament|internet(?!ow)|oplat[ay]/, HOB = new Set(['inne', 'gry i hobby', 'książki', 'gry planszowe', 'rozrywka', 'hobby i zabawki']), MTAIL = /^(kod rabat|rabat|znizk|dostaw|przesylk|wysylk|nieodczytana)/, CAN = /^(butelka|puszka) \d+ ?ml$/i;
+const MSHOP = [['rozrywka', /multikin|cinema|helios|finat|bilet|steam|teatr|netflix|spotify/], ['gry planszowe', /\brebel|planszow/], ['książki', /empik|ksiegar|bonito|swiat ?ksiaz|taniaksiazka|tantis/], ['elektronika', /samsung|media expert|rtv euro|sharkninja|x ?kom|morele|komputronik/], ['przesyłki', /furgonetk|inpost|\bdpd\b|\bdhl\b|poczta polska/], ['ubrania i dodatki', /wksklep|\bwk dzik|\b8a pl|asics|puccini|medicine|zalando|reserved|zara|\bh ?&? ?m\b|house|cropp|sinsay|mohito|4f|adidas|nike|ccc|eobuwie|modivo|answear|deichmann|vinted|decathlon/], ['chemia i kosmetyki', /rossmann|hebe|sephora|douglas|notino|drogeri/], ['zdrowie i suplementy', /aptek|ostrovit|gemini|doz\b|klinik|przychodn|zzoz|dentyst|stomatolog|szpital|lekarsk|medicover|luxmed|lux med/], ['zwierzęta', /zooplus|zooart|maxi ?zoo|kakadu/], ['dom i ogród', /ikea|castorama|leroy|\bobi\b|jysk|pepco/]], PACZ = /kurier|paczkomat|nadani[ea] (paczk|przesyl)/, SERV = /akcyz|\benergi[ai]\b|dystrybuc|abonament|internet(?!ow)|oplat[ay]/, HOB = new Set(['inne', 'gry i hobby', 'książki', 'gry planszowe', 'rozrywka', 'hobby i zabawki']), MTAIL = /^(kod rabat|rabat|znizk|dostaw|przesylk|wysylk|nieodczytana)/, CAN = /^(butelka|puszka) \d+ ?ml$/i;
 function mailK(n, shop) {
   const t = Insights.fold(n); if (/\brekawy? kompres|koszul|jeans|\bchino|sukienk|marynark|sweter/.test(t)) return 'ubrania i dodatki'; if (/energy gel/.test(t)) return 'zdrowie i suplementy'; if (/szklank|pill box/.test(t)) return 'dom i ogród'; if (PACZ.test(t)) return 'przesyłki'; if (SERV.test(t)) return 'rachunki';
   return Slownik.net(n) || MSHOP.find(q => q[1].test(Insights.fold(shop || '')))?.[0] || '';
@@ -2505,6 +2512,7 @@ const A = {
       if (B.api) for (const n of new Set(B.files.filter(f => f.per).map(f => f.n))) { if (!s.settings.bapi?.[n]) (s.settings.bapi ||= {})[n] = s.banks[n] || []; const P = [...(s.banks[n] || []), ...B.files.filter(f => f.n === n && f.per).map(f => f.per)].sort((a, b) => a[0] < b[0] ? -1 : 1), M1 = []; for (const p of P) { const l = M1.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else M1.push([...p]); } s.banks[n] = M1; }
       else for (const f of B.files) if (f.per) { const a = s.banks[f.n] ||= []; if (!a.some(q => q[0] <= f.per[0] && q[1] >= f.per[1])) a.push(f.per); }
       const put = (n, c) => { s.rules = s.rules.filter(q => q.n !== n); s.rules.push({ n, c }); };
+      if (B.own?.length) { s.todo.mv = (s.todo.mv || []).filter(q => !B.own.includes(q.id)); for (const i of B.own) put('#' + i, '-'); }
       for (const o of B.ops) if (o.st === 'cancel') put('#' + o.id, '-');
       for (const o of B.ops) if (!o.st) { if (o.kind === 'out' && s.settings.rcLearn && !MVN[o.c] && o.c !== 'gift') put(o.key, o.c === 'skip' ? '-' : o.c === 'poza' ? '' : o.c); if (o.kind === 'ask' && o.c === 'skip' || o.tgt === 'no' || o.inc === 'no') put('#' + o.id, '-'); }
       s.rules = s.rules.slice(-4000);
