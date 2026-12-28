@@ -231,7 +231,7 @@ const aiErr = e => RCERR[e?.code] || 'AI nie poradziło sobie z tym. Spróbuj in
 async function aiFile(f, max = 3) { const hd = await f.slice(0, 5).text(); if (hd.startsWith('%PDF')) { const p = await R.pdf(f, max); return p.text ? { text: p.text } : { images: p.images }; } return { images: await R.image(f, max) }; }
 function askCtx() {
   const L = allTx(), now = today(), c = calc(), sh = {}; L.forEach(x => { if (x.shop) { const k = anon(x.shop); sh[k] = (sh[k] || 0) + 1; } });
-  const ms = [...new Set([...Object.keys(S.tx).filter(m => txs(m).length && m <= now).sort().slice(-5), now])], money = m => { const g = {}; txs(m).forEach(x => { const k = catName(x.cat); g[k] = R.r2((g[k] || 0) + x.amt); }); const r = planRow(m), i = income(m); return { miesiac: m, ...(m === now ? { trwa: true } : {}), wydane: R.r2(sum(txs(m), x => x.amt)), kategorie: g, przychod: Math.round(i[0]), skad_przychod: i[1], plan: Object.fromEntries(c.items.filter(q => q.type === 'out' && r.v[q.id]).map(q => [q.name, Math.round(r.v[q.id])])) }; };
+  const ms = [...new Set([...Object.keys(S.tx).filter(m => txs(m).length && m <= now).sort().slice(-5), now])], money = m => { const g = {}; txs(m).forEach(x => { const k = catName(txCat(x)); g[k] = R.r2((g[k] || 0) + x.amt); }); const r = planRow(m), i = income(m); return { miesiac: m, ...(m === now ? { trwa: true } : {}), wydane: R.r2(sum(txs(m), x => x.amt)), kategorie: g, przychod: Math.round(i[0]), skad_przychod: i[1], plan: Object.fromEntries(c.items.filter(q => q.type === 'out' && r.v[q.id]).map(q => [q.name, Math.round(r.v[q.id])])) }; };
   const b = S.firm.ops.some(o => o.t === 'inv') ? bookNow() : null, nx = M.add(now, 1);
   const base = { wolne_pieniadze: Math.round(c.now), miesiace: ms.map(money), skarbonki: S.jars.map(j => ({ nazwa: j.name, jest: Math.round(jarBal(j)), cel: +j.goal || null })), saldo_w_planie: c.rows.slice(0, 13).filter((_, i) => i % 3 === 0).map(q => [q.m, Math.round(q.bal)]),
     ...(b ? { podatki_do_odlozenia: b.left, faktury: b.months.slice(-6).map(q => ({ miesiac: q.m, netto: q.net, vat: q.vat })) } : {}), ...(S.contracts.length ? { firma_za_miesiac: [now, nx].map(m => { const x = c.firm.get(m); return { miesiac: m, faktury_netto: Math.round(x.rev), zus: Math.round(x.zus), podatek: Math.round(x.tax), na_reke: Math.round(x.net), godziny: S.contracts.filter(k => k.mode === 'godz').map(k => Firm.qty(k, m)) }; }) } : {}),
@@ -241,6 +241,7 @@ function askCtx() {
 // ostatnie pytanie na górę ekranu, odpowiedź pod nim
 const chatEnd = () => { if (view() === 'zapytaj') requestAnimationFrame(() => [...document.querySelectorAll('.chat .me')].at(-1)?.scrollIntoView({ block: 'start' })); };
 const ASKS = ['Podsumuj ten miesiąc', 'Na czym najłatwiej zaoszczędzić?', 'Co kupuję najczęściej?', 'Ile wydaję na słodycze i przekąski?', 'Ile zostanie mi z firmy w tym miesiącu?'];
+const zlFmt = t => t.replace(/\d+(?:[.,]\d{1,2})?(?= ?(?:zł|PLN))/g, (n, i) => /[\d\s.,]/.test(t[i - 1] || '') && /\d[\s.,]$/.test(t.slice(Math.max(0, i - 2), i)) ? n : (v => Number.isInteger(v) && !/[.,]/.test(n) ? n0(v) : nf2.format(v))(+n.replace(',', '.')));
 const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].length ? ': ' + [...q.szukaj, ...q.sklep, ...q.kategoria, ...q.rodzaj].join(', ') : ''}${q.od ? `, od ${dg(q.od)} ${q.od.slice(0, 4)}` : ''}${q.do ? ` do ${dg(q.do)} ${q.do.slice(0, 4)}` : ''}`;
 
 const V = {
@@ -250,7 +251,7 @@ const V = {
   },
   zapytaj() {
     const L = ui.chat || [], bub = (h, c = 'ai') => `<div class="m ${c}">${h}</div>`, go = ai && S.settings.aiMoney;
-    const ans = q => q.err ? `<p class="bad" role="status">${esc(q.err)}</p><div>${act('ask', 'Spróbuj ponownie', { 'data-q': q.q, disabled: !!ui.asking })}</div>` : !q.a ? '<p class="dotz" role="status"><span class="vh">Sprawdzam…</span><i></i><i></i><i></i></p>' : `<p class="big" role="status">${esc(q.a)}</p>${q.p.length ? `<ul>${q.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${q.odd?.length ? `<p class="mut">Tych liczb nie ma wprost w Twoich danych, model policzył je sam: ${q.odd.map(esc).join(', ')}.</p>` : ''}
+    const ans = q => q.err ? `<p class="bad" role="status">${esc(q.err)}</p><div>${act('ask', 'Spróbuj ponownie', { 'data-q': q.q, disabled: !!ui.asking })}</div>` : !q.a ? '<p class="dotz" role="status"><span class="vh">Sprawdzam…</span><i></i><i></i><i></i></p>' : `<p${q.a.length < 90 ? ' class="big"' : ''} role="status">${esc(zlFmt(q.a))}</p>${q.p.length ? `<ul>${q.p.map(x => `<li>${esc(zlFmt(x))}</li>`).join('')}</ul>` : ''}${q.odd?.length ? `<p class="mut">Tych liczb nie ma wprost w Twoich danych, model policzył je sam: ${q.odd.map(esc).join(', ')}.</p>` : ''}
       ${q.res.length ? `<details><summary>Z czego to policzyłem</summary>${q.res.map(z => `<div class="row sp"><span>${esc(askLab(z.q))}</span><b class="nw">${nf2.format(z.r.sum)} zł</b></div>${z.r.groups.length ? `<div class="bars">${z.r.groups.map(([n, s]) => bar(esc(/^\d{4}-\d\d$/.test(n) ? mn(n) : n), nf2.format(s), s / Math.max(...z.r.groups.map(x => x[1]), 1) * 100)).join('')}</div>` : ''}`).join('')}</details>` : ''}`;
     const hello = !ai ? bub(`<p>Cześć! Odpowiem na pytania o Twoje wydatki, zakupy, plan i firmę. Potrzebuję do tego darmowego klucza Gemini.</p><div>${act('aiset', 'Dodaj klucz', {}, 'pri')}</div>`)
       : !go ? bub(`<p>Zanim zaczniemy: żeby odpowiedzieć, wyślę do Gemini sumy z Twoich miesięcy, kategorie, sklepy, produkty, budżet, wolne pieniądze i kwoty z firmy.</p><p>Bez numerów kont. Nazwiska z przelewów zamieniam na „osoba prywatna”.</p><div>${act('aimoney', 'Zgadzam się', {}, 'pri')}</div>`)
@@ -1220,11 +1221,19 @@ function netSum(r) {
   const t = R.r2(sum(L, g => g.sum)), z = R.r2(sum(L, g => g.zw || 0)), srt = o => Object.values(o).sort((p, q) => q.a - q.z - (p.a - p.z) || q.a - p.a); return { n: L.length, t, z, left: R.r2(t - z), w: R.r2(sum(L, g => g.z?.w || 0)), by: srt(by), kd: srt(kd).filter(q => q.k !== 'rachunki' && q.a > 1) };
 }
 const zFigs = L => { const z = zSumUp(L), y = OKP().y, q = netSum(y), one = (v, t, b, k) => `<button type="button" data-a="dlg" data-v="${v}"><span>${t}</span><b class="nw">${b}</b><small>${k}</small></button>`; return (z.n || z.R1.length ? one('zwr', 'Zwroty', zl(z.n ? z.a : sum(z.R1, g => g.zw)), z.n ? `czeka ${z.n} ${plur(z.n, 'zwrot', 'zwroty', 'zwrotów')}` : `oddali Ci w ${z.y}`) : '') + (q.n ? one('siec', 'Zakupy w internecie', zl(q.left), `${y.n.toLowerCase()}, bez zwrotów`) : ''); };
+// ---------- zakupy, których kategoria została usunięta z planu ----------
+let orC = {}; function orph() {
+  if (orC.t === S.tx && orC.s === S.streams && orC.j === S.jars) return orC.v; const G = {}, has = new Set(calc().items.map(i => i.id));
+  for (const x of allTx()) if (x.cat && !has.has(x.cat)) { const g = G[x.cat] ||= { id: x.cat, n: 0, a: 0, sh: {}, k: {}, ms: new Set() }; g.n++; g.a += x.amt; const nm = shn(x.shop) || x.note || 'bez nazwy'; g.sh[nm] = (g.sh[nm] || 0) + x.amt; g.ms.add(x.d.slice(0, 7)); const T = sum(x.it || [], l => l.a); if (T > 0) for (const l of x.it) { const k = isWeb(x) || isMail(x) ? l.k : lKind(l); g.k[k] = (g.k[k] || 0) + l.a / T * x.amt; } else { const k = mshopK(x.shop) || ''; g.k[k] = (g.k[k] || 0) + x.amt; } }
+  const v = Object.values(G).map(g => { const top = SPL.map(q => [q, sum(q[1], k => g.k[k] || 0)]).sort((a, b) => b[1] - a[1])[0], sure = top[1] >= g.a * .6 && !kCat(top[0][1][0]); return { ...g, kd: sure ? top[0][1] : null, nm: sure ? top[0][0] : webOther() === 'poza' ? 'Inne' : 'Przywrócona', avg: Math.round(g.a / Math.max(1, g.ms.size) / 10) * 10, top: Object.entries(g.sh).sort((a, b) => b[1] - a[1]).slice(0, 5) }; }).sort((a, b) => b.a - a.a);
+  orC = { t: S.tx, s: S.streams, j: S.jars, v }; return v;
+}
+const orphLine = () => { const L = orph(), n = sum(L, g => g.n), a = sum(L, g => g.a); return a >= 1 ? `<div class="ib"><span><b>${n} ${plur(n, 'zakup', 'zakupy', 'zakupów')} bez kategorii, razem ${zl(a)}</b><small>ich kategorii nie ma już w planie</small></span>${act('dlg', 'Napraw', { 'data-v': 'orph' })}</div>` : ''; };
 // ---------- Do sprawdzenia: wszystko, co czeka na Twoją decyzję, w jednym oknie ----------
 const missLine = () => { const q = noRc(); return q ? `<div class="ib"><span><b>Bez paragonu: ${q.n} ${plur(q.n, 'zakup', 'zakupy', 'zakupów')}</b>${ui.zmiss ? `<br>${q.by.map(([s, k, v, d]) => `${s}: ${k} na ${zl(v)}, od ${dg(d)}`).join('<br>')}<br><span class="mut">W rozszerzeniu ustaw „Pobieraj od” na ${dg(q.from)} ${q.from.slice(0, 4)}. Zapisane już paragony pominę.</span>` : '<small>z wyciągu z banku</small>'}</span>${act('zmiss', ui.zmiss ? 'Zwiń' : 'Pokaż', { 'aria-expanded': String(!!ui.zmiss) })}</div>` : ''; };
 const dupLine = () => { const n = dupPairs().length; return n ? `<div class="ib"><span><b>${n === 1 ? 'Jeden zakup zapisany dwa razy?' : `${n} ${plur(n, 'zakup', 'zakupy', 'zakupów')} zapisane dwa razy?`}</b><small>zostaw jeden wpis albo potwierdź, że to dwa zakupy</small></span>${act('dlg', 'Pokaż', { 'data-v': 'dups' })}</div>` : ''; };
 const tipLine = () => tips().map(z => `<div class="ib"><span><b>${esc(z.i.name)}: zwykle ${n0(z.avg)}, w planie ${n0(z.plan)}</b><small>średnia z ${z.n} ${plur(z.n, 'miesiąca', 'miesięcy', 'miesięcy')}, zmiana od następnego</small></span>${act('tip', 'Wpisz ' + n0(z.avg), { 'data-v': z.i.id, 'data-i': z.avg })}</div>`).join('');
-const chkAll = () => [['Bank', bqNote()], ['Zakupy', frzLine() + zLine() + webLine() + dupLine() + ordLine() + missLine()], ['Rozliczenia', backLine()], ['Budżet', (spNote() || zdNote()) + eatNote() + tipLine()]].map(([t, h]) => [t, h.replace(/class="note( warn)?"/g, 'class="ib"').replace(/(data-a="(?:bqgo|webfix)"[^>]*) class="pri"|class="pri"( data-a="(?:bqgo|webfix)")/g, '$1$2').replace(/\.<\/b>/g, '</b>').replace('>Szybkie sprawdzanie<', '>Sprawdź<')]).filter(q => q[1]);
+const chkAll = () => [['Bank', bqNote()], ['Zakupy', frzLine() + zLine() + webLine() + dupLine() + ordLine() + missLine()], ['Rozliczenia', backLine()], ['Budżet', orphLine() + (spNote() || zdNote()) + eatNote() + tipLine()]].map(([t, h]) => [t, h.replace(/class="note( warn)?"/g, 'class="ib"').replace(/(data-a="(?:bqgo|webfix)"[^>]*) class="pri"|class="pri"( data-a="(?:bqgo|webfix)")/g, '$1$2').replace(/\.<\/b>/g, '</b>').replace('>Szybkie sprawdzanie<', '>Sprawdź<')]).filter(q => q[1]);
 const chkN = L => sum(L, q => q[1].split('class="ib"').length - 1);
 const chkBtn = (t = 'Do sprawdzenia') => { const n = chkN(chkAll()); return n ? act('dlg', `${t}<i class="cnt">${n}</i>`, { 'data-v': 'spr', 'aria-label': `Do sprawdzenia: ${n}` }, 'chk') : ''; };
 const chkLine = () => { const L = chkAll(), n = chkN(L); return n ? `<button type="button" class="chkl" data-a="dlg" data-v="spr"><span><b>Do sprawdzenia</b><small>${L.map(q => q[0].toLowerCase()).join(', ')}</small></span><i class="cnt">${n}</i></button>` : ''; };
@@ -1602,6 +1611,7 @@ function newBud(s, W, L) {
   const map = {}; for (const o of L) for (const k of o.K) map[k] = o.id; return splitFix(s, W, map);
 }
 // przenosi zapisane zakupy z jednej kategorii do innych według rodzaju; map: rodzaj → kategoria
+const catMove = (s, a, b) => { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === a) t.cat = b === 'poza' ? '' : b; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === a) r.c = b; };
 function splitFix(s, from, map) {
   let moved = 0; const kd = (x, l) => isWeb(x) || isMail(x) ? l.k : lKind(l);
   for (const { m, P } of ordAll(s)) {
@@ -2120,6 +2130,15 @@ const D = {
     <p>${n ? n.all != null ? `Zysk za ${n.days} ${plur(n.days, 'dzień', 'dni', 'dni')}: ok. <b class="nw">${zl(n.all)}</b> na rękę, po 19% podatku.` : `Zysk: ok. <b class="nw">${zl(n.mon)}</b> miesięcznie na rękę, po 19% podatku.${a.until ? ' Wpisz początek, a policzę cały okres.' : ''}` : 'Dla zwykłego konta oszczędnościowego daty zostaw puste.'}</p>
     <div class="row skb">${act('close', 'Gotowe', {}, 'pri')}${a.until || +a.rate ? act('nountil', 'Usuń z listy', { 'data-v': a.id }, 'gh') : ''}</div>`;
   },
+  orph() {
+    const L = orph(), cs = [...rcCats().map(c => [c.id, c.name]), ['poza', 'Poza planem']];
+    return `${dh('Zakupy bez kategorii')}${!L.length ? '<p>Wszystkie zakupy mają kategorię.</p>' : `<p>Kategoria zniknęła z planu, ale zakupy zostały. Przywróć ją albo przenieś zakupy do innej.</p>${L.map(g => `<section class="f"><h3>${g.n} ${plur(g.n, 'zakup', 'zakupy', 'zakupów')}, ${zl(g.a)}</h3><p>${g.top.map(([n, a]) => `${esc(n)} ${n0(a)}`).join(', ')}</p>
+    <div class="form">${F('Nazwa kategorii', `<input id="orn-${esc(g.id)}" data-orn="${esc(g.id)}" autocomplete="off" value="${esc(ui.orn?.[g.id] ?? g.nm)}">`)}${F('Albo przenieś do', `<select id="orm-${esc(g.id)}" data-orm="${esc(g.id)}">${opt('', 'wybierz', '')}${cs.map(([v, t]) => opt(v, t, '')).join('')}</select>`)}</div><p>W planie wpiszę ${zl(g.avg)} na miesiąc, tyle zwykle wychodzi. Zmienisz to w Budżecie.</p><div>${act('orback', 'Przywróć kategorię', { 'data-v': g.id }, 'pri')}</div></section>`).join('')}`}`;
+  },
+  delst({ i, p }) {
+    const x = S.streams.find(q => q.id === i); if (!x) return ''; const L = allTx().filter(t => t.cat === i), W = webOther(), cs = [...rcCats().filter(c => c.id !== i).map(c => [c.id, c.name]), ['poza', 'Poza planem']];
+    return `${dh(`Usuń „${esc(x.name)}”`)}<p>Jest tu ${L.length} ${plur(L.length, 'zapisany zakup', 'zapisane zakupy', 'zapisanych zakupów')} na ${zl(sum(L, t => t.amt))}. Gdzie je przenieść?</p><div class="form">${F('Przenieś do', `<select id="delto">${cs.map(([v, t]) => opt(v, t, W === i ? 'poza' : W)).join('')}</select>`)}</div><div class="row skb">${act('delgo', 'Przenieś i usuń', { 'data-v': i, 'data-p': p }, 'pri')}${act('close', 'Anuluj', {}, 'gh')}</div>`;
+  },
   zwr() { return dh('Zwroty') + zwrBody(); },
   zrp() {
     const q = Insights.fold(ui.zrq || '').trim(), L = retL().filter(g => !q || Insights.fold([shn(g.shop), g.shop, ...g.it.map(l => l.n)].join(' ')).includes(q)), n = ui.zrm ? 200 : 15;
@@ -2328,7 +2347,7 @@ const A = {
     const q = (d.q || keep('ask')).trim().slice(0, 400); if (!q || ui.asking || !S.settings.aiMoney) return; if (!d.q) drop('ask');
     const c = askCtx(), z = { q }; ui.chat = (ui.chat || []).filter(x => !(d.q && x.err && x.q === q)); ui.chat.push(z); ui.asking = true; render(); chatEnd();
     try {
-      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(x.cat), note: anon(x.note || ''), it: x.it?.map(l => ({ ...l, t: pinfo(l.n).t || undefined })) }));
+      const rows = allTx().map(x => ({ d: x.d, amt: x.amt, shop: x.shop ? anon(x.shop) : '', cat: catName(txCat(x)), note: anon(x.note || ''), it: x.it?.map(l => ({ ...l, t: pinfo(l.n).t || undefined })) }));
       const res = Ai.queries(await aiDo(Ai.plan(q, c), { modelTier: 'quick' })).map(k => ({ q: k, r: Ai.run(k, rows) }));
       const a = Ai.reply(await aiDo(Ai.answer(q, c, res), { deep: true })); if (!a) throw {}; Object.assign(z, a, { res, odd: Ai.odd(a, [c.base, res, q]) });
     } catch (e) { z.err = aiErr(e); }
@@ -2751,7 +2770,12 @@ const A = {
   month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => { if (d.v === 'back') ui.zb = /^(zwr|zrp)$/.test(ui.dlg?.t); const k = d.v === 'contract' && S.contracts.find(q => q.id === d.i); if (k && k.mode === 'mies' && rate0(k) && DEFN.test(k.name)) edit(s => { s.contracts.find(q => q.id === d.i).mode = 'godz'; }); open({ t: d.v, id: d.i }); }, // pusta umowa zaczyna od stawki godzinowej
   add: d => { if (d.v === 'loan') ui.fold.kw = 1; edit(s => { NEW[d.v](s, d.g); if (d.v === 'sup') ui.sop[s.supplements.at(-1).id] = 1; }); },
   fold: d => { ui.fold[d.v] = !ui.fold[d.v]; render(); }, supop: d => { ui.sop[d.v] = !ui.sop[d.v]; render(); }, retall: () => { ui.retall = !ui.retall; render(); },
-  del: d => edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); const x = o[i], W = x?.kd && webOther(); o.splice(i, 1); if (W && W !== 'poza') { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === x.id) t.cat = W; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === x.id) r.c = W; } }, 'Usunięte.'),
+  orback: d => {
+    const g = orph().find(q => q.id === d.v); if (!g) return; const name = (ui.orn?.[g.id] ?? g.nm).trim() || g.nm; if (orph().length < 2) ui.dlg = null;
+    edit(s => { const G = s.streams.find(x => x.id === rcDef())?.grp || s.groups.find(x => x.type === 'out')?.id; s.streams.push({ id: g.id, name, grp: G, steps: [{ from: today(), amt: g.avg }], to: '', months: [], ov: {}, todo: false, ...(g.kd ? { kd: g.kd } : {}) }); }, `Kategoria „${name}” wróciła.`);
+  },
+  delgo: d => { const to = $('delto').value; ui.dlg = null; edit(s => { catMove(s, d.v, to); s.streams = s.streams.filter(x => x.id !== d.v); }, 'Usunięte, zakupy przeniesione.'); },
+  del: d => /^streams\.#[^.]+$/.test(d.p) && !S.streams.find(x => x.id === d.p.slice(9))?.kd && allTx().some(t => t.cat === d.p.slice(9)) ? open({ t: 'delst', i: d.p.slice(9), p: d.p }) : edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); const x = o[i], W = x?.kd && webOther(); o.splice(i, 1); if (W && W !== 'poza') { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === x.id) t.cat = W; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === x.id) r.c = W; } }, 'Usunięte.'),
   up: d => edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); if (i > 0) o.splice(i - 1, 0, ...o.splice(i, 1)); }),
   addstep: d => edit(s => { const [o, k] = walk(s, d.p), a = o[k] ||= [], l = a.at(-1); let f = M.add(l?.from && l.from > s.settings.start ? l.from : s.settings.start, 12); a.push({ from: f, amt: l?.amt || 0 }); }),
   delstep: d => edit(s => { const [o, k] = walk(s, d.p); o[k].splice(+d.i, 1); }),
@@ -2836,6 +2860,7 @@ document.addEventListener('change', e => {
   if (d.simcut) { ui.sim.cut = t.value; if (t.value && !ui.sim.cutM) ui.sim.cutM = M.add(today(), 3); return render(); }
   if (d.tx === 'split') { ui.tx.split = t.checked; return render(); }
   if (d.eat) { ui.eat[d.eat] = t.value; return; }
+  if (d.orn) { (ui.orn ||= {})[d.orn] = t.value; return; }
   if (d.bs) { (ui.bs ||= {})[d.bs] = t.value; return render(); }
   if (d.bkf) { const fs = [...t.files].slice(0, 12); t.value = ''; if (fs.length) bkRead(fs); return; }
   if (d.pn) { ui.pn[d.pn] = t.value; t._done = true; return render(); }
@@ -2851,6 +2876,7 @@ document.addEventListener('change', e => {
   if (d.zwa) { ui.zw.a = t.value; return render(); }
   if (d.tx) { ui.tx[d.tx] = t.value || (d.tx === 'd' ? null : ''); if (d.tx !== 'note') t._done = true; return render(); }
   if (d.d) return edit(s => { const [o, k] = walk(s, d.d); if (t.value) o[k] = t.value; else delete o[k]; if (k === 'bought') delete o.end; });
+  if (d.orm) { if (t.value) { const to = t.value; if (orph().length < 2) ui.dlg = null; edit(s => catMove(s, d.orm, to), 'Przeniesione.'); } return; }
   if (d.lok) { if (t.value) open({ t: 'dep', i: t.value }); return; }
   if (d.live && ui[d.ui] === t.value) return; // pokazane już przy pisaniu
   if (d.ui) { ui[d.ui] = t.type === 'checkbox' ? t.checked : d.ui === 'year' ? +t.value : t.value; return render(); }

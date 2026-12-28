@@ -13,6 +13,7 @@ const Ai = (() => {
 - szukaj: rdzenie słów bez końcówek, także synonimy i typowe produkty, np. kawa: ["kaw","latte","espresso","cappuccino"]. Puste: wszystko.
 - kategoria, sklep, rodzaj: tylko z list poniżej, puste znaczy wszystkie.
 - grupuj: ${GROUP.join(', ')}. Do porównań miesięcy użyj "miesiac".
+- „Na co poszło”, „dlaczego tyle”: dwa zapytania o ten sam okres, jedno z grupuj "kategoria", drugie z "sklep". Gdy pytanie dotyczy jednej kategorii: "sklep" i "produkt".
 - Najwyżej 4 zapytania. Gdy wystarczą dane ogólne (budżet, saldo, plan, firma), oddaj {"q":[]}.
 Dziś jest ${c.today}. Dane są od ${c.from}. Kategorie: ${c.cats.join(', ')}. Sklepy: ${c.shops.join(', ')}. Rodzaje: ${c.kinds.join(', ')}.
 ${c.before ? `Wcześniejsza rozmowa:\n${c.before}\n` : ''}${DATA}
@@ -31,6 +32,9 @@ ${c.before ? `Wcześniejsza rozmowa:\n${c.before}\n` : ''}${DATA}
   const answer = (q, c, res) => `Odpowiedz na pytanie o domowe finanse. ${JSONY} Układ: {"a":"odpowiedź w 1–3 zdaniach","p":["krótki konkret", "..."]}
 - Pisz po polsku, zwyczajnie, na „ty”, bez wstępów i ogólnych porad. p: najwyżej 4 punkty albo pusta lista.
 - Używaj wyłącznie liczb z danych poniżej. Nie licz niczego, czego tam nie ma, i nie zgaduj. Jeśli danych brakuje, napisz, czego brakuje.
+- „Najwięcej”, „najmniej”, „więcej niż zwykle” pisz tylko wtedy, gdy porównałeś z konkretnymi miesiącami z danych, i podaj z czym.
+- Przy pytaniu, na co poszły pieniądze, podaj największe kategorie i konkretne sklepy albo zakupy (pole big). „Poza planem” to zakupy bez kategorii: napisz, jakie sklepy się w nich kryją, jeśli to widać w danych.
+- Kwoty pisz z „zł”, po polsku, np. 1250,40 zł.
 - Bieżący miesiąc jeszcze trwa, więc nie porównuj go z pełnymi jak równy z równym.
 - Nie doradzaj konkretnych inwestycji. Przy podatkach zaznacz, że to szacunek.
 Dziś jest ${c.today}. Kwoty w złotych. ${DATA}
