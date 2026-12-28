@@ -1207,6 +1207,7 @@ function mvPanel() {
   const G = Object.values(P).sort((a, b) => b.o + b.i - a.o - a.i), T = G.filter(g => !g.cash);
   return `<section class="panel"><div class="head"><h2>Rozliczenia i gotówka</h2>${act('ppl', 'Osoby')}</div>${G.length ? `<p>To nie są wydatki. W ${y}: wysłane <b class="nw">${zl(sum(T, g => g.o))}</b>, otrzymane <b class="nw">${zl(sum(T, g => g.i))}</b>.</p><div class="list">${G.map(g => { const op = ui.mv === g.k; return `<div class="bk mvr"><button type="button" data-a="mvo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(g.k)}<small>${esc([g.r, g.cash ? `${g.L.length} ${plur(g.L.length, 'wypłata', 'wypłaty', 'wypłat')}` : [g.o && `wysłane ${nf2.format(g.o)}`, g.i && `otrzymane ${nf2.format(g.i)}`].filter(Boolean).join(', ')].filter(Boolean).join(', '))}</small></button><b class="nw">${g.i > g.o ? '+' : ''}${nf2.format(Math.abs(g.o - g.i))}</b>${op ? `<div class="sub">${g.L.sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 40).map(q => `<div class="row sp"><span>${dg(q.d)}${q.nt ? `<small class="mut" style="display:block">${esc(q.nt)}</small>` : ''}</span><span class="row"><b class="nw">${q.a < 0 ? '+' : ''}${nf2.format(Math.abs(q.a))}</b>${q.a > 0 ? act('mvtx', 'To wydatek', { 'data-v': q.id }, 'gh') : ''}</span></div>${(x => x ? `<div class="row sp"><span>Tyle samo kosztuje: ${esc(txName(x))}, ${dg(x.d)}</span>${act('mvzw', 'To zwrot za to', { 'data-v': q.id, 'data-k': x.id })}</div>` : '')(mvBuy(q))}`).join('')}</div>` : ''}</div>`; }).join('')}</div>` : '<p class="mut">Dodaj bliskich i znajomych, a przelewy z nimi przestaną liczyć się jako wydatki i przychody.</p>'}</section>`;
 }
+const sureAmt = a => a >= 50 && Math.abs(a % 1) > .004;
 async function bkRead(files, api, old) {
   const B = { files: [], ops: [], fx: 0, open: null, busy: true }, seen = new Set(S.rules.filter(q => q.n[0] === '#').map(q => q.n.slice(1)));
   for (const m in S.tx) for (const x of S.tx[m]) { if (x.bid) seen.add(x.bid); (x.rb || []).forEach(i => seen.add(i)); (x.bx || []).forEach(i => seen.add(i)); (x.zs?.b || []).forEach(q => seen.add(q[0])); }
@@ -1223,7 +1224,7 @@ async function bkRead(files, api, old) {
   }
   // wpis z paragonu albo ręczny z tą samą kwotą to ta sama płatność
   const G = {}; for (const m in S.tx) for (const x of S.tx[m]) if (!x.bid) (G[x.rid || x.id] ||= []).push(x);
-  const inB = new Set(B.ops.map(o => o.id)), W1 = Object.values(S.tx).flat().filter(x => x.bid && !inB.has(x.bid) && !(x.bx || []).some(i => inB.has(i))).map(x => ({ id: x.id, k: gKey(x), d: x.d, a: x.rid ? R.r2(sum(zParts(S, x.rid), gross)) : gross(x), shop: x.shop || '' })).filter((x, i, L) => L.findIndex(z => z.k === x.k) === i);
+  const inB = new Set(B.ops.map(o => o.id)), W1 = Object.values(S.tx).flat().filter(x => x.bid && !inB.has(x.bid) && !(x.bx || []).some(i => inB.has(i))).map(x => ({ id: x.id, rid: x.rid, k: gKey(x), d: x.d, a: x.rid ? R.r2(sum(zParts(S, x.rid), gross)) : gross(x), shop: x.shop || '' })).filter((x, i, L) => L.findIndex(z => z.k === x.k) === i);
   for (const o of B.ops) if (o.kind === 'in' && !seen.has(o.id) && Object.values(S.inc).flat().some(x => x.d === o.d && Math.abs(x.amt - o.amt) < .005 && x.bid && !inB.has(x.bid)) || o.kind === 'firm' && !seen.has(o.id) && S.firm.ops.some(x => x.d === o.d && x.t === o.t && Math.abs(x.amt - o.amt) < .005 && !inB.has(x.id))) o.st = 'maybe';
   const ids = new Set(rcCats().map(c => c.id)), rule = k => S.rules.find(q => q.n === k), un = new Set();
   const MW = (S.todo.mv || []).filter(x => !inB.has(x.id)).map(x => ({ ...x }));
@@ -1232,7 +1233,7 @@ async function bkRead(files, api, old) {
     if (o.kind !== 'own' && o.kind !== 'firm') { const w = MW.find(x => !x.used && x.d === o.d && Math.abs(Math.abs(x.a) - o.amt) < .005 && x.a > 0 === (o.kind === 'out' || o.kind === 'ask') && (x.t === 'cash') === isAtm(o.nm)); if (w) { w.used = 1; o.st = 'maybe'; o.c = w.t; continue; } }
     if (o.kind !== 'out' && o.kind !== 'ask') continue; const dv = mvSug(o);
     // ta sama operacja zapisana z innego pliku (CSV i MT940 mają różne numery)
-    const tw = W1.find(x => !x.used && x.d === o.d && Math.abs(x.a - o.amt) < .005 && zNear(x, o.nm)); if (tw) { tw.used = 1; o.st = 'maybe'; o.ref = [tw.id]; }
+    const tw = W1.find(x => !x.used && (x.d === o.d || x.rid && sureAmt(o.amt) && dd(x.d, o.d) <= 3) && Math.abs(x.a - o.amt) < .005 && zNear(x, o.nm)); if (tw) { tw.used = 1; o.st = 'maybe'; o.ref = [tw.id]; }
     const k = !tw && dv !== 'cash' && Object.keys(G).find(k => { const L = G[k], f = L[0].fx?.e && fxG(L); if (f && fxHit(f, sum(L, gross), o) && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21 && (o.fx || zNear({ shop: L[0].shop || L[0].note || '' }, o.nm))) return true; return Math.abs(sum(L, x => gross(x)) - o.amt) < .005 && (dd(L[0].d, o.d) <= 3 && (!L[0].shop || Bank.fold(L[0].shop) === Bank.fold(o.nm)) || !L[0].shop && !L[0].rid && o.amt >= 20 && o.amt % 1 && dd(L[0].d, o.d) <= 21 || L[0].gm && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21); });
     if (k) { o.st = 'have'; o.ref = G[k].map(x => x.id); if (G[k][0].fx?.e) o.fix = k; delete G[k]; continue; }
     if (dv) { o.c = o.mv = dv; continue; }
@@ -1257,7 +1258,7 @@ async function bkRead(files, api, old) {
   B.busy = false; render();
 }
 // kategoria z kodu rodzaju sklepu, jeśli masz pasującą w budżecie
-const SHOPCAT = [[o => /wksklep|suplement/i.test(o.nm), /suplement/i], [o => /^(e\.on|pstryk|tauron|pge|enea|energa)/i.test(o.nm) || o.mcc === '4900', /prąd|energ/i], [o => /^(4814|4899)$/.test(o.mcc), /telefon/i], [o => /^(54\d\d|581[1-4])$/.test(o.mcc), /jedzen|spoż/i], [o => /^(41[1-3]\d)$/.test(o.mcc), /transport|przejazd|dojazd|taxi/i], [o => /^(5122|5912)$/.test(o.mcc), /lek|aptek|zdrow/i], [o => o.mcc === '7230', /fryzj|barber|uroda/i], [o => /^56\d\d$/.test(o.mcc), /ubran|odzież/i]];
+const SHOPCAT = [[o => /suplement/i.test(o.nm), /suplement/i], [o => /^(e\.on|pstryk|tauron|pge|enea|energa)/i.test(o.nm) || o.mcc === '4900', /prąd|energ/i], [o => /^(4814|4899)$/.test(o.mcc), /telefon/i], [o => /^(54\d\d|581[1-4])$/.test(o.mcc), /jedzen|spoż/i], [o => /^(41[1-3]\d)$/.test(o.mcc), /transport|przejazd|dojazd|taxi/i], [o => /^(5122|5912)$/.test(o.mcc), /lek|aptek|zdrow/i], [o => o.mcc === '7230', /fryzj|barber|uroda/i], [o => /^56\d\d$/.test(o.mcc), /ubran|odzież/i]];
 const shopCat = o => { for (const [f, re] of SHOPCAT) if (f(o)) { const c = rcCats().find(c => re.test(c.name)); if (c) return c.id; } return ''; };
 const FOODW = /piekarni|cukierni|mcdonald|\bkfc\b|kebab|stokrotk|eurospar|\bspar\b|lewiatan|spolem|delikates|kawiarn|\bcafe|coffe|cookie|\bbar\b|restaur|pizz|sushi|ramen|wedzarni|lodolandi|lody|subway|starbucks|wypieki|croiss|bubble|burger|bistro|foodsi|\bputka\b|asian cuis|\bkeb\b|\bcrois|\bpieka|galeria sma|soplicowo|mleczarni|warzyw|spozywcz|\bpiek\b/, RIDEW = /\bbolt\b|\buber\b|\bdott\b|\bztm\b|\bmpk\b|\bmpsa\b|jakdojade|koleje|intercity|\bpkp\b|freenow|\blime\b/;
 const RESTW = /kwiac|legia|graw|\btedi\b|fundac|ratujem|zaklady bu|lapki|kiosk|oplaty bankowe|fryzjer|barber/;
@@ -1315,7 +1316,27 @@ function bizFix() {
 }
 // rozpoznane sklepy układam sam; cofnięte zostawiam w spokoju, tak samo te, dla których masz własną decyzję
 const frzFix = () => { if (!S?.settings?.start || ui.dlg) return 0; const K = [...new Set(allTx().filter(x => x.zs?.w).map(gKey))].filter(k => !zParts(S, k).some(x => x.zf)); if (K.length) edit(s => K.forEach(k => zApply(s, k)), `Czekające zwroty nie są już wydatkiem: ${K.length}.`); return K.length; };
-const tidyUp = () => { bizFix(); frzFix(); autoSort(); };
+// ta sama płatność zapisana drugi raz obok zamówienia, rachunek opłacony kartą z małą dopłatą i WK DZIK, który trafiał do suplementów
+const WKD = /wksklep|\bwk dzik/;
+function twinFix() {
+  if (!S?.settings?.start || ui.dlg) return 0; const G = {}, no = new Set(S.settings.nodup || []), del = new Map(), cat = new Set();
+  for (const x of allTx()) if (x.rid && x.it?.length) { const g = G[x.rid] ||= { k: x.rid, d: x.d, a: 0, shop: x.shop || '', bid: '', bill: true, z: 0 }; g.a = R.r2(g.a + gross(x)); g.bid ||= x.bid || ''; g.bill &&= x.it.some(l => l.k === 'rachunki'); if (x.zs || x.zw || x.full) g.z = 1; }
+  const O = Object.values(G), used = new Set(), sup = rcCats().find(c => /suplement/i.test(c.name))?.id, to = kindCat('ubrania i dodatki'), free = (g, x) => !used.has(g.k) && !g.z && zNear(g, Bank.shop(x.shop)) && !no.has([g.k, x.id].sort().join('~'));
+  const B = allTx().filter(x => x.bid && !x.rid && !x.it?.length && x.shop && !x.zs && !x.zw && !x.full).sort((a, b) => a.d < b.d ? -1 : 1);
+  for (const x of B) {
+    const g = sureAmt(x.amt) && (O.find(g => g.bid && sureAmt(g.a) && Math.abs(g.a - x.amt) < .005 && dd(g.d, x.d) <= 3 && free(g, x)) || O.find(g => !g.bid && g.bill && x.amt > g.a && x.amt <= g.a * 1.01 && x.d >= g.d && dd(g.d, x.d) <= 14 && free(g, x)));
+    if (g) { used.add(g.k); del.set(x.id, g); } else if (sup && to && to !== 'poza' && !x.u && x.cat === sup && WKD.test(Insights.fold(x.shop))) cat.add(x.id);
+  }
+  const bad = r => r.n[0] === '@' && r.c === sup && WKD.test(Insights.fold(r.n)), n = del.size + cat.size; if (!n && !(sup && S.rules.some(bad))) return 0; const a = sum(B.filter(x => del.has(x.id)), x => x.amt);
+  edit(s => {
+    if (sup) s.rules = s.rules.filter(r => !bad(r));
+    for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => {
+      if (cat.has(x.id)) x.cat = to; const g = del.get(x.id); if (!g) return true; const p = zParts(s, g.k)[0];
+      if (g.bid) (p.bx ||= []).push(x.bid, ...(x.bx || [])); else { const f = R.r2(x.amt - g.a); for (const q of zParts(s, g.k)) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx]; p.amt = R.r2(p.amt + f); p.it.push({ n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' }); } return false;
+    });
+  }, [del.size && `Usunięte powtórki: ${del.size}, razem ${zl(a)}.`, cat.size && `WK DZIK przeniesiony z suplementów: ${cat.size}.`].filter(Boolean).join(' ') || 'Poprawiona zasada dla WK DZIK.'); return n;
+}
+const tidyUp = () => { bizFix(); twinFix(); frzFix(); autoSort(); };
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
@@ -1550,7 +1571,7 @@ const webTail = (L, set) => { const top = L.filter(l => !EXTRA.test(l.n) && !l.r
 // Kategoria „Internet” to abonament, a nie zakupy w sklepie internetowym
 const NETOK = /internet(?!ow)|abonament|swiatlow|mb ?\/ ?s|telekom|\borange\b|\bupc\b|netia|vectra|\binea\b|t-mobile|\bplay\b|\bplus\b|supermedia|router/, netBad = (c, t, shop) => !!c && /^internet/.test(Insights.fold(catName(c))) && !NETOK.test(Insights.fold(t + ' ' + (shop || ''))) && ruleOf('@' + (shop || ''))?.c !== c;
 // Zakupy z faktur i maili sklepów: rodzaj z nazwy, a gdy nic nie mówi, to ze sklepu
-const MSHOP = [['rozrywka', /multikin|cinema|helios|finat|bilet|steam|teatr|netflix|spotify/], ['gry planszowe', /\brebel|planszow/], ['książki', /empik|ksiegar|bonito|swiat ?ksiaz|taniaksiazka|tantis/], ['przesyłki', /furgonetk|inpost|\bdpd\b|\bdhl\b|poczta polska/], ['ubrania i dodatki', /medicine|zalando|reserved|zara|\bh ?&? ?m\b|house|cropp|sinsay|mohito|4f|adidas|nike|ccc|eobuwie|modivo|answear|deichmann|vinted|decathlon/], ['chemia i kosmetyki', /rossmann|hebe|sephora|douglas|notino|drogeri/], ['zdrowie i suplementy', /aptek|ostrovit|gemini|doz\b|klinik|przychodn|zzoz|dentyst|stomatolog|szpital|lekarsk|medicover|luxmed|lux med/], ['zwierzęta', /zooplus|zooart|maxi ?zoo|kakadu/], ['dom i ogród', /ikea|castorama|leroy|\bobi\b|jysk|pepco/]], PACZ = /kurier|paczkomat|nadani[ea] (paczk|przesyl)/, SERV = /akcyz|\benergi[ai]\b|dystrybuc|abonament|internet(?!ow)|oplat[ay]/, HOB = new Set(['inne', 'gry i hobby', 'książki', 'gry planszowe', 'rozrywka', 'hobby i zabawki']), MTAIL = /^(kod rabat|rabat|znizk|dostaw|przesylk|wysylk|nieodczytana)/, CAN = /^(butelka|puszka) \d+ ?ml$/i;
+const MSHOP = [['rozrywka', /multikin|cinema|helios|finat|bilet|steam|teatr|netflix|spotify/], ['gry planszowe', /\brebel|planszow/], ['książki', /empik|ksiegar|bonito|swiat ?ksiaz|taniaksiazka|tantis/], ['przesyłki', /furgonetk|inpost|\bdpd\b|\bdhl\b|poczta polska/], ['ubrania i dodatki', /wksklep|\bwk dzik|medicine|zalando|reserved|zara|\bh ?&? ?m\b|house|cropp|sinsay|mohito|4f|adidas|nike|ccc|eobuwie|modivo|answear|deichmann|vinted|decathlon/], ['chemia i kosmetyki', /rossmann|hebe|sephora|douglas|notino|drogeri/], ['zdrowie i suplementy', /aptek|ostrovit|gemini|doz\b|klinik|przychodn|zzoz|dentyst|stomatolog|szpital|lekarsk|medicover|luxmed|lux med/], ['zwierzęta', /zooplus|zooart|maxi ?zoo|kakadu/], ['dom i ogród', /ikea|castorama|leroy|\bobi\b|jysk|pepco/]], PACZ = /kurier|paczkomat|nadani[ea] (paczk|przesyl)/, SERV = /akcyz|\benergi[ai]\b|dystrybuc|abonament|internet(?!ow)|oplat[ay]/, HOB = new Set(['inne', 'gry i hobby', 'książki', 'gry planszowe', 'rozrywka', 'hobby i zabawki']), MTAIL = /^(kod rabat|rabat|znizk|dostaw|przesylk|wysylk|nieodczytana)/, CAN = /^(butelka|puszka) \d+ ?ml$/i;
 function mailK(n, shop) {
   const t = Insights.fold(n); if (/\brekawy? kompres|koszul|jeans|\bchino|sukienk|marynark|sweter/.test(t)) return 'ubrania i dodatki'; if (/energy gel/.test(t)) return 'zdrowie i suplementy'; if (/szklank|pill box/.test(t)) return 'dom i ogród'; if (PACZ.test(t)) return 'przesyłki'; if (SERV.test(t)) return 'rachunki';
   return Slownik.net(n) || MSHOP.find(q => q[1].test(Insights.fold(shop || '')))?.[0] || '';
