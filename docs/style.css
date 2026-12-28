@@ -441,3 +441,5 @@ main>.seg{justify-self:start}@media(max-width:600px){main>.zkt{display:grid;grid
 
 #junk .bars>.jkl{display:block;margin:0 0 6px 2px;padding:0 0 0 10px}#junk .bars small{display:block;color:var(--mut)}.jkl .row.sp{flex-wrap:nowrap;border-top:1px solid var(--line);padding:2px 0}.jkl .row.sp:first-child{border:0}.jkl .row.sp>span:first-child{min-width:0}.jkl .row .row{flex-wrap:nowrap;flex:none}
 .frz{box-sizing:border-box;width:100%;max-width:100%}.frz>span{min-width:0;flex:1 1 0}.frz>b{flex:none}
+.hfig.hf4 button:first-child{grid-column:auto}@media(min-width:1240px){.st .hfig.hf4{grid-template-columns:repeat(4,1fr)}}.jkh{margin-top:6px}.jkh h3{margin:0}.jkh h3 small{font-weight:400}
+.jkh.row{flex-wrap:nowrap}.jkh h3 small{display:block}
