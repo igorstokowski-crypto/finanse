@@ -513,6 +513,10 @@ Wędliny Dudy|Sokołów Sklep:sokolow s|Krakowska Kiełbasa|Olewnik|Zakłady Mi�
 Fryzjer (Booksy):booksy|Jean Louis David:jean louis|Versum:\bversum|Moment.pl:\bmoment pl|Fryzjer:fryzj|barber|\bhair|\bstrzyz|salon wlos|Kosmetyczka:kosmetycz|\bnails?\b|\bpaznok|\bbrwi|\bmanicur|depilac|\bday spa|salon urody|beauty (bar|salon|studio)
 # darowizny
 Siepomaga:siepomaga|Zrzutka.pl:zrzutka|Pomagam.pl:\bpomagam pl|Ratujemy Zwierzaki:ratujemy ?zwierz|WOŚP:\bwosp\b|Patronite|Tipply:\btipply|Zbiórka:\bfundacj|\bcaritas|\bpck\b|ocalone ?lapki|\bschronisk
+# siłownia
+Zdrofit|CityFit|Just Gym:just ?gym|McFit|Well Fitness:well ?fitness|Calypso:\bcalypso fit|Xtreme Fitness|Fabryka Formy|Smart Gym:smart ?gym|Energy Fitness|My Fitness Place|Herkules:\bherkules (klasyk|gym|silown|fit)|Benefit Systems:multisport|benefit systems|Siłownia:\bfitness|\bsilowni|\bgym\b|crossfit|\bkulturyst
+# raty
+Kredyt ratalny:kredyt ratalny|splata (raty|kredytu)|\braty? kredyt
 # usługi
 5àSec:5 ?a ?sec|Pralnia:\bpraln|Usługi:\bgrawer|\bksero|\bdrukarni|\bpunkt ksero|\bslusar|dorabianie klucz|\bfotograf|\bfoto (stud|zakl)|\bnotari|\bserwis (tel|gsm|komp|rower)
 # ubezpieczenia
@@ -528,7 +532,7 @@ IKEA:\bikea\b|Castorama|Leroy Merlin:leroy|OBI:\bobi\b|Bricoman|Bricomarché:bri
 # ubrania i dodatki
 Zara:\bzara (pol|\d|home|w|sp)|^ zara $|H&M:\bh ?&? ?m (hennes|\d|pol|sp)|hennes|^ h ?& ?m $|Reserved|Mohito:\bmohito|Sinsay|House:\bhouse (brand|\d|lpp)|Cropp:\bcropp|LPP:\blpp s|4F:\b4f\b|Medicine:\bmedicine (sp|\d|wear)|^ medicine $|C&A:\bc ?& ?a\b|Bershka|Pull & Bear:pull ?(&|and) ?bear|Stradivarius|Massimo Dutti|Mango:\bmango (tr|sp|mng)|Primark|TK Maxx:tk ?maxx|Half Price:half ?price|New Yorker|Orsay:\borsay|Greenpoint|Vistula|Bytom:\bbytom s|Wólczanka|Lancerto|Ochnik|Wittchen|CCC:\bccc\b|eobuwie|Modivo|Deichmann|Zalando|Answear|Vinted|About You|Nike:\bnike\b|Adidas|Puma:\bpuma (pol|sp|se)|Peek & Cloppenburg:peek|Van Graaf|Apart:\bapart (sp|biz)|W. Kruk:\bw kruk|YES:\byes biz|Triumph:\btriumph int|Esotiq|Calzedonia|Intimissimi|Tezenis|Gatta:\bgatta\b|Levi’s:\blevi ?s|Lacoste|Uniqlo|Eurobut|Kazar|Gino Rossi|Butik:\bbutik|Second hand:second ?hand|\blumpeks|Szewc i krawiec:\bszewc|\bkrawie
 # sport i auto
-Decathlon|Go Sport:go sport|Intersport|Martes Sport|Sizeer|Sport Direct:sports? ?direct|Norauto|Inter Cars|Feu Vert|Auto części:auto ?czesc|\bmyjni|wulkaniz|\bopony|stacja kontroli|Zdrofit|Calypso:\bcalypso fit|Fitness:\bfitness|\bsilowni|\bgym\b|\bbasen|\baquapark|multisport|benefit systems|just ?gym|well ?fitness|cityfit|mcfit
+Decathlon|Go Sport:go sport|Intersport|Martes Sport|Sizeer|Sport Direct:sports? ?direct|Norauto|Inter Cars|Feu Vert|Auto części:auto ?czesc|\bmyjni|wulkaniz|\bopony|stacja kontroli|Basen:\bbasen|\baquapark|Biegi i zawody:runmagedd|\b(pol)?maraton|\bdatasport|\bsurvival race|\bbiegi? (uliczn|gorsk|niepodl)
 # książki
 Empik:\bempik\b|Świat Książki:swiat ?ksiaz|Bonito:\bbonito\b|Tania Książka:tania ?ksiaz|Tantis|Matras:ksieg\w* matras|Księgarnia:ksiegar|\bantykwar
 # gry planszowe
@@ -557,7 +561,7 @@ E.ON:\be on\b|PGE:\bpge\b|Tauron|Enea:\benea\b|Energa:\benerga\b|Pstryk:\bpstryk
     return L.map((q, i) => ({ n: q.n, k: q.k, f: pflat(q.n).trim(), g: GENW.has(q.n), r: new RegExp(q.w.join('|')) }));
   }
   // nazwy ogólne: rodzaj znam, ale zostawiam nazwę z wyciągu
-  const GENW = new Set(['Piekarnia', 'Cukiernia', 'Gofry', 'Waffle', 'Automat z przekąskami', 'Butik', 'Zwiedzanie i pamiątki', 'Kebab', 'Sushi', 'Ramen', 'Pizzeria', 'Pierogarnia', 'Kawiarnia', 'Bubble tea', 'Lokal gastronomiczny', 'Sklep mięsny', 'Warzywniak', 'Delikatesy', 'Sklep spożywczy', 'Nabiał', 'Mleczarnia', 'Fryzjer', 'Kosmetyczka', 'Zbiórka', 'Pralnia', 'Usługi', 'Ubezpieczenie', 'Drogeria', 'Apteka', 'Optyk', 'Sklep zoologiczny', 'Kwiaciarnia', 'Sklep budowlany', 'Szkółka roślin', 'Second hand', 'Szewc i krawiec', 'Auto części', 'Fitness', 'Księgarnia', 'Gry planszowe', 'Kopalnia zabawek', 'Kino', 'Teatr', 'Stacja paliw', 'Parking', 'Zakłady Mięsne', 'Stara Pączkarnia', 'Dobra Pączkarnia', 'U Lodziarzy', 'Fortuna', 'Bar Mleczny']);
+  const GENW = new Set(['Piekarnia', 'Cukiernia', 'Gofry', 'Waffle', 'Automat z przekąskami', 'Butik', 'Zwiedzanie i pamiątki', 'Kebab', 'Sushi', 'Ramen', 'Pizzeria', 'Pierogarnia', 'Kawiarnia', 'Bubble tea', 'Lokal gastronomiczny', 'Sklep mięsny', 'Warzywniak', 'Delikatesy', 'Sklep spożywczy', 'Nabiał', 'Mleczarnia', 'Fryzjer', 'Kosmetyczka', 'Zbiórka', 'Pralnia', 'Usługi', 'Ubezpieczenie', 'Drogeria', 'Apteka', 'Optyk', 'Sklep zoologiczny', 'Kwiaciarnia', 'Sklep budowlany', 'Szkółka roślin', 'Second hand', 'Szewc i krawiec', 'Auto części', 'Siłownia', 'Biegi i zawody', 'Basen', 'Księgarnia', 'Gry planszowe', 'Kopalnia zabawek', 'Kino', 'Teatr', 'Stacja paliw', 'Parking', 'Zakłady Mięsne', 'Stara Pączkarnia', 'Dobra Pączkarnia', 'U Lodziarzy', 'Fortuna', 'Bar Mleczny']);
   function place(n) {
     n = String(n || ''); if (pmemo.has(n)) return pmemo.get(n); PL ||= places(); const f = pflat(n), c = f.trim();
     const all = PL.filter(q => q.r.test(f)), h = all.find(q => !q.g) || all[0] || c.length > 7 && / /.test(c) && PL.find(q => !q.g && q.f.startsWith(c)), v = h ? { n: h.g ? '' : h.n, k: h.k } : null; pmemo.set(n, v); return v;

@@ -34,6 +34,7 @@ const Bank = (() => {
     let n = String(t || '').replace(/^transakcja [\d ]+[.,]\d\d [A-Z]{3} z dnia [\d.-]+ wykonana w\s*/i, '').replace(/\bblik[ -]+(kor\. )?zakupu? e-commerce\b/gi, ' ').replace(/^(blik - )?p[łl]atno[śs][ćc] (w internecie|blik)\b[ -]*/i, ' ').replace(/\bblik - p[łl]atno[śs][ćc] w internecie\b/gi, ' ').trim();
     if (String(t).length === 60 && /^transakcja/i.test(t)) n = n.replace(/\s+[\p{L}\d]{1,2}$/u, ''); // nazwa ucięta w pół słowa
     n = n.replace(/^https?:(\/\/)?/i, '').replace(/^www\./i, '').replace(/^(pep|sumup|paypro|paynow|zettle|sq|payu)\s*\*+\s*/i, '').replace(/^paynow\s+/i, '').trim();
+    n = n.replace(/\s+[\p{L}.-]+\s+PL\s+BLIK\b.*$/iu, '').replace(/\s+PL\s+BLIK\b.*$/i, '').replace(/([\p{L}.])\s*\d{4,}$/u, '$1').trim();
     if (/^(kapitalizacja odsetek|odsetki naliczone)/i.test(n)) return 'Odsetki'; if (/^op[łl]aty i prowizje/i.test(n)) return 'Opłaty bankowe'; if (/^\d{3,5} warsz\p{L}*$/iu.test(n)) return 'Punkt w Warszawie'; const w = (n.match(/^([\w-]+(?:\.[\w-]+)*\.(?:pl|com|eu|net|org|co|io|shop))(?=[\s/]|$)/i) || [])[1]; return w ? w.replace(/\.co$/i, '.com').toLowerCase() : n;
   }
   function shop(raw0) {
@@ -43,12 +44,14 @@ const Bank = (() => {
   }
   const FOOD = /^(Biedronka|Żabka|Kaufland|Lidl|Auchan|Carrefour|Dino|Netto|Stokrotka|Aldi)$/;
 
+  const CASHW = /wyplat\w* (z bankomat|gotow|w bankomat)|\bbankomat|\bplanet cash|\beuronet (atm|bank|polska)/;
   const FEE = /^(podatek od odsetek|oplat[ay] (i prowizje|za kart|za prowadz|przelew|bankow)|rozl zawieszenia .*oplata|prowadzenie rachunku|pobranie oplaty|(brak )?kody autoryzac)/, OWNT = /\bprz\w+ (srodkow )?wlasn/;
   // rodzaj operacji: zakup, przychód, przelew od znajomego, między swoimi kontami albo pytanie
   function kindOf({ id, name, d, amt, out, desc, type, other, all, fc, mine, isCard }) {
     const p2p = /p2p|przelew na telefon/.test(all), org = desc.match(/transakcja ([\d ]+[.,]\d\d) ([A-Z]{3})\b/i), card = /^transakcja [\d.,]+ [a-z]{3}\b/i.test(desc) || /zakup|platnosc|card|purchase/.test(type + ' ' + fold(desc)) && !p2p || !!isCard && !p2p;
     let kind, nm = shop(scrub(other || desc) || 'Przelew'), note = '';
-    if (out && !other && !card && FEE.test(fold(desc))) { kind = 'out'; nm = 'Opłaty bankowe'; }
+    if (out && CASHW.test(all)) { kind = 'own'; nm = 'Wypłata gotówki'; }
+    else if (out && !other && !card && FEE.test(fold(desc))) { kind = 'out'; nm = 'Opłaty bankowe'; }
     else if (OWNT.test(all)) { kind = 'own'; nm = 'Przelew między swoimi kontami'; }
     else if (fc && /wymian|exchange/.test(all) || /lokat[ay]|\bsfio\b|subfundusz|^gotowe strategie/.test(all + ' ') || /^gotowe strategie/.test(fold(other)) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /sfio|subfundusz|gotowe strategie/.test(all) ? 'Inwestycja' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
     else if (p2p) {
