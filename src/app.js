@@ -1132,7 +1132,7 @@ async function bkRead(files, api) {
     const k = !tw && Object.keys(G).find(k => { const L = G[k], f = L[0].fx?.e && fxG(L); if (f && fxHit(f, sum(L, gross), o) && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21 && (o.fx || zNear({ shop: L[0].shop || L[0].note || '' }, o.nm))) return true; return Math.abs(sum(L, x => gross(x)) - o.amt) < .005 && (dd(L[0].d, o.d) <= 3 && (!L[0].shop || Bank.fold(L[0].shop) === Bank.fold(o.nm)) || L[0].gm && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21); });
     if (k) { o.st = 'have'; o.ref = G[k].map(x => x.id); if (G[k][0].fx?.e) o.fix = k; delete G[k]; continue; }
     if (o.kind === 'ask') { o.c = ''; continue; }
-    const w = ownOf(o.nm, '', o.amt)?.c, q = !w && rule(o.key) || !w && S.rules.find(r => r.n[0] === '@' && r.n.length > 6 && o.key.startsWith(r.n)); if (q && (q.c === '-' || q.c === '' || ids.has(q.c))) o.c = q.c === '-' ? 'skip' : q.c || 'poza'; else if (o.food) o.c = rcDef(); else { o.c = bkSug(o.nm, o) || 'poza'; if (o.c === 'poza' && (o.card || !/^\p{Lu}\p{Ll}+([ -]\p{Lu}\p{Ll}+){1,3}$/u.test(o.nm))) un.add(o.nm); }
+    const w = ownOf(o.nm, '', o.amt)?.c, q = !w && rule(o.key) || !w && S.rules.find(r => r.n[0] === '@' && r.n.length > 6 && o.key.startsWith(r.n)); if (q && (q.c === '-' || q.c === '' && !(plc(o.nm) && softNo(q.c, o.key)) || ids.has(q.c))) o.c = q.c === '-' ? 'skip' : q.c || 'poza'; else if (o.food) o.c = rcDef(); else { o.c = bkSug(o.nm, o) || 'poza'; if (o.c === 'poza' && (o.card || !/^\p{Lu}\p{Ll}+([ -]\p{Lu}\p{Ll}+){1,3}$/u.test(o.nm))) un.add(o.nm); }
   }
   // własne przelewy i pieniądze od znajomych to nie przychód
   for (const o of B.ops) if (!o.st && (o.kind === 'in' || o.kind === 'ask' || o.kind === 'out') && isMe(o.nm)) { o.kind = 'own'; } else if (o.kind === 'in' && !o.st && incSug(o.nm) === 'no') o.inc = 'no';
@@ -1185,12 +1185,19 @@ let skC = {}; function skG() {
   const by = (a, b) => b.a - a.a, X = Object.values(T).sort(by), Y = Object.values(I).sort(by);
   skC = { t: S.tx, i: S.inc, r: S.settings, s: S.streams, v: { no: X.filter(g => !g.s), ok: X.filter(g => g.s), back: Y.filter(g => g.s !== 'in'), inc: Y.filter(g => g.s === 'in') } }; return skC.v;
 }
+// bank ucina nazwę w opisie, ale zapamiętana zasada ma ją dłuższą: „PeP*MISTRZ” to „pep mistrz piekarz”
+function longShop(raw) {
+  const w = 'wykonana w ', k = '@' + R.norm(raw || ''), i = k.indexOf(w); if (i < 0 || k.length - i - w.length < 4) return ''; const c = n => n.slice(n.indexOf(w) + w.length).replace(/^(pep|sumup) /, '').replace(/ (warsz\w*|warsaw|pl|pl b\w*.*|blik.*)$/, '').replace(/ (warsz\w*|warsaw|pl)( .*)?$/, '').trim();
+  const L = [...new Set(S.rules.filter(r => r.n.startsWith(k) && r.n.length > k.length).map(r => c(r.n)))].map(n => [n, Slownik.place(n)]); return L.length && L.every(q => q[1] && q[1].k === L[0][1].k) ? L[0][1].n || L[0][0].replace(/(^| )(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : '';
+}
+// „poza planem” zapisane przy wczytaniu wyciągu to brak rozpoznania, a nie Twoja decyzja; decyzja zostawia ślad na wpisie
+const softNo = (c, key) => c === '' && !allTx().some(x => x.u && !x.cat && x.shop && '@' + R.norm(Bank.shop(x.shop)) === key);
 // rozpoznane sklepy układam sam; cofnięte zostawiam w spokoju, tak samo te, dla których masz własną decyzję
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
     if (!x.bid || x.u || x.rid || x.it?.length || x.cat || !x.shop || x.pr) continue; if (done.has(x.id)) { no.add(x.id); continue; }
-    const n = Bank.shop(x.shop); if (n === Bank.NONAME || isMe(x.shop) || person(n)) continue; const q = S.rules.find(r => r.n === '@' + R.norm(n)); if (q && !item(q.c)) continue;
+    let n = Bank.shop(x.shop); if (n === Bank.NONAME || isMe(x.shop) || person(n)) continue; if (!plc(n)) n = longShop(x.shop) || n; const key = '@' + R.norm(n), q = S.rules.find(r => r.n === key); if (q && !item(q.c) && !softNo(q.c, key)) continue;
     const c = q?.c || (ownOf(n, '', x.amt)?.c || plc(n) ? bkSug(n, { amt: x.amt }) : ''); if (c && item(c)) P.set(x.id, [n, c]);
   }
   if (!P.size && !no.size) return 0; if (P.size) LS('fin-au', [...done, ...P.keys()].slice(-3000));
@@ -2275,7 +2282,7 @@ const A = {
         // rachunek odhaczony wcześniej z kwotą z planu dostaje prawdziwą kwotę
         let x = bill && T.find(q => q.chk === bill && !q.bid); const nw = !x;
         if (nw) { x = { id: uid(), note: '' }; if (bill && !T.some(q => q.chk === bill)) x.chk = bill; T.push(x); }
-        Object.assign(x, { d: o.d, amt: bkMy(o), cat, shop: o.nm, bid: o.id, ...(o.fx ? { fx: { ...o.fx, r: o.amt / o.fx.a } } : {}) }); if (o.note) x.note = o.note;
+        Object.assign(x, { d: o.d, amt: bkMy(o), cat, shop: o.nm, bid: o.id, ...(o.fx ? { fx: { ...o.fx, r: o.amt / o.fx.a } } : {}) }); if (o.note) x.note = o.note; if (o.hand && !cat) x.u = 1;
         if (o.my != null && o.my < o.amt) Object.assign(x, { full: o.amt, who: (o.who || '').trim() });
         made[o.id] = x;
       }
@@ -2644,7 +2651,7 @@ function kopDiff(o) {
 function kopPanel() {
   if (!FIN?.copies) return ''; if (!KP.list && !KP.err && !KP.busy) setTimeout(kopLoad, 0);
   const ids = Object.keys(KP.list || {}).sort().reverse(), n = ui.kopn ? 99 : 7, w = k => `${n0(k)} ${plur(k, 'wydatek', 'wydatki', 'wydatków')}`, yd = addD(iso(), -1), day = id => { const d = kopDay(id); return `${d === iso() ? 'Dziś, ' : d === yd ? 'Wczoraj, ' : ''}${dg(d)} ${d.slice(0, 4)}`; };
-  const det = id => { if (!KP.S) return '<p class="mut">Otwieram kopię…</p>'; const q = kopDiff(KP.S), any = q.back.n || q.gone.n || q.chg || q.sec.length; return `${any ? `<ul class="pl">${q.back.n ? `<li>Wróci ${w(q.back.n)} na ${zl(q.back.a)}.</li>` : ''}${q.gone.n ? `<li>Zniknie ${w(q.gone.n)} na ${zl(q.gone.a)}, dodane później.</li>` : ''}${q.chg ? `<li>${cap(w(q.chg))} wróci do wcześniejszej treści.</li>` : ''}${q.sec.length ? `<li>Zmieni się: ${q.sec.map(k => KOPS[k]).join(', ')}.</li>` : ''}</ul>` : '<p>Dane są takie same jak teraz.</p>'}<div class="row">${any ? act('kopback', 'Wróć do tego stanu', {}, 'pri') : ''}${dl ? act('kopfile', 'Pobierz plik') : ''}</div>`; };
+  const det = id => { if (!KP.S) return '<p class="mut">Otwieram kopię…</p>'; const q = kopDiff(KP.S), any = q.back.n || q.gone.n || q.chg || q.sec.length; return `${any ? `<ul class="pl">${q.back.n ? `<li>Wróci ${w(q.back.n)} na ${zl(q.back.a)}.</li>` : ''}${q.gone.n ? `<li>Zniknie ${w(q.gone.n)} na ${zl(q.gone.a)}, dodane później.</li>` : ''}${q.chg ? `<li>${cap(w(q.chg))} ${plur(q.chg, 'wróci', 'wrócą', 'wróci')} do wcześniejszej treści.</li>` : ''}${q.sec.length ? `<li>Zmieni się: ${q.sec.map(k => KOPS[k]).join(', ')}.</li>` : ''}</ul>` : '<p>Dane są takie same jak teraz.</p>'}<div class="row">${any ? act('kopback', 'Wróć do tego stanu', {}, 'pri') : ''}${dl ? act('kopfile', 'Pobierz plik') : ''}</div>`; };
   return `<section class="panel plist"><h2>Kopie z ostatnich dni</h2><p class="mut">Codziennie przy pierwszym otwarciu aplikacja zapisuje kopię, zanim coś zmienisz. Trzymam ${KOPN} ostatnich. Zdjęcia gwarancji nie wchodzą do kopii.</p>${KP.err ? `<p class="${KP.err === 'net' ? 'mut' : 'bad'}">${KP.err === 'net' ? 'Listę kopii pokażę, gdy będzie internet.' : KP.err}</p>${KP.err === 'net' ? `<div>${act('kopre', 'Spróbuj ponownie')}</div>` : ''}` : ''}
     ${ids.length ? `<div>${ids.slice(0, n).map(id => { const m = KP.list[id], op = KP.id === id, t = new Date(m.t); return `<div class="pr pp kp${op ? ' on' : ''}"><button type="button" data-a="kop" data-v="${esc(id)}" aria-expanded="${op}"><span class="nm">${day(id)}<small>${m.w ? esc(m.w) + ', ' : ''}${D2(t.getHours())}:${D2(t.getMinutes())}, ${w(+m.n || 0)}</small></span><span class="r mut" aria-hidden="true">${op ? '▴' : '▾'}</span></button>${op ? `<div class="sub kdet">${det(id)}</div>` : ''}</div>`; }).join('')}</div>${ids.length > 7 ? `<div>${act('kopn', ui.kopn ? 'Zwiń' : `Pokaż wszystkie (${ids.length})`)}</div>` : ''}` : KP.list ? '<p>Pierwsza kopia zapisze się za chwilę.</p>' : KP.err ? '' : '<p class="mut">Wczytuję listę…</p>'}</section>`;
 }
