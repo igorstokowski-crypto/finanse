@@ -1190,13 +1190,13 @@ function zPair(r) {
     return L.filter(Boolean).sort((p, q) => p.d - q.d)[0];
   }).filter(Boolean).sort((p, q) => q.h - p.h || p.d - q.d);
   // inna nazwa, ale dokładnie taka kwota już czeka przy jednym zakupie
-  if (!C.length) { const E = zAll().filter(g => g.z?.w && !used.has(g.k) && Math.abs(g.z.w - a) < 1); return E.length === 1 ? { t: 'wait', g: E[0], a: E[0].z.w } : null; }
+  if (!C.length) { const E = zAll().filter(g => g.z?.w && !used.has(g.k) && Math.abs(g.z.w - a) < 1); if (E.length) return E.length === 1 ? { t: 'wait', g: E[0], a: E[0].z.w } : null; const RUN = /\bbieg|maraton|\brun/, Q = RUN.test(Insights.fold(r.name)) ? zAll().filter(g => !g.z?.w && !g.zw && !used.has(g.k) && Math.abs(g.sum - a) < .005 && RUN.test(Insights.fold(g.shop))) : []; return Q.length === 1 ? { t: 'link', g: Q[0], a } : null; }
   return C.length && (C.length === 1 || C[0].h > C[1].h || C[0].d < C[1].d - .5) ? C[0] : null;
 }
 const zTop = g => g.it.filter(l => l.a > 0 && !EXTRA.test(l.n)).sort((p, q) => q.a - p.a)[0]?.n || g.x?.note || '';
 function zHint(r) {
   const p = zPair(r), id = { 'data-i': r.id }, w = p && `${esc(p.g.shop)}, ${dg(p.g.d)}`;
-  return `<div class="zln${p ? '' : ' z0'}">${!p ? act('zfind', 'Znajdź zakup', id, 'gh') : p.t === 'done' ? `<small class="mut">Zwrot ${nf2.format(p.a)} zł przy zakupie (${w}) jest już zapisany. Jeśli pieniądze są na koncie, usuń ten wpis.</small>` : `<small>${p.t === 'wait' ? 'Ten zwrot czeka już przy zakupie' : 'Pasuje zakup'}: <b>${esc(p.n || zTop(p.g))}</b>, ${w}, ${nf2.format(p.a)} zł</small><span class="row">${act('zlink', 'Połącz', { ...id, 'data-k': p.g.k }, 'pri')}${act('zfind', 'Inny', id, 'gh')}</span>`}</div>`;
+  return `<div class="zln${p ? '' : ' z0'}">${!p ? act('zfind', 'Znajdź zakup', id, 'gh') : p.t === 'done' ? `<small class="mut">Zwrot ${nf2.format(p.a)} zł przy zakupie (${w}) jest już zapisany. Jeśli pieniądze są na koncie, usuń ten wpis.</small>` : `<small>${p.t === 'wait' ? 'Ten zwrot czeka już przy zakupie' : 'Pasuje zakup'}: ${p.n || zTop(p.g) ? `<b>${esc(p.n || zTop(p.g))}</b>, ` : ''}${w}, ${nf2.format(p.a)} zł</small><span class="row">${act('zlink', 'Połącz', { ...id, 'data-k': p.g.k }, 'pri')}${act('zfind', 'Inny', id, 'gh')}</span>`}</div>`;
 }
 // wpis dostaje zakup; to, czego zakup nie pokrywa, zostaje osobno
 function zBind(s, id, k, v) { const r = s.receivables.find(q => q.id === id); if (!r) return 0; const rest = r.k === k ? 0 : R.r2((+r.amt || 0) - v); r.k = k; r.amt = v; if (rest > Math.max(5, (v + rest) * .15)) { s.receivables.splice(s.receivables.indexOf(r) + 1, 0, { id: uid(), name: r.name, amt: rest, kind: r.kind }); return rest; } return 0; }
@@ -1457,16 +1457,18 @@ function twinFix() {
   for (const x of allTx()) if (x.rid && x.it?.length) { const g = G[x.rid] ||= { k: x.rid, d: x.d, a: 0, shop: x.shop || '', bid: '', bill: true, z: 0 }; g.a = R.r2(g.a + gross(x)); g.bid ||= x.bid || ''; g.bill &&= x.it.some(l => l.k === 'rachunki'); if (x.zs || x.zw || x.full) g.z = 1; }
   const O = Object.values(G), used = new Set(), sup = rcCats().find(c => /suplement/i.test(c.name))?.id, to = kindCat('ubrania i dodatki'), free = (g, x) => !used.has(g.k) && !g.z && zNear(g, Bank.shop(x.shop)) && !no.has([g.k, x.id].sort().join('~'));
   const B = allTx().filter(x => x.bid && !x.rid && !x.it?.length && x.shop && !x.zs && !x.zw && !x.full).sort((a, b) => a.d < b.d ? -1 : 1);
+  // paragon bez płatności i płatność bez paragonu z tego samego sklepu, trochę niższa: resztę pokrył kupon albo bon za butelki
+  const nb = O.filter(g => !g.bid && g.a >= 10), cut = x => { const L = nb.filter(g => { const f = g.a - x.amt; return f >= -.005 && f <= Math.min(12, g.a * .16) && x.d >= g.d && dd(g.d, x.d) <= 5 && free(g, x) && (f < .01 || dd(g.d, x.d) <= 4); }).sort((a, b) => a.a - b.a); return L.length === 1 || L.length && Math.abs(L[0].a - x.amt) < .005 ? L[0] : null; };
   for (const x of B) {
     const g = sureAmt(x.amt) && (O.find(g => g.bid && sureAmt(g.a) && Math.abs(g.a - x.amt) < .005 && dd(g.d, x.d) <= 3 && free(g, x)) || O.find(g => !g.bid && g.bill && x.amt > g.a && x.amt <= g.a * 1.01 && x.d >= g.d && dd(g.d, x.d) <= 14 && free(g, x)));
-    if (g) { used.add(g.k); del.set(x.id, g); } else if (sup && to && to !== 'poza' && !x.u && x.cat === sup && WKD.test(Insights.fold(x.shop))) cat.add(x.id);
+    if (g) { used.add(g.k); del.set(x.id, g); } else { const c = cut(x); if (c) { used.add(c.k); del.set(x.id, c); continue; } if (sup && to && to !== 'poza' && !x.u && x.cat === sup && WKD.test(Insights.fold(x.shop))) cat.add(x.id); }
   }
   const bad = r => r.n[0] === '@' && r.c === sup && WKD.test(Insights.fold(r.n)), n = del.size + cat.size; if (!n && !(sup && S.rules.some(bad))) return 0; const a = sum(B.filter(x => del.has(x.id)), x => x.amt);
   edit(s => {
     if (sup) s.rules = s.rules.filter(r => !bad(r));
     for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => {
       if (cat.has(x.id)) x.cat = to; const g = del.get(x.id); if (!g) return true; const p = zParts(s, g.k)[0];
-      if (g.bid) (p.bx ||= []).push(x.bid, ...(x.bx || [])); else { const f = R.r2(x.amt - g.a); for (const q of zParts(s, g.k)) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx]; p.amt = R.r2(p.amt + f); p.it.push({ n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' }); } return false;
+      if (g.bid) (p.bx ||= []).push(x.bid, ...(x.bx || [])); else { const f = R.r2(x.amt - g.a); for (const q of zParts(s, g.k)) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx]; if (f > .004) { p.amt = R.r2(p.amt + f); p.it.push({ n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' }); } else if (f < -.004) { const q = zParts(s, g.k).sort((a, b) => b.amt - a.amt)[0]; q.amt = R.r2(q.amt + f); q.it.push({ n: 'Kupon albo bon', a: f, q: 1, k: q.it[0].k }); } } return false;
     });
   }, [del.size && `Usunięte powtórki: ${del.size}, razem ${zl(a)}.`, cat.size && `WK DZIK przeniesiony z suplementów: ${cat.size}.`].filter(Boolean).join(' ') || 'Poprawiona zasada dla WK DZIK.'); return n;
 }
@@ -2654,7 +2656,7 @@ const A = {
   bklate: () => bkRead([], null, late()),
   bqgo: () => bkRead([], BQ().list), bqext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   bksave: () => {
-    const B = ui.bk, L = bkSave(), biz = B.ops.filter(o => o.kind === 'firm' && !o.st).length, done = B.ops.filter(o => !o.st && (o.kind === 'ask' && o.c === 'skip' || MVN[o.c] || o.kind === 'friend' && o.tgt)).length; ui.bk = null; ui.dlg = null; const nil = B.api && B.ops.every(o => o.st === 'dup' || o.st === 'wait' || o.kind === 'own'), wt = B.ops.filter(isLate), here = new Set(B.ops.filter(o => o.st !== 'wait').map(o => o.id));
+    setTimeout(twinFix, 2500); const B = ui.bk, L = bkSave(), biz = B.ops.filter(o => o.kind === 'firm' && !o.st).length, done = B.ops.filter(o => !o.st && (o.kind === 'ask' && o.c === 'skip' || MVN[o.c] || o.kind === 'friend' && o.tgt)).length; ui.bk = null; ui.dlg = null; const nil = B.api && B.ops.every(o => o.st === 'dup' || o.st === 'wait' || o.kind === 'own'), wt = B.ops.filter(isLate), here = new Set(B.ops.filter(o => o.st !== 'wait').map(o => o.id));
     if (B.api) bqDone(new Set());
     if (L.length) ui.pr = null, ui.wm = L.map(o => o.d.slice(0, 7)).sort().at(-1);
     edit(s => {
