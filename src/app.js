@@ -211,6 +211,7 @@ const TILES = {
   saved: ['Oszczędzasz na odsetkach', c => [zl(sum(c.loans, l => l.saved)), 'dzięki nadpłatom ' + zl(sum(c.loans, l => l.over))]],
   ikze: ['IKZE – zostało w tym roku', c => lim(c, 'ikze')],
   ike: ['IKE – zostało w tym roku', c => lim(c, 'ike')],
+  dep: ['Zysk z lokat i kont', () => { const q = dep12(); return [zl(q.i), 'po podatku, ostatnie 12 mies.']; }],
   ret: ['Emerytalne razem', c => [zl(c.ret), S.retirement.accounts.map(a => a.name).join(' + ')]]
 };
 const lim = (c, k) => { const y = M.year(c.start), L = Engine.limit(S, y, k), w = c.limSum[y + k] || 0; return [L == null ? '—' : zl(L - w), `wpłacone w planie ${y}: ${n0(w)}`, L != null && w > L]; };
@@ -401,7 +402,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     const accs = `<section class="panel"><div class="head"><h2>Konta</h2>${act('add', 'Dodaj konto', { 'data-v': 'account' }, 'gh')}</div>${ed ? '<p class="mut">Przełącznik: czy konto liczy się do wolnych pieniędzy. W kwotę możesz wpisać działanie, np. 72000+500.</p>' : ''}
       <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
     const rets = `<section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' }, 'gh')}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return row(p, a, i, '', inp(p + '.amt', { l: 'Kwota ' + a.name }), '', 'acc3'); }).join('')}</div></section>`;
-    const lok = `<section class="panel"><h2>Końce lokat</h2><div class="list">${S.accounts.filter(a => a.until).map(a => `<div class="li" style="grid-template-columns:minmax(0,1fr) 150px 44px"><span>${esc(a.name)}</span>${DATE('lok-' + a.id, a.until, 'Koniec lokaty ' + a.name, { 'data-d': `accounts.#${a.id}.until` })}${act('nountil', '✕', { 'data-v': a.id, 'aria-label': 'Usuń termin' }, 'gh ic')}</div>`).join('')}</div><select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj termin lokaty">${opt('', 'Dodaj termin dla konta…', '')}${S.accounts.filter(a => !a.until && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select><p class="sm mut">W tym miesiącu lokata trafi na listę do zrobienia.</p></section>`;
+    const lok = depPanel();
     const zRow = () => { const z = zSumUp(receipts()), M1 = zMan(), W1 = z.W.filter(g => !zRec(g.k)); return `<div class="ib"><span><b>Zwroty: ${zl(sum(M1, r => +r.amt || 0))}</b><small>${M1.length} ${plur(M1.length, 'wpis', 'wpisy', 'wpisów')}${W1.length ? `, z zakupów jeszcze ${W1.length} na ${zl(sum(W1, g => g.z.w))} poza majątkiem` : ''}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>`; };
     const recs = `<section class="panel recs"><div class="head"><h2>Do odebrania</h2><b class="nw">${zl(c.recv)}</b></div>${zRow()}${kinds.filter(k => k !== 'Zwroty').map(k => `<div><div class="row sp"><h3>${esc(k)}</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': k }, 'gh')}</div><div class="list">${S.receivables.filter(r => r.kind === k).map(r => { const p = `receivables.#${r.id}`; return `<div class="li rec">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Na konto', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}</div>`; }).join('') || '<p class="mut">Nic tu nie czeka.</p>'}</div></div>`).join('')}</section>`;
     return `<div class="wyd mjt mj${ed ? ' ed' : ''}"><div class="w2">${hero}<div class="row wact">${act('mjed', ed ? 'Gotowe' : 'Edytuj listę', { 'aria-pressed': String(!!ed) })}${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>${accs}${WIDE.matches ? `<div class="two">${rets}${lok}</div>` : rets}</div><div class="w1">${recs}${WIDE.matches ? '' : lok}</div></div>`;
@@ -594,10 +595,10 @@ function kinds(m, cat) {
 const JG = ['Słodycze', 'Chipsy i słone', 'Napoje gazowane i energetyki', 'Fast food i pizza', 'Alkohol', 'Dowozy jedzenia', 'Opłaty bankowe'], JT = { baton: 0, czekolada: 0, 'ptasie mleczko': 0, wafelki: 0, 'ciasto i ciastka': 0, cukierki: 0, pralinki: 0, 'żelki': 0, lody: 0, deser: 0, 'krem do smarowania': 0, 'kanapka mleczna': 0, chipsy: 1, chrupki: 1, 'krakersy i paluszki': 1, cola: 2, 'napój gazowany': 2, 'napój energetyczny': 2, pizza: 3, burger: 3, nuggetsy: 3 };
 const FASTW = /mcdonald|\bkfc\b|burger|kebab|kebap|\bkeb\b|doner|popeyes|pizz|subway|pasibus|taco bell|north fish|max premium|hot ?dog|telepizza|food ?truck/, FITW = /protein|proteinow|high pro|hipro|\bbialk/;
 const DOWOZ = /\bglovo|\bwolt\b|\bpyszne|uber ?\*? ?eats|bolt ?\.?food/, ALK = /\b(wodk[ai]|whisky|whiskey|bourbon|\brum\b|\bgin\b|tequil\w*|likier\w*|aperol|campari|jagermeister|jager|koniak|brandy|szampan\w*|nalewk\w*|soplica|zubrowka|wermut|martini|zoladkowa)\b/, ALK0 = /0[,. ]0 ?%?|bezalk|alkoholfr|\bfree|cydrfree|karmi/, ALKS = /\balkohol|monopolow|\bduzy ben\b/;
-const shopJ = (x, f) => DOWOZ.test(f) || DOWOZ.test(Insights.fold(x.shop || '')) ? 5 : f === 'oplaty bankowe' ? 6 : isEat(x.shop) && FASTW.test(f) ? 3 : !x.it?.length && ALKS.test(f) ? 4 : null;
+const shopJ = (x, f) => DOWOZ.test(f) || DOWOZ.test(Insights.fold(x.shop || '')) ? 5 : f === 'oplaty bankowe' && !isBelka(x) ? 6 : isEat(x.shop) && FASTW.test(f) ? 3 : !x.it?.length && ALKS.test(f) ? 4 : null;
 const junkG = l => { if (!(l.a > 0) || l.z || l.pr || l.w && !FOODK.has(l.k)) return null; const f = Insights.fold(l.n); if ((S.settings.jno || []).includes(f)) return null; const t = pinfo(l.n).t || Slownik.type(l.n), g = JT[t]; if (/^(piwo|wino|cydr)$/.test(t) || !t && ALK.test(f)) return ALK0.test(f) ? null : 4; if (g != null) return g === 0 && FITW.test(f) ? null : g; return lKind(l) === 'słodycze i przekąski' && /lindt|kinder|milka|wedel|haribo|slodycz|krowk|chalw|paczk|drozdzowk/.test(f) ? 0 : null; };
 let jkC = {}; function junkX(x) {
-  if (jkC.p !== S.prod || jkC.s !== S.settings || jkC.r !== S.rules) jkC = { p: S.prod, s: S.settings, r: S.rules, m: new WeakMap() }; let v = jkC.m.get(x); if (v) return v; v = [];
+  if (jkC.p !== S.prod || jkC.s !== S.settings || jkC.r !== S.rules || jkC.i !== S.inc) jkC = { p: S.prod, s: S.settings, r: S.rules, i: S.inc, m: new WeakMap() }; let v = jkC.m.get(x); if (v) return v; v = [];
   if (!x.pr && x.amt > 0) { const shop = Insights.fold(shn(x.shop) || ''); const sj = shopJ(x, shop); if (sj != null) { if (!(S.settings.jno || []).includes('@' + shop)) v.push({ g: sj, a: x.amt, n: shn(x.shop), k: '@' + shop }); } else if (x.it?.length) { const L = x.it.filter(l => !l.z), all = sum(L, l => l.a), f = all > 0 ? x.amt / all : 1; for (const l of L) { const g = junkG(l); if (g != null) v.push({ g, a: l.a * f, n: lNice(l).n, k: Insights.fold(l.n), z: g === 2 && /zero|light|bez cukru/i.test(l.n) }); } } }
   jkC.m.set(x, v); return v;
 }
@@ -733,7 +734,7 @@ function todos(m) {
   for (const g of S.gwar) for (const [k, n, e] of [['zw:', 'Ostatni dzień na zwrot: ', gwRet(g)], ['gw:', 'Kończy się gwarancja: ', gwEnd(g)]]) if (e?.slice(0, 7) === m) L.push({ k: k + g.id, n: n + g.n, s: dg(e), ok: done.includes(k + g.id), day: +e.slice(8) });
   if (m === now) for (const g of frozL()) if (g.left <= 5) L.push({ k: 'zf:' + g.k, n: 'Oddać czy zostaje? ' + g.shop, s: `${zl(g.z.w)} zamrożone, do ${dg(g.z.t)}`, ok: done.includes('zf:' + g.k), day: g.z.t.slice(0, 7) === m ? +g.z.t.slice(8) : g.z.t < iso() ? 1 : 31 });
   if (m === now) for (const g of zTerm()) if (g.left <= 5) L.push({ k: 'zt:' + g.k, n: 'Oddać czy zostaje? ' + g.t, s: `${g.shop}, ${zl(g.a)}, zwrot do ${dg(g.end)}`, ok: g.ok, day: g.end.slice(0, 7) === m ? +g.end.slice(8) : 31 });
-  for (const a of S.accounts) if (a.until?.slice(0, 7) === m) L.push({ k: 'lok:' + a.id, n: 'Koniec lokaty: ' + a.name, s: dg(a.until), ok: done.includes('lok:' + a.id), day: +a.until.slice(8) });
+  for (const a of S.accounts) if (a.until?.slice(0, 7) === m) L.push({ k: 'lok:' + a.id, n: 'Koniec lokaty: ' + a.name, s: dg(a.until) + (depNet(a)?.all ? `, zysk ok. ${zl(depNet(a).all)}` : ''), ok: done.includes('lok:' + a.id), day: +a.until.slice(8) });
   for (const t of S.todo.tasks) {
     const d = M.diff(t.m, m), once = !+t.every, own = (S.todo.done[t.m] || []).includes('task:' + t.id);
     const late = once && d > 0 && m === now && !own;
@@ -843,9 +844,25 @@ function clubPanel() {
     ${old.length ? `<p>Wcześniej: ${old.map(q => `${seasN(q)} ${zl(sm(q).t)}`).join(', ')}.</p>` : ''}${st ? `<p>Karnet jest w planie: ${esc(st.name)}.</p>` : c.k ? `<div class="note"><span><b>Karnet kupujesz co roku?</b> Ostatnio ${zl(c.k.amt)}, ${dg(c.k.d)}.</span>${act('karn', 'Dodaj do planu', { 'data-v': c.n })}</div>` : ''}</section>`;
   }).join('');
 }
+let blC = {}; const isBelka = x => { if (/^Podatek od odsetek/.test(x.shop || '')) return true; if (!/^Op[łl]aty bankowe$/.test(x.shop || '')) return false; if (blC.i !== S.inc) { const D = {}; for (const i of Object.values(S.inc).flat()) if (/odset/i.test(i.nm)) (D[i.d] ||= []).push(i.amt); blC = { i: S.inc, D }; } return x.amt > .02 && (blC.D[x.d] || []).some(a => Math.abs(x.amt - a * .19) <= .011); };
+// ---------- zysk z lokat i kont ----------
+const BONUS = /premia z banku|wyplata nagrod|moneyback|cashback/i, depIn = () => { const O = {}; for (const m in S.inc) for (const i of S.inc[m]) { const k = /odset/i.test(i.nm) ? 'i' : BONUS.test(Insights.fold(i.nm)) ? 'b' : ''; if (k) (O[m] ||= { i: 0, b: 0 })[k] += i.amt; } for (const m in S.tx) for (const x of S.tx[m]) if (isBelka(x) && x.amt > 0) (O[m] ||= { i: 0, b: 0 }).i -= x.amt; return O; };
+const dep12 = () => { const O = depIn(), M12 = Array.from({ length: 12 }, (_, i) => M.add(today(), i - 11)); return { i: sum(M12, m => O[m]?.i || 0), b: sum(M12, m => O[m]?.b || 0), O }; };
+// na rękę, po 19% podatku; lokata: cały okres, konto: miesiąc
+const depNet = a => { const r = +a.rate || 0, v = Engine.accAmt(S, a); if (!(r > 0) || !(v > 0)) return null; const mon = v * r / 1200 * .81, days = a.until && a.from ? Math.round((new Date(a.until) - new Date(a.from)) / 864e5) : 0; return { mon, all: days > 0 ? v * r / 100 * days / 365 * .81 : null, days }; }, depOn = a => !a.until || a.until >= iso();
+const depSay = a => { const q = depNet(a), t = a.until ? `${depOn(a) ? 'do' : 'skończyła się'} ${dg(a.until)} ${a.until.slice(0, 4)}` : ''; return [+a.rate ? `${nf2.format(+a.rate).replace(/,?0+$/, '')}%` : 'wpisz oprocentowanie', t, a.until && +a.rate && !a.from ? 'wpisz początek lokaty' : ''].filter(Boolean).join(', '); };
+function depPanel() {
+  const q = dep12(), L = S.accounts.filter(a => !a.link && (a.until || +a.rate)), on = L.filter(a => depOn(a) && depNet(a)), mon = sum(on, a => depNet(a).mon), V = Array.from({ length: 6 }, (_, i) => M.add(today(), i - 5)).map(m => [m, Math.max(0, q.O[m]?.i || 0)]), top = Math.max(1, ...V.map(v => v[1]));
+  return `<section class="panel" id="dep"><div class="head"><h2>Zysk z lokat i kont</h2><b class="nw">${zl(q.i)}</b></div><p>${q.i > .5 ? 'Tyle odsetek wpłynęło przez ostatnie 12 miesięcy, już po podatku.' : 'Odsetki pojawią się tu z wyciągów.'}</p>
+  ${q.b > .5 ? `<div class="row sp" style="flex-wrap:nowrap"><span>Do tego premie, nagrody i cashback</span><b class="nw">${zl(q.b)}</b></div>` : ''}
+  ${q.i > .5 ? `<div class="bars">${V.map(([m, v]) => bar(cap(mn(m)), n0(v), v / top * 100, m === today() ? 'var(--acc)' : 'var(--c1)')).join('')}</div>` : ''}
+  <h3>Twoje lokaty i konta</h3>${L.length ? `<div class="list">${L.map(a => { const n = depNet(a); return `<button type="button" class="li dpl" data-a="dep" data-v="${a.id}"><span>${esc(a.name)}<small class="mut">${depSay(a)}</small></span><span class="r">${n ? `<b class="nw">+${zl(n.all ?? n.mon)}</b><small class="mut">${n.all != null ? 'za cały okres' : 'miesięcznie'}</small>` : '<b>Uzupełnij</b>'}</span></button>`; }).join('')}</div>` : ''}
+  <select id="lokadd" data-lok="1" data-v="" aria-label="Dodaj lokatę lub konto z odsetkami">${opt('', 'Dodaj konto z odsetkami…', '')}${S.accounts.filter(a => !L.includes(a) && !a.link).map(a => opt(a.id, a.name, '')).join('')}</select>
+  ${mon >= 1 ? `<p>Przy tym oprocentowaniu zarabiasz ok. <b class="nw">${zl(mon)}</b> miesięcznie na rękę.</p>` : ''}</section>`;
+}
 // opłaty banków osobno od podatku od odsetek; starsze wpisy mają jedną nazwę, więc podatek poznaję po 19% odsetek z tego dnia
 function feePanel() {
-  const y = iso().slice(0, 4), I = Object.values(S.inc).flat().filter(x => /odset/i.test(x.nm)), T = allTx().filter(x => x.d.startsWith(y) && /^(Op[łl]aty bankowe|Podatek od odsetek)$/.test(Bank.shop(x.shop || ''))), tax = x => /^Podatek/.test(x.shop) || I.some(i => i.d === x.d && x.amt > .02 && Math.abs(x.amt - i.amt * .19) <= .011); if (!T.length) return '';
+  const y = iso().slice(0, 4), T = allTx().filter(x => x.d.startsWith(y) && /^(Op[łl]aty bankowe|Podatek od odsetek)$/.test(Bank.shop(x.shop || ''))), tax = isBelka; if (!T.length) return '';
   const P = T.filter(tax), O = T.filter(x => !tax(x)), G = {}; for (const x of O) (G[x.note || 'Bank nieznany'] ||= []).push(x); const L = Object.entries(G).map(([b, a]) => [b, sum(a, x => x.amt), a.length]).sort((a, b) => b[1] - a[1]);
   return `<section class="panel"><div class="head"><h2>Opłaty bankowe</h2><span class="mut nw">w ${y}: <b>${zl(sum(O, x => x.amt))}</b></span></div>${L.map(([b, a, n]) => `<div class="row sp"><span>${esc(b)}, ${n} ${plur(n, 'opłata', 'opłaty', 'opłat')}</span><b class="nw">${nf2.format(a)}</b></div>`).join('')}${G['Bank nieznany'] ? '<p>Nazwę banku zapisuję od teraz, starsze opłaty jej nie mają.</p>' : ''}${P.length ? `<div class="row sp"><span>Podatek od odsetek, pobiera go każdy bank</span><b class="nw">${nf2.format(sum(P, x => x.amt))}</b></div>` : ''}</section>`;
 }
@@ -2097,6 +2114,12 @@ const D = {
     <p>${q.n ? `Kwoty to średnia z ${q.n} mies. Teraz w planie masz ${zl(planRow(M.add(today(), 1)).v[rcDef()] || 0)}.` : ''}${q.top.length ? ` Najwięcej na mieście: ${q.top.map(t => `${esc(t[0])} ${zl(t[1])}`).join(', ')}.` : ''}</p>
     <div class="row skb">${act('eatgo', 'Rozdziel', {}, 'pri')}${act('eatno', 'Zostaw razem', {}, 'gh')}</div>`;
   },
+  dep(d) {
+    const a = S.accounts.find(q => q.id === d.i); if (!a) return dh('Lokata'); const p = `accounts.#${a.id}`, n = depNet(a);
+    return `${dh(esc(a.name))}<div class="form">${F('Kwota', inp(p + '.amt', { l: 'Kwota' }))}${F('Oprocentowanie roczne (%)', inp(p + '.rate', { t: 'opt', ph: 'np. 5', l: 'Oprocentowanie roczne' }))}${F('Początek lokaty', DATE('depf-' + a.id, a.from, 'Początek lokaty', { 'data-d': p + '.from' }))}${F('Koniec lokaty', DATE('lok-' + a.id, a.until, 'Koniec lokaty', { 'data-d': p + '.until' }))}</div>
+    <p>${n ? n.all != null ? `Zysk za ${n.days} ${plur(n.days, 'dzień', 'dni', 'dni')}: ok. <b class="nw">${zl(n.all)}</b> na rękę, po 19% podatku.` : `Zysk: ok. <b class="nw">${zl(n.mon)}</b> miesięcznie na rękę, po 19% podatku.${a.until ? ' Wpisz początek, a policzę cały okres.' : ''}` : 'Dla zwykłego konta oszczędnościowego daty zostaw puste.'}</p>
+    <div class="row skb">${act('close', 'Gotowe', {}, 'pri')}${a.until || +a.rate ? act('nountil', 'Usuń z listy', { 'data-v': a.id }, 'gh') : ''}</div>`;
+  },
   zwr() { return dh('Zwroty') + zwrBody(); },
   zrp() {
     const q = Insights.fold(ui.zrq || '').trim(), L = retL().filter(g => !q || Insights.fold([shn(g.shop), g.shop, ...g.it.map(l => l.n)].join(' ')).includes(q)), n = ui.zrm ? 200 : 15;
@@ -2714,7 +2737,8 @@ const A = {
     }, o && t ? `Przeniesione do Suplementów.` : 'Dodane.'); if (n) toast(`Przeniesione do Suplementów, razem z ${n} ${plur(n, 'zakupem', 'zakupami', 'zakupami')}.`, true);
   },
   supcalc: d => edit(s => { delete s.supplements.find(q => q.id === d.v).end; }),
-  nountil: d => edit(s => { delete s.accounts.find(q => q.id === d.v).until; }),
+  dep: d => open({ t: 'dep', i: d.v }),
+  nountil: d => { ui.dlg = null; edit(s => { const a = s.accounts.find(q => q.id === d.v); delete a.until; delete a.from; delete a.rate; }, 'Usunięte z listy lokat. Konto zostaje.'); },
   tip: d => { const f = ui.fwd; ui.fwd = true; setCell(d.v, M.add(today(), 1), +d.i); ui.fwd = f; toast('Plan poprawiony.', true); },
   csvtx: () => { const q = csvq; save('wydatki-' + stamp() + '.csv', '\ufeff' + [['Data', 'Pozycja', 'Kwota', 'Sklep', 'Notatka', 'Zapłacone razem', 'Znajomi oddadzą'].map(q).join(';'), ...Object.keys(S.tx).sort().flatMap(m => txs(m)).sort((a, b) => a.d < b.d ? -1 : 1).map(x => [x.d, q(catName(x.cat)), String(x.amt).replace('.', ','), q(x.shop || ''), q(x.note || ''), x.full ? String(x.full).replace('.', ',') : '', owed(x) ? String(owed(x)).replace('.', ',') : ''].join(';'))].join('\r\n')); },
   fin: async d => { await FIN?.act(d.v); if (d.v.startsWith('lk-')) render(); },
@@ -2827,7 +2851,7 @@ document.addEventListener('change', e => {
   if (d.zwa) { ui.zw.a = t.value; return render(); }
   if (d.tx) { ui.tx[d.tx] = t.value || (d.tx === 'd' ? null : ''); if (d.tx !== 'note') t._done = true; return render(); }
   if (d.d) return edit(s => { const [o, k] = walk(s, d.d); if (t.value) o[k] = t.value; else delete o[k]; if (k === 'bought') delete o.end; });
-  if (d.lok) { if (t.value) edit(s => { s.accounts.find(q => q.id === t.value).until = iso(); }); return; }
+  if (d.lok) { if (t.value) open({ t: 'dep', i: t.value }); return; }
   if (d.live && ui[d.ui] === t.value) return; // pokazane już przy pisaniu
   if (d.ui) { ui[d.ui] = t.type === 'checkbox' ? t.checked : d.ui === 'year' ? +t.value : t.value; return render(); }
   const box = t.closest('.mf');
