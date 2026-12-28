@@ -552,7 +552,7 @@ Orlen:\borlen\b|BP:\bbp\b|Shell:\bshell\b|Circle K:circle ?k|Lotos:\blotos\b|MOL
 # transport
 Uber|Bolt:\bbolt\b|FREENOW:free ?now|Traficar|Panek:\bpanek (s|car)|Dott:\bdott\b|Lime:\blime (rid|\*)|Tier:\btier mob|ZTM:\bztm\b|MPK:\bmpk\b|MPSA:\bmpsa\b|Jakdojade|SkyCash:sky ?cash|moBILET:\bmobilet|PKP Intercity:intercity|\bpkp\b|Koleje Mazowieckie:koleje|Polregio|FlixBus|Parking:\bparking|parkomat|\bparkow|\btaxi\b|\btaks|Autostrada:autostr|\betoll|Ryanair|Wizz Air:wizz|LOT:\blot polish|pll lot
 # telefon
-Play:\bp4\b|\bplay (sp|mob)|Orange:orange pol|Plus:polkomtel|T-Mobile:t ?mobile|Vectra|UPC:\bupc\b|Netia|Nju:\bnju\b|Mobile Vikings
+Play:\bp4\b|\bplay (sp|mob)|Orange:orange (pol|flex)|Plus:polkomtel|T-Mobile:t ?mobile|Vectra|UPC:\bupc\b|Netia|Nju:\bnju\b|Mobile Vikings
 # prąd
 E.ON:\be on\b|PGE:\bpge\b|Tauron|Enea:\benea\b|Energa:\benerga\b|Pstryk:\bpstryk|PGNiG:\bpgnig|Veolia`;
   let PL = null; const pmemo = new Map(), pflat = n => ' ' + flat(n).replace(/[^a-z0-9&]+/g, ' ').trim() + ' ';
