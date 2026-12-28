@@ -1452,6 +1452,12 @@ function bizFix() {
 const frzFix = () => { if (!S?.settings?.start || ui.dlg) return 0; const K = [...new Set(allTx().filter(x => x.zs?.w).map(gKey))].filter(k => !zParts(S, k).some(x => x.zf)); if (K.length) edit(s => K.forEach(k => zApply(s, k)), `Czekające zwroty nie są już wydatkiem: ${K.length}.`); return K.length; };
 // ta sama płatność zapisana drugi raz obok zamówienia, rachunek opłacony kartą z małą dopłatą i WK DZIK, który trafiał do suplementów
 const WKD = /wksklep|\bwk dzik/;
+// rachunek dostaje płatność z banku i kwotę, którą naprawdę zapłaciłeś
+function joinPay(s, k, x, a) {
+  const P = zParts(s, k), p = P[0], f = R.r2(x.amt - a); for (const q of P) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx];
+  if (f > .004) { p.amt = R.r2(p.amt + f); p.it.push({ n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' }); }
+  else if (f < -.004) { let left = -f; for (const q of [...P].sort((a, b) => b.amt - a.amt)) { const v = R.r2(Math.min(q.amt, left)); if (v > .004) { q.amt = R.r2(q.amt - v); q.it.push({ n: 'Kupon albo bon', a: -v, q: 1, k: q.it[0].k }); left = R.r2(left - v); } } }
+}
 function twinFix() {
   if (!S?.settings?.start || ui.dlg) return 0; const G = {}, no = new Set(S.settings.nodup || []), del = new Map(), cat = new Set();
   for (const x of allTx()) if (x.rid && x.it?.length) { const g = G[x.rid] ||= { k: x.rid, d: x.d, a: 0, shop: x.shop || '', bid: '', bill: true, z: 0 }; g.a = R.r2(g.a + gross(x)); g.bid ||= x.bid || ''; g.bill &&= x.it.some(l => l.k === 'rachunki'); if (x.zs || x.zw || x.full) g.z = 1; }
@@ -1463,12 +1469,15 @@ function twinFix() {
     const g = sureAmt(x.amt) && (O.find(g => g.bid && sureAmt(g.a) && Math.abs(g.a - x.amt) < .005 && dd(g.d, x.d) <= 3 && free(g, x)) || O.find(g => !g.bid && g.bill && x.amt > g.a && x.amt <= g.a * 1.01 && x.d >= g.d && dd(g.d, x.d) <= 14 && free(g, x)));
     if (g) { used.add(g.k); del.set(x.id, g); } else { const c = cut(x); if (c) { used.add(c.k); del.set(x.id, c); continue; } if (sup && to && to !== 'poza' && !x.u && x.cat === sup && WKD.test(Insights.fold(x.shop))) cat.add(x.id); }
   }
+  // bon za butelki i kupon obniżają kwotę o równe 50 gr, 10 zł czy 50 zł; przy cenach bez groszy taka różnica nic nie mówi
+  const RD = B.filter(x => !del.has(x.id) && x.amt % 1 > .004).flatMap(x => O.filter(g => !g.bid && free(g, x)).map(g => ({ x, g, f: R.r2(g.a - x.amt), n: dd(g.d, x.d) }))).filter(q => q.x.d >= q.g.d && q.n <= 4 && q.f > 0 && q.f <= 60 && Math.abs(q.f * 2 - Math.round(q.f * 2)) < .001).sort((a, b) => a.n - b.n || a.f - b.f);
+  for (const q of RD) if (!used.has(q.g.k) && !del.has(q.x.id) && !RD.some(z => z !== q && z.n === q.n && (z.g === q.g && !del.has(z.x.id) || z.x === q.x && !used.has(z.g.k)))) { used.add(q.g.k); del.set(q.x.id, q.g); cat.delete(q.x.id); }
   const bad = r => r.n[0] === '@' && r.c === sup && WKD.test(Insights.fold(r.n)), n = del.size + cat.size; if (!n && !(sup && S.rules.some(bad))) return 0; const a = sum(B.filter(x => del.has(x.id)), x => x.amt);
   edit(s => {
     if (sup) s.rules = s.rules.filter(r => !bad(r));
     for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => {
       if (cat.has(x.id)) x.cat = to; const g = del.get(x.id); if (!g) return true; const p = zParts(s, g.k)[0];
-      if (g.bid) (p.bx ||= []).push(x.bid, ...(x.bx || [])); else { const f = R.r2(x.amt - g.a); for (const q of zParts(s, g.k)) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx]; if (f > .004) { p.amt = R.r2(p.amt + f); p.it.push({ n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' }); } else if (f < -.004) { const q = zParts(s, g.k).sort((a, b) => b.amt - a.amt)[0]; q.amt = R.r2(q.amt + f); q.it.push({ n: 'Kupon albo bon', a: f, q: 1, k: q.it[0].k }); } } return false;
+      if (g.bid) (p.bx ||= []).push(x.bid, ...(x.bx || [])); else joinPay(s, g.k, x, g.a); return false;
     });
   }, [del.size && `Usunięte powtórki: ${del.size}, razem ${zl(a)}.`, cat.size && `WK DZIK przeniesiony z suplementów: ${cat.size}.`].filter(Boolean).join(' ') || 'Poprawiona zasada dla WK DZIK.'); return n;
 }
@@ -1799,6 +1808,7 @@ async function rcRead() {
 }
 // ---------- powtórki ----------
 // dwa różne numery ze sklepu albo dwie osobne operacje w banku to na pewno dwa zakupy
+const PAYW = /^(p[łl]atno[śs][ćc]|inpost|przelewy ?24|p24|payu|paypro|tpay|paypal|blik|dotpay|autopay|blue media|sklep internetowy|stripe|idopay)/i;
 const DU = {}, dupPairs = () => {
   if (DU.tx === S.tx && DU.no === S.settings.nodup) return DU.v; const G = {}, no = new Set(S.settings.nodup || []), out = [];
   for (const m in S.tx) for (const x of S.tx[m]) { const g = G[gKey(x)] ||= { k: gKey(x), sum: 0, d: x.d, shop: x.shop || x.note || '', n: 0, rid: x.rid, xid: x.xid, gm: x.gm, bid: '', L: '', z: 0 }; g.L += (x.it || []).map(l => l.n + l.a).sort().join(); if (x.zs || x.zw) g.z = 1; g.sum = R.r2(g.sum + gross(x)); g.n += x.it?.length || 0; g.bid ||= x.bid || ''; }
@@ -1807,6 +1817,8 @@ const DU = {}, dupPairs = () => {
     const a = L[i], b = L[j], n = dd(a.d, b.d); const web = WEB.test(a.shop) && a.xid && b.xid && a.xid.split(':')[0] === b.xid.split(':')[0] && a.L && a.L === b.L && !a.z && !b.z && !n; if (a.xid && b.xid && !web || a.bid && b.bid) continue; if (a.shop && b.shop ? !zNear(a, b.shop) : n) continue;
     const bank = a.bid && !a.rid && b.rid || b.bid && !b.rid && a.rid; if (n > (bank ? a.gm || b.gm ? 21 : 3 : 0)) continue; const id = [a.k, b.k].sort().join('~'); if (!no.has(id)) out.push({ id, a, b });
   }
+  // rachunek z maila bez płatności, a obok płatność przez pośrednika albo bez nazwy sklepu
+  const V = Object.values(G).filter(g => g.sum > 0 && !g.z), PW = V.filter(g => g.bid && !g.rid && PAYW.test(g.shop)); if (PW.length) for (const a of V) if (a.rid && !a.bid && /^fv:/.test(a.xid || '')) for (const b of PW) { const n = Math.round((Date.parse(b.d) - Date.parse(a.d)) / 864e5), id = [a.k, b.k].sort().join('~'); if (n >= -2 && n <= 3 && b.sum >= a.sum * .8 && b.sum <= a.sum * 1.02 + .01 && !no.has(id) && !out.some(q => q.id === id)) out.push({ id, a, b, pay: 1 }); }
   return Object.assign(DU, { tx: S.tx, no: S.settings.nodup, v: out }).v;
 };
 // ten sam rachunek drugi raz, tylko z innego źródła: zdjęcie i e-paragon, wpis ręczny i paragon
@@ -2086,7 +2098,7 @@ const D = {
   },
   dups() {
     const L = dupPairs(), one = (q, z, k) => `<div class="row sp"><span>${esc(q.shop || 'Wpis')}<small class="mut" style="display:block">${dg(q.d)}, ${q.rid ? `paragon, ${q.n} ${plur(q.n, 'pozycja', 'pozycje', 'pozycji')}` : q.bid ? 'z wyciągu' : 'wpisane ręcznie'}</small></span>${act('dupdel', 'Usuń ten', { 'data-i': z.id, 'data-v': k })}</div>`;
-    return `${dh('Możliwe powtórki')}<p class="mut">Ta sama kwota w tym samym miejscu. Sprawdź, czy to jeden zakup zapisany dwa razy. Przy Allegro i Amazonie to dwa zamówienia z tymi samymi rzeczami jednego dnia.</p>${L.map(z => `<div class="rc"><b>${nf2.format(z.a.sum)} zł</b>${one(z.a, z, 'a')}${one(z.b, z, 'b')}<div>${act('dupno', 'To dwa osobne zakupy', { 'data-i': z.id }, 'gh')}</div></div>`).join('')}`;
+    return `${dh('Możliwe powtórki')}<p class="mut">Ta sama kwota w tym samym miejscu. Sprawdź, czy to jeden zakup zapisany dwa razy. Przy Allegro i Amazonie to dwa zamówienia z tymi samymi rzeczami jednego dnia.</p>${L.map(z => z.pay ? `<div class="rc"><b>${esc(z.a.shop)}: czy to ta płatność?</b><p class="mut">Rachunek z ${dg(z.a.d)} na ${nf2.format(z.a.sum)} zł nie ma płatności, a ${dg(z.b.d)} jest „${esc(z.b.shop)}” na ${nf2.format(z.b.sum)} zł.</p><div class="row">${act('dupone', 'Tak, ten sam zakup', { 'data-i': z.id }, 'pri')}${act('dupno', 'Nie', { 'data-i': z.id }, 'gh')}</div></div>` : `<div class="rc"><b>${nf2.format(z.a.sum)} zł</b>${one(z.a, z, 'a')}${one(z.b, z, 'b')}<div>${act('dupno', 'To dwa osobne zakupy', { 'data-i': z.id }, 'gh')}</div></div>`).join('')}`;
   },
   big() {
     const z = ui.big; if (!z) return ''; const a = num(z.a) || 0, b = num(z.b) || 0, inp1 = (k, ph, l, c = '') => `<input id="big-${k}" data-big="${k}" ${c} autocomplete="off" placeholder="${ph}" value="${esc(z[k])}" aria-label="${l}">`;
@@ -2526,6 +2538,9 @@ const A = {
     edit(s => { const P = zParts(s, z.k), L = P.flatMap(x => x.it || []); L.forEach((l, i) => { if (!del && z.p.includes(i)) l.pr = who; else delete l.pr; }); for (const x of P) if (!del && !L.length) x.pr = who; else delete x.pr; }, del ? 'To już nie prezent.' : 'Zapisane jako prezent.');
   },
   dupdel: d => { const q = dupPairs().find(z => z.id === d.i); if (!q) return; const bad = d.v === 'a' ? q.a : q.b, ok = d.v === 'a' ? q.b : q.a; edit(s => { const O = zParts(s, bad.k), P = zParts(s, ok.k), ids = [...new Set(O.flatMap(x => [x.bid, ...(x.bx || [])]).filter(Boolean))]; if (ids.length) for (const x of P) { if (!x.bid) x.bid = ids[0]; x.bx = [...new Set([...(x.bx || []), ...ids])].filter(i => i !== x.bid); if (!x.bx.length) delete x.bx; } const xid = O.find(x => x.xid)?.xid; if (xid) for (const x of P) x.xid ||= xid; const zs = O.find(x => x.zs)?.zs; for (const m in s.tx) if (s.tx[m].some(x => gKey(x) === bad.k)) dropTx(s, m, x => gKey(x) === bad.k); if (zs && !P.some(x => x.zs)) { P[0].zs = zs; zApply(s, ok.k); } }, 'Powtórka usunięta.'); if (!dupPairs().length) { ui.dlg = null; render(); } },
+  dupone: d => {
+    const q = dupPairs().find(z => z.id === d.i && z.pay); if (!q) return; edit(s => { let x; for (const m in s.tx) { x ||= s.tx[m].find(t => t.id === q.b.k); s.tx[m] = s.tx[m].filter(t => t.id !== q.b.k); } joinPay(s, q.a.k, x, q.a.sum); }, 'Połączone w jeden zakup.'); if (!dupPairs().length) { ui.dlg = null; render(); }
+  },
   dupno: d => { edit(s => { s.settings.nodup = [...new Set([...(s.settings.nodup || []), d.i])].slice(-300); }, 'Zostają oba.'); if (!dupPairs().length) { ui.dlg = null; render(); } },
   bkmay: d => { const o = ui.bk.ops.find(q => q.id === d.v); if (o) { delete o.st; o.sure = 1; } render(); },
   bignew: d => { ui.big = { n: d.v || '', m: `${+today().slice(0, 4) + 1}-06`, a: '', b: '', bn: '', use: 'a' }; open({ t: 'big' }); },
