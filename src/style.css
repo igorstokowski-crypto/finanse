@@ -436,3 +436,5 @@ main .frz{display:flex;justify-content:space-between;align-items:center;gap:12px
 button.li.zli{text-align:left}
 .zwv{align-content:start}.zwv .f{background:none;padding:0}
 main>.seg{justify-self:start}@media(max-width:600px){main>.zkt{display:grid;grid-template-columns:auto auto auto auto;gap:6px}main>.zkt button{padding-inline:4px;white-space:nowrap}}
+
+.bsg{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}.bsg small{display:block}.bsg select{width:100%;min-width:0}
