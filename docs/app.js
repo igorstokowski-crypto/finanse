@@ -502,7 +502,7 @@ function planRow(m) {
   return c.extra[m] ||= Engine.compute({ ...S, settings: { ...S.settings, base: c.base, start: m, end: m } }).rows[0];
 }
 const item = id => calc().items.find(i => i.id === id);
-const catName = id => id ? item(id)?.name || 'Usunięta pozycja' : 'Poza planem';
+const catName = id => id ? item(id)?.name || 'Poza planem' : 'Poza planem';
 // „codzienne” wydatki zapisuje się na bieżąco, reszta to rachunki do odhaczenia
 const daily = i => !i.loan && i.type === 'out' && !(i.x.todo ?? !(i.x.link === 'supl' || /^(jedzenie|inne)/i.test(i.x.name)));
 
@@ -1235,6 +1235,18 @@ let orF = {}, orB = 0; async function orFind() {
   orB = 0; if (ui.dlg?.t === 'orph') render();
 }
 const orBack = (s, g, name) => { const f = orF[g.id], o = s.streams.find(x => x.id === rcDef()), G = s.groups.some(x => x.id === f?.grp) ? f.grp : o?.grp || s.groups.find(x => x.type === 'out')?.id; s.streams.push(f ? { ...clone(f), name: name || f.name, grp: G } : { id: g.id, name: name || g.nm, grp: G, steps: [{ from: today(), amt: g.avg }], to: '', months: [], ov: {}, todo: false, ...(g.kd ? { kd: g.kd } : {}) }); };
+// kategoria zniknęła, a zakupy na nią wskazują: przywracam ją sam, a pojedyncze zakupy przenoszę do pasującej
+async function orphFix(again) {
+  if (!S?.settings?.start || !orph().length) return 0; await orFind(); if (FIN?.copies && orph().some(g => !(g.id in orF))) return 0;
+  if (ui.dlg || Object.keys(pend).length) { if (!again) setTimeout(orphFix, 30000, 1); return 0; }
+  const L = orph(), big = L.filter(g => g.n >= 5), small = L.filter(g => g.n < 5), nm = big.map(g => orF[g.id]?.name || g.nm); if (!L.length) return 0;
+  edit(s => {
+    for (const g of big) orBack(s, g, '');
+    const W = big.find((g, i) => /^inne/i.test(nm[i]))?.id || webOther();
+    for (const g of small) { for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === g.id) { const k = mshopK(x.shop), c = k && kCat(k) || W; x.cat = c === 'poza' ? '' : c; } catMove(s, g.id, W); }
+  }, big.length ? `${big.length > 1 ? 'Wróciły kategorie' : 'Wróciła kategoria'}: ${nm.join(', ')}. Zakupy znów mają swoje miejsce.` : '');
+  return L.length;
+}
 const orphLine = () => { const L = orph(), n = sum(L, g => g.n), a = sum(L, g => g.a); return a >= 1 ? `<div class="ib"><span><b>${n} ${plur(n, 'zakup', 'zakupy', 'zakupów')} bez kategorii, razem ${zl(a)}</b><small>ich kategorii nie ma już w planie</small></span>${act('dlg', 'Napraw', { 'data-v': 'orph' })}</div>` : ''; };
 // ---------- Do sprawdzenia: wszystko, co czeka na Twoją decyzję, w jednym oknie ----------
 const missLine = () => { const q = noRc(); return q ? `<div class="ib"><span><b>Bez paragonu: ${q.n} ${plur(q.n, 'zakup', 'zakupy', 'zakupów')}</b>${ui.zmiss ? `<br>${q.by.map(([s, k, v, d]) => `${s}: ${k} na ${zl(v)}, od ${dg(d)}`).join('<br>')}<br><span class="mut">W rozszerzeniu ustaw „Pobieraj od” na ${dg(q.from)} ${q.from.slice(0, 4)}. Zapisane już paragony pominę.</span>` : '<small>z wyciągu z banku</small>'}</span>${act('zmiss', ui.zmiss ? 'Zwiń' : 'Pokaż', { 'aria-expanded': String(!!ui.zmiss) })}</div>` : ''; };
@@ -1447,7 +1459,7 @@ function twinFix() {
     });
   }, [del.size && `Usunięte powtórki: ${del.size}, razem ${zl(a)}.`, cat.size && `WK DZIK przeniesiony z suplementów: ${cat.size}.`].filter(Boolean).join(' ') || 'Poprawiona zasada dla WK DZIK.'); return n;
 }
-const tidyUp = () => { bizFix(); twinFix(); frzFix(); autoSort(); };
+const tidyUp = () => { orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
@@ -2783,7 +2795,7 @@ const A = {
   },
   orall: () => { const L = orph().filter(g => orF[g.id]); if (orph().length === L.length) ui.dlg = null; edit(s => { for (const g of L) orBack(s, g, (ui.orn?.[g.id] || '').trim()); }, `Przywrócone kategorie: ${L.length}.`); },
   delgo: d => { const to = $('delto').value; ui.dlg = null; edit(s => { catMove(s, d.v, to); s.streams = s.streams.filter(x => x.id !== d.v); }, 'Usunięte, zakupy przeniesione.'); },
-  del: d => /^streams\.#[^.]+$/.test(d.p) && !(S.streams.find(x => x.id === d.p.slice(9))?.kd && webOther() !== 'poza') && allTx().some(t => t.cat === d.p.slice(9)) ? open({ t: 'delst', i: d.p.slice(9), p: d.p }) : edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); const x = o[i], W = x?.kd && webOther(); o.splice(i, 1); if (W && W !== 'poza') { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === x.id) t.cat = W; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === x.id) r.c = W; } }, 'Usunięte.'),
+  del: d => /^streams\.#[^.]+$/.test(d.p) && allTx().some(t => t.cat === d.p.slice(9)) ? open({ t: 'delst', i: d.p.slice(9), p: d.p }) : edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); const x = o[i], W = x?.kd && webOther(); o.splice(i, 1); if (W && W !== 'poza') { for (const m in s.tx) for (const t of s.tx[m]) if (t.cat === x.id) t.cat = W; for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === x.id) r.c = W; } }, 'Usunięte.'),
   up: d => edit(s => { const [o, k] = walk(s, d.p), i = o.findIndex(x => x.id === k.slice(1)); if (i > 0) o.splice(i - 1, 0, ...o.splice(i, 1)); }),
   addstep: d => edit(s => { const [o, k] = walk(s, d.p), a = o[k] ||= [], l = a.at(-1); let f = M.add(l?.from && l.from > s.settings.start ? l.from : s.settings.start, 12); a.push({ from: f, amt: l?.amt || 0 }); }),
   delstep: d => edit(s => { const [o, k] = walk(s, d.p); o[k].splice(+d.i, 1); }),
