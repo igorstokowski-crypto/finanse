@@ -43,11 +43,14 @@ const Bank = (() => {
   }
   const FOOD = /^(Biedronka|Żabka|Kaufland|Lidl|Auchan|Carrefour|Dino|Netto|Stokrotka|Aldi)$/;
 
+  const FEE = /^(podatek od odsetek|oplat[ay] (i prowizje|za kart|za prowadz|przelew|bankow)|rozl zawieszenia .*oplata|prowadzenie rachunku|pobranie oplaty|(brak )?kody autoryzac)/, OWNT = /\bprz\w+ (srodkow )?wlasn/;
   // rodzaj operacji: zakup, przychód, przelew od znajomego, między swoimi kontami albo pytanie
   function kindOf({ id, name, d, amt, out, desc, type, other, all, fc, mine, isCard }) {
     const p2p = /p2p|przelew na telefon/.test(all), org = desc.match(/transakcja ([\d ]+[.,]\d\d) ([A-Z]{3})\b/i), card = /^transakcja [\d.,]+ [a-z]{3}\b/i.test(desc) || /zakup|platnosc|card|purchase/.test(type + ' ' + fold(desc)) && !p2p || !!isCard && !p2p;
     let kind, nm = shop(scrub(other || desc) || 'Przelew'), note = '';
-    if (fc && /wymian|exchange/.test(all) || /lokat[ay]|\bsfio\b|subfundusz|^gotowe strategie/.test(all + ' ') || /^gotowe strategie/.test(fold(other)) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /sfio|subfundusz|gotowe strategie/.test(all) ? 'Inwestycja' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
+    if (out && !other && !card && FEE.test(fold(desc))) { kind = 'out'; nm = 'Opłaty bankowe'; }
+    else if (OWNT.test(all)) { kind = 'own'; nm = 'Przelew między swoimi kontami'; }
+    else if (fc && /wymian|exchange/.test(all) || /lokat[ay]|\bsfio\b|subfundusz|^gotowe strategie/.test(all + ' ') || /^gotowe strategie/.test(fold(other)) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /sfio|subfundusz|gotowe strategie/.test(all) ? 'Inwestycja' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
     else if (p2p) {
       const w = desc.match(/\bOd (\p{Lu}[\p{L} ]+)$/u), t = scrub(desc.replace(/\bOd \p{Lu}[\p{L} ]+$/u, '').replace(/Dla [\p{L} ]+$/u, '').replace(/przelew na telefon|przelew środków|BLIK/gi, ' ')).replace(/^[ .]+/, '');
       kind = out ? 'ask' : 'friend'; const q = w ? title(w[1]).split(' ') : []; nm = q.length ? q[0] + (q.length > 1 ? ' ' + q.at(-1) : '') : 'Przelew na telefon'; note = t;
@@ -60,28 +63,46 @@ const Bank = (() => {
   const JUNK = /^(zakup przy u[żz]yciu karty( - internet)?|p[łl]atno[śs][ćc] kart[ąa]|transakcja kart[ąa]( debetow[ąa])?|operacja kart[ąa]|zakup kart[ąa])[ :,-]*/i;
   const apiName = q => { const n = String(q.bank || 'Bank'), al = /alior/i.test(n); return q.biz ? al ? 'Alior Business' : 'Firma' : /mbank/i.test(n) ? 'mBank' : al ? 'Alior' : /^zen\b/i.test(n) ? 'ZEN' : /^pko\b/i.test(n) ? 'PKO BP' : /^velo/i.test(n) ? 'VeloBank' : n.slice(0, 30); };
   function api(q) {
-    const name = apiName(q);
+    const name = apiName(q), dz = [], plain = new Set();
     const ops = (q.tx || []).filter(t => t.a > 0).map(t => {
+      // Alior Business: „- OBCIĄŻENIE; sklep; na kwotę 12.00PLN z dnia 2026-10-23”
+      const b = String(t.t || '').match(/^\W*(OBCI\S*ENIE|UZNANIE); ?(.+?); ?na kwot\S* ?([\d ]+[.,]\d\d) ?([A-Z]{3})?(?: ?z dnia (\d{4}-\d\d-\d\d))?/i);
+      if (b && !t.own) {
+        const nm = shop(firmName(scrub(b[2].replace(/^(https?:\/\/)?www\./i, '').replace(/\s*\d{4,}$/, '').replace(/ s\. ?c\.?$/i, ''))) || 'Płatność kartą').slice(0, 60), fx = b[4] && b[4].toUpperCase() !== 'PLN' ? { fx: { c: b[4].toUpperCase(), a: Math.abs(money(b[3])) } } : {}; if (b[5]) dz.push(Math.round((Date.parse(b[5]) - Date.parse(t.d)) / 864e5));
+        return { id: t.id, bank: name, d: b[5] || t.d, amt: t.a, note: '', nm, key: '@' + R.norm(nm), food: FOOD.test(nm), card: 1, ...fx, ...(t.m ? { mcc: t.m } : {}), ...(t.out ? { kind: 'out' } : { kind: 'friend', ret: true }) };
+      }
+      plain.add(t.id);
       const cur = String(t.c || '').toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '', raw = String(t.t || ''), own = !!t.own, place = (raw.match(/\bAdres: ?(.+?)(?= (?:Miasto|Kraj|Numer|Data|Oryginalna)\b[^:]*:|$)/i) || [])[1] || '', cash = /bankomat|wyp[łl]ata got|\batm\b/i.test(raw + ' ' + (t.k || '')), isCard = !cash && (!!t.m || JUNK.test(raw) || /kart|card/i.test(t.k || '') || !!place || !t.who && !!R.shopOf(raw)), desc = (cash ? 'Wypłata z bankomatu' : place || raw).replace(JUNK, '').replace(/\bdata (transakcji|operacji):? ?[\d.-]+/gi, ' ').replace(/\s+/g, ' ').trim();
       const who = String(t.who || ''), all = fold([t.k, raw, who].join(' ')); if (own) return { id: t.id, bank: name, d: t.d, amt: t.a, kind: 'own', nm: 'Przelew między swoimi kontami', note: '', key: '@' + R.norm('Przelew między swoimi kontami'), food: false };
-      const f = q.biz && !isCard && firm(t, who, raw, name); if (f) return f;
+      const f = (q.biz ? !isCard : t.out && /\bZUS DRA\b/i.test(raw)) && firm(t, who, raw, name); if (f) return f;
       const o = kindOf({ id: t.id, name, d: t.d, amt: t.a, out: t.out, desc: desc || t.k || '', type: fold(t.k), other: cash ? '' : who, all, fc, mine: () => false, isCard }), P = title(who).split(' ').filter(Boolean);
       if (o.nm === 'Przelew na telefon' && P.length > 1) { o.nm = `${P[0]} ${P.at(-1)}`.slice(0, 60); o.key = '@' + R.norm(o.nm); }
       return { ...o, ...(t.m ? { mcc: t.m } : {}) };
     });
+    if (q.biz) {
+      // podatek i ZUS z rachunku VAT bank pokazuje dwa razy: prawdziwą płatność i jej odbicie między Twoimi rachunkami
+      for (const i of ops.filter(o => o.vm === 'in')) { const L = ops.filter(o => o.kind === 'firm' && o.t !== 'inv' && Math.abs(o.amt - i.amt) < .005 && Math.abs(Date.parse(o.d) - Date.parse(i.d)) <= 864e5); if (L.length > 1 && !i.done) { i.done = 1; const x = L.at(-1); Object.assign(x, { kind: 'own', nm: 'Rachunek VAT', key: '@' + R.norm('Rachunek VAT') }); delete x.t; } }
+      ops.forEach(o => { delete o.vm; delete o.done; });
+    }
+    // bank podaje te dni o jeden za wcześnie; widać to po datach wpisanych w opisach kart
+    if (dz.length && dz.filter(x => x === 1).length > dz.length / 2) ops.forEach(o => { if (plain.has(o.id)) o.d = new Date(Date.parse(o.d) + 864e5).toISOString().slice(0, 10); });
     return { name, ops, fx: 0, per: [q.from, q.to] };
   }
   // konto firmowe: podatki, ZUS i wpływy z faktur
   function firm(t, who, txt, name) {
-    const done = (kind, nm, y) => ({ id: t.id, bank: name, d: t.d, amt: t.a, note: '', kind, nm, key: '@' + R.norm(nm), food: false, ...y }), w = fold(who), okr = (txt.match(/\/OKR\/(\d\d)M(\d\d)/) || []).slice(1), dra = txt.match(/DRA\s*(\d\d)[\s\/.-]?(20\d\d)/);
-    if (t.out && (okr.length || /urzad skarb|krajowa administracja skarb|izba administracji skarb/.test(w))) { const vat = /VAT|JPK/.test((txt.match(/\/SFP\/([A-Z0-9-]+)/) || [])[1] || txt); return done('firm', vat ? 'VAT' : 'Podatek', { t: vat ? 'vat' : 'pit', per: okr.length ? `20${okr[0]}-${okr[1]}` : '' }); }
-    if (t.out && (dra || /^zus\b|zaklad ubezpieczen spol/.test(w))) return done('firm', 'ZUS', { t: 'zus', per: dra ? `${dra[2]}-${dra[1]}` : '' });
+    const done = (kind, nm, y) => ({ id: t.id, bank: name, d: t.d, amt: t.a, note: '', kind, nm, key: '@' + R.norm(nm), food: false, ...y }), w = fold(who), okr = (txt.match(/(?:\/OKR\/|Okres: ?)(\d\d)M(\d\d)/) || []).slice(1), dra = txt.match(/DRA\s*(\d\d)(?:[\s\/.-]?(20\d\d))?/), per = dra && dra[2] ? `${dra[2]}-${dra[1]}` : '';
+    const kv = +(txt.match(/Kwota VAT: ?([\d ]+(?:[.,]\d\d)?)/i)?.[1] || '').replace(/ /g, '').replace(',', '.') || null, all = fold([txt, t.k || ''].join(' ')); // przelew samego VAT-u na rachunek VAT i podatki, które z niego wracają
+    if (kv && Math.abs(kv - t.a) < .005 || (okr.length || dra) && (!t.out || /(?:formularza: ?[A-Z0-9-]+|DRA ?\d\d\/?\d{4}) 47\b/.test(txt))) return done('own', 'Rachunek VAT', !t.out && !kv && !/formularza/.test(txt) ? { vm: 'in' } : {});
+    if (OWNT.test(all)) return done('own', 'Przelew między swoimi kontami');
+    if (!t.out && /plusy karty|moneyback/.test(all)) return done('in', 'Premia z banku');
+    if (t.out && (okr.length || /urzad skarb|krajowa administracja skarb|izba administracji skarb/.test(w))) { const vat = /VAT|JPK/.test((txt.match(/(?:\/SFP\/|formularza: ?)([A-Z0-9-]+)/) || [])[1] || txt); return done('firm', vat ? 'VAT' : 'Podatek', { t: vat ? 'vat' : 'pit', per: okr.length ? `20${okr[0]}-${okr[1]}` : '' }); }
+    if (t.out && (dra || /^zus\b|zaklad ubezpieczen spol/.test(w))) return done('firm', 'ZUS', { t: 'zus', per });
     if (!t.out && who && /\bfv|faktur|\bf\/|\/20\d\d/i.test(txt)) {
-      const num = (txt.match(/\/TXT\/(.*)$/)?.[1] || txt).trim(), m = [...num.matchAll(/(0?[1-9]|1[0-2])[\/.-](20\d\d)/g)].at(-1), own = +(txt.match(/\/VAT\/([\d.,]+)/)?.[1] || '').replace(',', '.') || null;
+      const num = (txt.match(/\/TXT\/(.*)$/)?.[1] || txt.match(/Numer faktury: ?([^;]+)/i)?.[1] || txt).trim(), m = [...num.matchAll(/(0?[1-9]|1[0-2])[\/.-](20\d\d)/g)].at(-1), own = kv || +(txt.match(/\/VAT\/([\d.,]+)/)?.[1] || '').replace(',', '.') || null;
       return done('firm', firmName(who), { t: 'inv', per: m ? `${m[2]}-${m[1].padStart(2, '0')}` : t.d.slice(0, 7), no: num.slice(0, 40), vat: own ?? r2(t.a - t.a / 1.23), split: own != null });
     }
     if (!t.out && who) return done('in', firmName(who), { note: scrub(txt).slice(0, 60) });
-    if (t.out && !who && /oplat|prowizj/.test(fold(txt + ' ' + (t.k || '')))) return done('out', 'Opłaty bankowe');
+    if (t.out && !who && /oplat|prowizj|kody autoryzac/.test(fold(txt + ' ' + (t.k || '')))) return done('out', 'Opłaty bankowe');
     return null;
   }
   function read(text) {

@@ -520,7 +520,7 @@ PZU:\bpzu\b|Warta:\btuir warta|warta s|Ergo Hestia:hestia|Link4:\blink ?4\b|Alli
 # chemia i kosmetyki
 Rossmann:rossman|Hebe:\bhebe\b|Super-Pharm:super ?pharm|Sephora:sephora|Douglas:douglas|Natura:drogeri\w* natur|natura sp|Kontigo|Jasmin:drogeri\w* jasm|DM:\bdm drog|Notino:notino|Yves Rocher|Bath & Body Works:bath (& )?body|The Body Shop|Ziaja:\bziaja|Inglot:\binglot|Kiko:\bkiko mil|L’Occitane:occitane|Rituals:\brituals|Cosibella|Ezebra|Cocolita|Lush:\blush\b|Drogeria:drogeri|perfumer
 # zwierzęta
-Maxi Zoo|Kakadu:\bkakadu|Zooplus|Zooart|Aquael Zoo|Super Zoo|Apetete|Fera:\bfera pl|Telekarma|Sklep zoologiczny:zoolog|weteryn|\bvet\b|\blecznica zw
+Maxi Zoo|Kakadu:\bkakadu|Zooplus|Zooart|Aquael Zoo|Super Zoo|Apetete|Fera:\bfera pl|Telekarma|Sklep zoologiczny:zoolog|weteryn|\blapk[ai]\b|\bvet\b|\blecznica zw
 # zdrowie i suplementy
 DOZ Apteka:\bdoz\b|Gemini:apteka gemini|gemini apt|Ziko:\bziko\b|Cefarm|Dr. Max:dr max|drmax|Super Apteka|Apteka Melissa:melissa|Ostrovit|SFD:\bsfd\b|WK Sklep:wk ?sklep|KFD:\bkfd\b|Body Pak:\bbody ?pak|Medicover|LUX MED:lux ?med|Enel-Med:enel ?med|Diagnostyka:diagnostyk|ALAB:\balab\b|Synevo|Damiana:centrum dami|POLMED|Znany Lekarz:znany ?lek|Vision Express|Optyk:\boptyk|\boptic|Fielmann|Apteka:aptek|\bpharm|\blekarz|\blekarsk|\bprzychod|\bklinik|\bzzoz\b|\bsp zoz|\bszpital|dentyst|stomatol|ortodon|\bdental|fizjoter|rehabilit|psycholog|psychoter|\bmedycz|laborator
 # dom i ogród
