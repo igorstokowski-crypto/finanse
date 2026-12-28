@@ -333,7 +333,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     const r12 = c.rows.slice(0, 12), avg = i => sum(r12, r => r.v[i.id]) / r12.length;
     const buy = sum(c.items.filter(i => i.part === 'buy'), i => sum(r12, r => r.v[i.id])), G = S.groups.map(g => [g, sum(c.items.filter(i => i.grp === g.id && i.part !== 'buy'), avg)]).filter(q => q[1]), gin = sum(G.filter(q => q[0].type === 'in'), q => q[1]), gout = sum(G.filter(q => q[0].type !== 'in'), q => q[1]), mg = Math.max(1, ...G.map(q => q[1]));
     const box = `<section class="panel hero bsum"><div class="hmain"><span class="mut">Średnio zostaje na miesiąc</span><span class="big nw${gin < gout ? ' bad' : ''}">${zl(gin - gout)}</span><span class="mut">z najbliższych ${r12.length} mies.${buy ? `, bez wkładu i kosztów zakupu (<span class="nw">${zl(buy)}</span>)` : ''}</span></div><div class="bars">${G.map(([g, a]) => bar(esc(g.name), zl(a), a / mg * 100, g.type === 'in' ? 'var(--acc)' : g.type === 'ret' ? 'var(--c2)' : 'var(--c3)')).join('')}</div></section>`;
-    return `<div class="head"><h1>Budżet</h1>${act('add', 'Dodaj grupę', { 'data-v': 'group' })}</div><div class="wyd bd"><div class="w1">${box}${zdNote() || spNote()}${S.streams.some(x => x.kd) && spOpts().length ? `<div>${act('spl', `Wydziel z „${esc(catName(webOther()))}”`, {}, 'gh')}</div>` : ''}</div><div class="w2">
+    return `<div class="head"><h1>Budżet</h1>${act('add', 'Dodaj grupę', { 'data-v': 'group' })}</div><div class="wyd bd"><div class="w1">${box}${spNote() || zdNote()}${S.streams.some(x => x.kd) && spOpts().length ? `<div>${act('spl', `Wydziel z „${esc(catName(webOther()))}”`, {}, 'gh')}</div>` : ''}</div><div class="w2">
     ${S.groups.map((g, gi) => { const its = c.items.filter(i => i.grp === g.id), a = its.map(avg), mx = Math.max(1, ...a); return `<section class="panel"><div class="head"><div class="row"><h2>${esc(g.name)}</h2>${act('dlg', 'Zmień grupę', { 'data-v': 'group', 'data-i': g.id }, 'gh')}</div><div class="row"><b class="nw">${zl(sum(a))}</b>${act('add', 'Dodaj pozycję', { 'data-v': 'stream', 'data-g': g.id })}</div></div>
       <div class="list">${its.map((i, k) => `<button type="button" class="li item" ${i.loan ? 'data-a="go" data-v="kredyt"' : i.jar ? `data-a="jar" data-v="${esc(i.jar.id)}"` : `data-a="stream" data-v="${esc(i.id)}"`}><span>${esc(i.name)}<small>${esc(i.loan ? 'z kredytu' : describe(i.x))}</small></span><span class="bars when"><span><i style="display:block;--w:${(a[k] / mx * 100).toFixed(1)}%;--c:${g.type === 'ret' ? 'var(--c3)' : g.type === 'in' ? 'var(--acc)' : 'var(--c1)'}"></i></span></span><span class="r nw">${n0(a[k])}</span><span class="mut" aria-hidden="true">›</span></button>`).join('') || '<p class="mut">Pusto. Dodaj pierwszą pozycję.</p>'}</div></section>`; }).join('')}</div></div>`;
   },
@@ -549,8 +549,10 @@ function lastPanel() {
 // ile zostało na życie: plan minus wydane i minus rachunki, które jeszcze nie przyszły
 // ta sama liczba na Starcie, we Wpisach i w Podsumowaniu: plan minus wydane minus rachunki, które czekają
 const billSay = q => `razem z ${zl(q.bills)} na rachunki, które czekają`;
+// opłata jest zapłacona, gdy odhaczona ręcznie albo gdy z banku przyszła podobna kwota; przejazd za 9 zł to nie bilet za 250 zł
+const billOk = (T, id, a) => T.some(x => x.chk === 'pay:' + id && !x.bid) || (L => L.length > 0 && !(a > 0 && sum(L, gross) < a * .4))(T.filter(x => x.cat === id));
 function leftNow() {
-  const m = today(), r = planRow(m), T = txs(m), q = spentNow(m), bills = sum(calc().items.filter(i => i.type !== 'in' && !i.jar && !daily(i) && r.v[i.id] > 0 && !T.some(x => x.cat === i.id)), i => r.v[i.id]);
+  const m = today(), r = planRow(m), T = txs(m), q = spentNow(m), bills = sum(calc().items.filter(i => i.type !== 'in' && !i.jar && !daily(i) && r.v[i.id] > 0 && !billOk(T, i.id, r.v[i.id])), i => r.v[i.id]);
   return { ...q, bills, free: q.p - q.s - bills, days: dim(m) - new Date().getDate() + 1 };
 }
 // wydane od poniedziałku i w całym zeszłym tygodniu
@@ -661,7 +663,7 @@ function todos(m) {
     const a = r.v[i.id];
     if (i.type === 'in' || daily(i) || !(a > 0) && !T.some(x => x.chk === 'pay:' + i.id)) continue;
     if (!i.loan && i.x.todo === false) continue;
-    L.push({ k: 'pay:' + i.id, n: i.name, amt: a, ok: T.some(x => x.cat === i.id), day: 0 });
+    L.push({ k: 'pay:' + i.id, n: i.name, amt: a, ok: billOk(T, i.id, a), day: 0 });
   }
   for (const x of S.supplements) {
     const e = supEnd(x), was = T.some(t => t.chk === 'sup:' + x.id);
@@ -1083,7 +1085,7 @@ const zFigs = L => { const z = zSumUp(L), y = OKP().y, q = netSum(y), one = (v, 
 const missLine = () => { const q = noRc(); return q ? `<div class="ib"><span><b>Bez paragonu: ${q.n} ${plur(q.n, 'zakup', 'zakupy', 'zakupów')}</b>${ui.zmiss ? `<br>${q.by.map(([s, k, v, d]) => `${s}: ${k} na ${zl(v)}, od ${dg(d)}`).join('<br>')}<br><span class="mut">W rozszerzeniu ustaw „Pobieraj od” na ${dg(q.from)} ${q.from.slice(0, 4)}. Zapisane już paragony pominę.</span>` : '<small>z wyciągu z banku</small>'}</span>${act('zmiss', ui.zmiss ? 'Zwiń' : 'Pokaż', { 'aria-expanded': String(!!ui.zmiss) })}</div>` : ''; };
 const dupLine = () => { const n = dupPairs().length; return n ? `<div class="ib"><span><b>${n === 1 ? 'Jeden zakup zapisany dwa razy?' : `${n} ${plur(n, 'zakup', 'zakupy', 'zakupów')} zapisane dwa razy?`}</b><small>zostaw jeden wpis albo potwierdź, że to dwa zakupy</small></span>${act('dlg', 'Pokaż', { 'data-v': 'dups' })}</div>` : ''; };
 const tipLine = () => tips().map(z => `<div class="ib"><span><b>${esc(z.i.name)}: zwykle ${n0(z.avg)}, w planie ${n0(z.plan)}</b><small>średnia z ${z.n} ${plur(z.n, 'miesiąca', 'miesięcy', 'miesięcy')}, zmiana od następnego</small></span>${act('tip', 'Wpisz ' + n0(z.avg), { 'data-v': z.i.id, 'data-i': z.avg })}</div>`).join('');
-const chkAll = () => [['Bank', bqNote()], ['Zakupy', zLine() + webLine() + dupLine() + missLine()], ['Budżet', (zdNote() || spNote()) + tipLine()]].map(([t, h]) => [t, h.replace(/class="note( warn)?"/g, 'class="ib"').replace(/(data-a="(?:bqgo|webfix)"[^>]*) class="pri"|class="pri"( data-a="(?:bqgo|webfix)")/g, '$1$2').replace(/\.<\/b>/g, '</b>').replace('>Szybkie sprawdzanie<', '>Sprawdź<')]).filter(q => q[1]);
+const chkAll = () => [['Bank', bqNote()], ['Zakupy', zLine() + webLine() + dupLine() + missLine()], ['Budżet', (spNote() || zdNote()) + tipLine()]].map(([t, h]) => [t, h.replace(/class="note( warn)?"/g, 'class="ib"').replace(/(data-a="(?:bqgo|webfix)"[^>]*) class="pri"|class="pri"( data-a="(?:bqgo|webfix)")/g, '$1$2').replace(/\.<\/b>/g, '</b>').replace('>Szybkie sprawdzanie<', '>Sprawdź<')]).filter(q => q[1]);
 const chkN = L => sum(L, q => q[1].split('class="ib"').length - 1);
 const chkBtn = (t = 'Do sprawdzenia') => { const n = chkN(chkAll()); return n ? act('dlg', `${t}<i class="cnt">${n}</i>`, { 'data-v': 'spr', 'aria-label': `Do sprawdzenia: ${n}` }, 'chk') : ''; };
 const chkLine = () => { const L = chkAll(), n = chkN(L); return n ? `<button type="button" class="chkl" data-a="dlg" data-v="spr"><span><b>Do sprawdzenia</b><small>${L.map(q => q[0].toLowerCase()).join(', ')}</small></span><i class="cnt">${n}</i></button>` : ''; };
@@ -1153,7 +1155,8 @@ const SHOPCAT = [[o => /wksklep|suplement/i.test(o.nm), /suplement/i], [o => /^(
 const shopCat = o => { for (const [f, re] of SHOPCAT) if (f(o)) { const c = rcCats().find(c => re.test(c.name)); if (c) return c.id; } return ''; };
 const FOODW = /piekarni|cukierni|mcdonald|\bkfc\b|kebab|stokrotk|eurospar|\bspar\b|lewiatan|spolem|delikates|kawiarn|\bcafe|coffe|cookie|\bbar\b|restaur|pizz|sushi|ramen|wedzarni|lodolandi|lody|subway|starbucks|wypieki|croiss|bubble|burger|bistro|foodsi|\bputka\b|asian cuis|\bkeb\b|\bcrois|\bpieka|galeria sma|soplicowo|mleczarni|warzyw|spozywcz|\bpiek\b/, RIDEW = /\bbolt\b|\buber\b|\bdott\b|\bztm\b|\bmpk\b|\bmpsa\b|jakdojade|koleje|intercity|\bpkp\b|freenow|\blime\b/;
 const RESTW = /kwiac|legia|graw|\btedi\b|fundac|ratujem|zaklady bu|lapki|kiosk|oplaty bankowe|fryzjer|barber/;
-const bkSug = (n, o = {}) => { const f = Insights.fold(n), p = plc(n)?.k, k = MSHOP.find(z => z[1].test(f))?.[0] || (KI[p] || KSERV[p]) && p, by = re => rcCats().find(c => re.test(Insights.fold(c.name)))?.id; return ownOf(n, '', o.amt)?.c || shopCat({ nm: n, ...o }) || ({ sklep: rcDef, gastro: () => by(/restaur|na miescie|jedzenie poza|gastro/) || rcDef(), transport: () => by(/transport|przejazd|dojazd|karta miejska|komunikac/), paliwo: () => by(/paliw|samoch|\bauto\b/), telefon: () => by(/telefon/), 'prąd': () => by(/prad|energ/) }[p]?.()) || k && (c => c && c !== 'poza' ? c : '')(kindCat(k)) || (Bank.food(n) || FOODW.test(f) ? rcDef() : RIDEW.test(f) ? rcCats().find(c => /transport|przejazd|dojazd|karta miejska|komunikac/i.test(c.name))?.id : RESTW.test(f) ? (c => c === 'poza' ? '' : c)(kindCat('dom i ogród')) : '') || ''; };
+const CITYW = /\b(ztm|mpk|mpsa|kmkm|jakdojade|mobilet|skycash)\b/;
+const bkSug = (n, o = {}) => { const f = Insights.fold(n), p = plc(n)?.k, k = MSHOP.find(z => z[1].test(f))?.[0] || (KI[p] || KSERV[p]) && p, by = re => rcCats().find(c => re.test(Insights.fold(c.name)))?.id; return ownOf(n, '', o.amt)?.c || shopCat({ nm: n, ...o }) || ({ sklep: rcDef, gastro: () => by(/restaur|na miescie|jedzenie poza|gastro/) || rcDef(), transport: () => by(/transport|przejazd|dojazd|taxi/) || (CITYW.test(f) ? by(/karta miejska|komunikac/) : '') || (c => c === 'poza' ? '' : c)(webOther()), paliwo: () => by(/paliw|samoch|\bauto\b/), telefon: () => by(/telefon/), 'prąd': () => by(/prad|energ/) }[p]?.()) || k && (c => c && c !== 'poza' ? c : '')(kindCat(k)) || (Bank.food(n) || FOODW.test(f) ? rcDef() : RIDEW.test(f) ? rcCats().find(c => (CITYW.test(f) ? /transport|przejazd|dojazd|karta miejska|komunikac/i : /transport|przejazd|dojazd/i).test(c.name))?.id : RESTW.test(f) ? (c => c === 'poza' ? '' : c)(kindCat('dom i ogród')) : '') || ''; };
 // właściciel konta po imieniu i nazwisku z logowania albo wskazany przy sprawdzaniu; po nazwisku bank dopisuje adres
 const isMe = n => { const m = Bank.fold(S.settings.me || FIN?.me?.() || '').split(' ').filter(Boolean), w = Bank.fold(n).split(' ').slice(0, 3); return m.length > 1 && w.includes(m[0]) && w.includes(m.at(-1)); };
 const person = n => { const w = Bank.fold(n).split(' ').filter(Boolean); return !/[.\d]|sp[oó][lł]k|s\.a|fundac|sklep|\burz/i.test(n) && w.length > 1 && w.length < 4 && (NAMES.has(w[0]) || NAMES.has(w.at(-1))); };
@@ -1166,6 +1169,7 @@ const putOwn = (s, t, c, min) => { const f = Insights.fold(t).trim(); s.settings
 // apteki i lekarze leżący w „Inne” albo poza planem
 const HEAL = 'zdrowie i suplementy', OZE = () => rcCats().find(c => /ozempic|wegovy|mounjaro|saxenda/i.test(c.name));
 const zdHits = () => { const W = webOther(); return allTx().filter(x => (!x.cat || x.cat === W) && !x.pr && (x.it?.length ? x.it.some(l => (isWeb(x) || isMail(x) ? l.k : lKind(l)) === HEAL) : mshopK(Bank.shop(x.shop || '')) === HEAL)); };
+const ozMin = () => { const o = OZE(), p = o ? Math.max(...[today(), M.add(today(), 1), M.add(today(), 2)].map(m => planRow(m).v[o.id] || 0)) : 0; return String(p > 100 ? Math.round(p * .75 / 50) * 50 : 300); };
 const healA = x => { if (!x.it?.length) return x.amt; const T = sum(x.it, l => l.a); return T > 0 ? sum(x.it.filter(l => (isWeb(x) || isMail(x) ? l.k : lKind(l)) === HEAL), l => l.a) * x.amt / T : 0; };
 let zdC = {}; const zdNote = () => { if (zdC.t !== S.tx || zdC.s !== S.streams) zdC = { t: S.tx, s: S.streams, n: webOther() === 'poza' || kCat(HEAL) || rcCats().some(c => /zdrow|\blek|aptek/.test(Insights.fold(c.name))) ? [] : zdHits() }; const L = zdC.n; return L.length > 2 ? `<div class="note"><span><b>Apteki i lekarze: ${L.length} ${plur(L.length, 'wpis', 'wpisy', 'wpisów')} bez własnej kategorii.</b>${OZE() ? `<small class="mut" style="display:block">Przy okazji ustawisz, od jakiej kwoty to ${esc(OZE().name)}.</small>` : ''}</span>${act('zdro', 'Zrób Zdrowie')}</div>` : ''; };
 // ---------- szybkie sprawdzanie: zapisane operacje z banku ułożone po sklepach ----------
@@ -1180,6 +1184,17 @@ let skC = {}; function skG() {
   for (const g of Object.values(I)) { g.a = sum(g.L, x => x.amt); g.L.sort((a, b) => a.d < b.d ? 1 : -1); }
   const by = (a, b) => b.a - a.a, X = Object.values(T).sort(by), Y = Object.values(I).sort(by);
   skC = { t: S.tx, i: S.inc, r: S.settings, s: S.streams, v: { no: X.filter(g => !g.s), ok: X.filter(g => g.s), back: Y.filter(g => g.s !== 'in'), inc: Y.filter(g => g.s === 'in') } }; return skC.v;
+}
+// rozpoznane sklepy układam sam; cofnięte zostawiam w spokoju, tak samo te, dla których masz własną decyzję
+function autoSort() {
+  if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
+  for (const x of allTx()) {
+    if (!x.bid || x.u || x.rid || x.it?.length || x.cat || !x.shop || x.pr) continue; if (done.has(x.id)) { no.add(x.id); continue; }
+    const n = Bank.shop(x.shop); if (n === Bank.NONAME || isMe(x.shop) || person(n)) continue; const q = S.rules.find(r => r.n === '@' + R.norm(n)); if (q && !item(q.c)) continue;
+    const c = q?.c || (ownOf(n, '', x.amt)?.c || plc(n) ? bkSug(n, { amt: x.amt }) : ''); if (c && item(c)) P.set(x.id, [n, c]);
+  }
+  if (!P.size && !no.size) return 0; if (P.size) LS('fin-au', [...done, ...P.keys()].slice(-3000));
+  edit(s => { for (const m in s.tx) for (const x of s.tx[m]) { const q = P.get(x.id); if (q) { x.shop = q[0]; x.cat = q[1]; } else if (no.has(x.id)) x.u = 1; } }, P.size ? `Ułożyłem ${P.size} ${plur(P.size, 'płatność', 'płatności', 'płatności')} z rozpoznanych sklepów.` : ''); return P.size;
 }
 const skNote = () => { const q = skG(), a = q.no.length + q.ok.length, b = q.back.length; return a + b ? `<div class="note"><span><b>Z banku do ułożenia: ${[a && `${a} ${plur(a, 'sklep', 'sklepy', 'sklepów')}`, b && `${b} ${plur(b, 'wpływ', 'wpływy', 'wpływów')}`].filter(Boolean).join(' i ')}.</b></span>${act('sk', 'Szybkie sprawdzanie')}</div>` : ''; };
 const skVal = g => ui.sk.c[g.k] ?? g.s, skPick = () => { const q = skG(); return [...q.no, ...q.ok, ...q.back, ...q.inc.filter(g => skVal(g) !== 'in')].filter(skVal); };
@@ -1799,10 +1814,10 @@ const D = {
     return `${dh('Do kiedy możesz oddać')}${A0.length ? `<div class="list">${A0.map(row).join('')}</div>` : '<p class="mut">Nic nie czeka na decyzję.</p>'}${B.length ? `<section class="f"><h3>Zostają</h3><div class="list">${B.map(row).join('')}</div></section>` : ''}<p class="sm mut">Liczę od daty zamówienia, prawo daje 14 dni od odbioru. Część rzeczy (np. bieliznę bez metki) sklep może odrzucić.</p><div>${act('ztset', 'Terminy sklepów', {}, 'gh')}</div>`;
   },
   spl() {
-    const L = spOpts(), W = catName(webOther()), q = ui.sp || {}, on = o => q['on' + o.n] ?? o.avg >= 50, v = o => q[o.n] ?? String(o.avg), T = sum(L.filter(on), o => num(v(o)) || 0), n = L.filter(on).length;
+    const L = spOpts(), W = catName(webOther()), q = ui.sp || {}, on = o => q['on' + o.n] ?? o.avg >= 100, v = o => q[o.n] ?? String(o.avg), T = sum(L.filter(on), o => num(v(o)) || 0), n = L.filter(on).length, have = planRow(M.add(today(), 1)).v[webOther()] || 0, up = T - Math.min(T, have), oz = L.some(o => o.K[0] === HEAL && on(o)) && OZE();
     return `${dh(`Podziel „${esc(W)}”`)}<p class="mut">Każda zaznaczona rzecz dostanie własny budżet, a zapisane zakupy przejdą do niego same. Kwoty to średnia z ${L.n} mies., bez rzeczy droższych niż ${SPBIG} zł.</p>
     <div class="list">${L.map((o, i) => `<div class="li spr"><label class="sw"><input type="checkbox" data-a="spon" data-v="${i}" id="sp-on${i}"${on(o) ? ' checked' : ''}>${esc(o.n)}</label><input class="n" id="sp-a${i}" data-spa="${esc(o.n)}" inputmode="decimal" autocomplete="off" value="${esc(v(o))}" aria-label="Kwota na miesiąc: ${esc(o.n)}"${on(o) ? '' : ' disabled'}></div>`).join('')}</div>
-    <p>Razem <b class="nw">${zl(T)}</b> na miesiąc.</p><p class="mut">Od tego miesiąca te kwoty wejdą do planu. Tam, gdzie „${esc(W)}” ma już wpisaną kwotę, zmniejszę ją o tyle samo.</p><div class="row">${act('splgo', n ? `Utwórz ${n} ${plur(n, 'budżet', 'budżety', 'budżetów')}` : 'Zaznacz coś', { disabled: !n }, 'pri')}</div>`;
+    <p>Razem <b class="nw">${zl(T)}</b> na miesiąc.</p><p class="mut">${up >= 1 ? `W planie na przyszły miesiąc „${esc(W)}” ma ${zl(have)}, więc wydatki w planie wzrosną o ${zl(up)}. Te pieniądze i tak wydajesz, tylko plan ich nie widział.` : `Tyle samo odejmę od „${esc(W)}”, więc cały plan się nie zmieni.`}</p>${oz ? `<section class="f"><h3>${esc(oz.name)}</h3>${F('Płatność w aptece od tej kwoty zapisuj jako ' + oz.name, `<input class="n" id="sp-oz" data-spa="oz" inputmode="decimal" autocomplete="off" value="${esc(q.oz ?? ozMin())}">`)}</section>` : ''}<div class="row">${act('splgo', n ? `Utwórz ${n} ${plur(n, 'budżet', 'budżety', 'budżetów')}` : 'Zaznacz coś', { disabled: !n }, 'pri')}</div>`;
   },
   zwr() {
     const L = receipts(), { W, H, y, R1, n, a } = zSumUp(L), old = zOld(L), all = ui.zall;
@@ -2067,7 +2082,7 @@ const A = {
       for (const m in s.tx) for (const x of s.tx[m]) if (ids.has(x.id)) { const c = q.c2 && gross(x) >= min ? q.c2 : q.c; if (c && setCat(s, x, c)) n++; }
     }); toast(`Zapisane.${n ? ` Przestawione: ${n} ${plur(n, 'płatność', 'płatności', 'płatności')}.` : ''}`, true); if (sk) { ui.sk = sk; open({ t: 'sk' }); }
   },
-  zdro: () => { const L = zdHits(), ms = new Set(L.map(x => x.d.slice(0, 7))), ks = Object.keys(S.tx).filter(m => txs(m).length && m >= [...ms].sort()[0]).length || 1, o = OZE(), p = o ? Math.max(...[today(), M.add(today(), 1), M.add(today(), 2)].map(m => planRow(m).v[o.id] || 0)) : 0; ui.zd1 = { a: String(Math.round(sum(L, healA) / ks / 10) * 10 || 50), o: !!o, m: String(p > 100 ? Math.round(p * .75 / 50) * 50 : 300) }; open({ t: 'zdro' }); },
+  zdro: () => { const L = zdHits(), ms = new Set(L.map(x => x.d.slice(0, 7))), ks = Object.keys(S.tx).filter(m => txs(m).length && m >= [...ms].sort()[0]).length || 1, o = OZE(); ui.zd1 = { a: String(Math.round(sum(L, healA) / ks / 10) * 10 || 50), o: !!o, m: ozMin() }; open({ t: 'zdro' }); },
   zdgo: () => {
     const q = ui.zd1, a = num(q.a), o = q.o && OZE(), min = num(q.m), W = webOther(); if (a == null || a < 0) return toast('Wpisz kwotę budżetu.'); if (o && !(min > 0)) return toast('Wpisz, od jakiej kwoty.'); const ids = new Set(zdHits().filter(x => !x.it?.length).map(x => x.id)), id = uid(); ui.dlg = null; let n = 0;
     edit(s => {
@@ -2076,10 +2091,11 @@ const A = {
       s.rules = s.rules.map(r => r.n[0] === '@' && (!r.c || r.c === W) && mshopK(r.n) === HEAL ? { ...r, c: id } : r);
     }); toast(`Masz kategorię Zdrowie. Przeniesione: ${n} ${plur(n, 'pozycja', 'pozycje', 'pozycji')}.`, true);
   },
-  spl: () => { ui.sp = {}; open({ t: 'spl' }); }, spon: d => { const o = spOpts()[+d.v]; ui.sp['on' + o.n] = !(ui.sp['on' + o.n] ?? o.avg >= 50); render(); },
+  spl: () => { ui.sp = {}; open({ t: 'spl' }); }, spon: d => { const o = spOpts()[+d.v]; ui.sp['on' + o.n] = !(ui.sp['on' + o.n] ?? o.avg >= 100); render(); },
   splgo: () => {
-    const W = webOther(), L = spOpts().filter(o => ui.sp['on' + o.n] ?? o.avg >= 50).map(o => ({ ...o, id: uid(), a: Math.max(0, num(ui.sp[o.n] ?? o.avg) || 0) })), t = today(), T = sum(L, o => o.a); if (!L.length) return; let n = 0; ui.dlg = null;
-    edit(s => { n = newBud(s, W, L); }); toast(`Gotowe, nowe budżety: ${L.length}. ${n ? `Przeniesione: ${n} ${plur(n, 'pozycja', 'pozycje', 'pozycji')}.` : ''}`, true);
+    const W = webOther(), L = spOpts().filter(o => ui.sp['on' + o.n] ?? o.avg >= 100).map(o => ({ ...o, id: uid(), a: Math.max(0, num(ui.sp[o.n] ?? o.avg) || 0) })), t = today(), T = sum(L, o => o.a); if (!L.length) return; let n = 0; ui.dlg = null;
+    const o = L.some(q => q.K[0] === HEAL) && OZE(), min = o && num(ui.sp.oz ?? ozMin());
+    edit(s => { if (min > 0) { putOwn(s, 'apteka', o.id, min); for (const m in s.tx) for (const x of s.tx[m]) if ((!x.cat || x.cat === W) && !x.it?.length && gross(x) >= min && /aptek/.test(Insights.fold(Bank.shop(x.shop || '')))) { x.cat = o.id; x.u = 1; } } n = newBud(s, W, L); }); toast(`Gotowe, nowe budżety: ${L.length}. ${n ? `Przeniesione: ${n} ${plur(n, 'pozycja', 'pozycje', 'pozycji')}.` : ''}`, true);
   },
   zwopen: d => { ui.zb = ui.dlg?.t === 'zwr'; const g = zGroup(d.k); if (!g) return toast('Nie widzę już tego zakupu.'); ui.zw = { k: d.k, a: g.zw || g.z?.w ? nfi.format(g.zw || g.z.w) : '', p: g.it.map((l, i) => l.z ? i : -1).filter(i => i >= 0) }; open({ t: 'zw' }); },
   zwpick: d => { const z = ui.zw, i = +d.v, g = zGroup(z.k); z.p = z.p.includes(i) ? z.p.filter(q => q !== i) : [...z.p, i]; const v = R.r2(sum(z.p, i => g.it[i]?.a || 0)); z.a = v ? nfi.format(v) : ''; render(); },
@@ -2638,7 +2654,7 @@ async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams) || !idsOk(j)) throw 0;
-    if (!empty) kopSave('przed wczytaniem pliku').catch(() => {}); empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true);
+    if (!empty) kopSave('przed wczytaniem pliku').catch(() => {}); empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true); setTimeout(autoSort, 8000);
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
 }
@@ -2661,7 +2677,7 @@ async function boot(d) {
     clearTimeout(timer);
     const raw = {}; q.docs.forEach(x => raw[x.id] = clone(x.data()).v);
     last = raw; lastN++; const first = !ready; if (!recv(raw)) return;
-    empty = !S.settings.start; if (first) { setTimeout(kopAuto, 5000); setTimeout(aiRest, 9000); document.addEventListener('visibilitychange', () => setTimeout(aiRest, 3000)); } if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN?.mail?.back()) (async () => { for (let i = 0; !ai && i < 20; i++) await new Promise(r => setTimeout(r, 200)); A.mail(); })(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
+    empty = !S.settings.start; if (first) { setTimeout(kopAuto, 5000); setTimeout(autoSort, 8000); setTimeout(aiRest, 9000); document.addEventListener('visibilitychange', () => setTimeout(aiRest, 3000)); } if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN?.mail?.back()) (async () => { for (let i = 0; !ai && i < 20; i++) await new Promise(r => setTimeout(r, 200)); A.mail(); })(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
   }, () => { clearTimeout(timer); msg('Nie udało się wczytać danych.'); });
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
