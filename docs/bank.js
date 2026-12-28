@@ -66,7 +66,7 @@ const Bank = (() => {
     const name = apiName(q), dz = [], plain = new Set();
     const ops = (q.tx || []).filter(t => t.a > 0).map(t => {
       // Alior Business: „- OBCIĄŻENIE; sklep; na kwotę 12.00PLN z dnia 2026-10-23”
-      const b = String(t.t || '').match(/^\W*(OBCI\S*ENIE|UZNANIE); ?(.+?); ?na kwot\S* ?([\d ]+[.,]\d\d) ?([A-Z]{3})?(?: ?z dnia (\d{4}-\d\d-\d\d))?/i);
+      const b = String(t.t || '').match(/(?:^|[^\p{L}])(OBCI\S*ENIE|UZNANIE) ?; ?(.+?) ?; ?na kwot\S* ?([\d ]+[.,]\d\d) ?([A-Z]{3})?(?: ?z dnia (\d{4}-\d\d-\d\d))?/iu);
       if (b && !t.own) {
         const nm = shop(firmName(scrub(b[2].replace(/^(https?:\/\/)?www\./i, '').replace(/\s*\d{4,}$/, '').replace(/ s\. ?c\.?$/i, ''))) || 'Płatność kartą').slice(0, 60), fx = b[4] && b[4].toUpperCase() !== 'PLN' ? { fx: { c: b[4].toUpperCase(), a: Math.abs(money(b[3])) } } : {}; if (b[5]) dz.push(Math.round((Date.parse(b[5]) - Date.parse(t.d)) / 864e5));
         return { id: t.id, bank: name, d: b[5] || t.d, amt: t.a, note: '', nm, key: '@' + R.norm(nm), food: FOOD.test(nm), card: 1, ...fx, ...(t.m ? { mcc: t.m } : {}), ...(t.out ? { kind: 'out' } : { kind: 'friend', ret: true }) };
@@ -74,7 +74,7 @@ const Bank = (() => {
       plain.add(t.id);
       const cur = String(t.c || '').toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '', raw = String(t.t || ''), own = !!t.own, place = (raw.match(/\bAdres: ?(.+?)(?= (?:Miasto|Kraj|Numer|Data|Oryginalna)\b[^:]*:|$)/i) || [])[1] || '', cash = /bankomat|wyp[łl]ata got|\batm\b/i.test(raw + ' ' + (t.k || '')), isCard = !cash && (!!t.m || JUNK.test(raw) || /kart|card/i.test(t.k || '') || !!place || !t.who && !!R.shopOf(raw)), desc = (cash ? 'Wypłata z bankomatu' : place || raw).replace(JUNK, '').replace(/\bdata (transakcji|operacji):? ?[\d.-]+/gi, ' ').replace(/\s+/g, ' ').trim();
       const who = String(t.who || ''), all = fold([t.k, raw, who].join(' ')); if (own) return { id: t.id, bank: name, d: t.d, amt: t.a, kind: 'own', nm: 'Przelew między swoimi kontami', note: '', key: '@' + R.norm('Przelew między swoimi kontami'), food: false };
-      const f = (q.biz ? !isCard : t.out && /\bZUS DRA\b/i.test(raw)) && firm(t, who, raw, name); if (f) return f;
+      const f = (q.biz ? !isCard : t.out && /\bZUS (DRA|SK[ŁL]ADK)/i.test(raw + ' ' + who)) && firm(t, who, raw, name); if (f) return f;
       const o = kindOf({ id: t.id, name, d: t.d, amt: t.a, out: t.out, desc: desc || t.k || '', type: fold(t.k), other: cash ? '' : who, all, fc, mine: () => false, isCard }), P = title(who).split(' ').filter(Boolean);
       if (o.nm === 'Przelew na telefon' && P.length > 1) { o.nm = `${P[0]} ${P.at(-1)}`.slice(0, 60); o.key = '@' + R.norm(o.nm); }
       return { ...o, ...(t.m ? { mcc: t.m } : {}) };
@@ -90,13 +90,13 @@ const Bank = (() => {
   }
   // konto firmowe: podatki, ZUS i wpływy z faktur
   function firm(t, who, txt, name) {
-    const done = (kind, nm, y) => ({ id: t.id, bank: name, d: t.d, amt: t.a, note: '', kind, nm, key: '@' + R.norm(nm), food: false, ...y }), w = fold(who), okr = (txt.match(/(?:\/OKR\/|Okres: ?)(\d\d)M(\d\d)/) || []).slice(1), dra = txt.match(/DRA\s*(\d\d)(?:[\s\/.-]?(20\d\d))?/), per = dra && dra[2] ? `${dra[2]}-${dra[1]}` : '';
+    const done = (kind, nm, y) => ({ id: t.id, bank: name, d: t.d, amt: t.a, note: '', kind, nm, key: '@' + R.norm(nm), food: false, ...y }), w = fold(who), okr = (txt.match(/(?:\/OKR\/|Okres: ?)(\d\d)M(\d\d)/) || []).slice(1), dra = txt.match(/DRA\s*(\d\d)(?:[\s\/.-]?(20\d\d))?/), p0 = dra && dra[2] ? `${dra[2]}-${dra[1]}` : '', far = p0 ? (+t.d.slice(0, 4) - +dra[2]) * 12 + +t.d.slice(5, 7) - +dra[1] : 0, per = far >= 0 && far <= 3 ? p0 : ''; // „DRA 02” bywa numerem deklaracji, a nie miesiącem
     const kv = +(txt.match(/Kwota VAT: ?([\d ]+(?:[.,]\d\d)?)/i)?.[1] || '').replace(/ /g, '').replace(',', '.') || null, all = fold([txt, t.k || ''].join(' ')); // przelew samego VAT-u na rachunek VAT i podatki, które z niego wracają
     if (kv && Math.abs(kv - t.a) < .005 || (okr.length || dra) && (!t.out || /(?:formularza: ?[A-Z0-9-]+|DRA ?\d\d\/?\d{4}) 47\b/.test(txt))) return done('own', 'Rachunek VAT', !t.out && !kv && !/formularza/.test(txt) ? { vm: 'in' } : {});
     if (OWNT.test(all)) return done('own', 'Przelew między swoimi kontami');
     if (!t.out && /plusy karty|moneyback/.test(all)) return done('in', 'Premia z banku');
     if (t.out && (okr.length || /urzad skarb|krajowa administracja skarb|izba administracji skarb/.test(w))) { const vat = /VAT|JPK/.test((txt.match(/(?:\/SFP\/|formularza: ?)([A-Z0-9-]+)/) || [])[1] || txt); return done('firm', vat ? 'VAT' : 'Podatek', { t: vat ? 'vat' : 'pit', per: okr.length ? `20${okr[0]}-${okr[1]}` : '' }); }
-    if (t.out && (dra || /^zus\b|zaklad ubezpieczen spol/.test(w))) return done('firm', 'ZUS', { t: 'zus', per });
+    if (t.out && (dra || /^zus\b|zaklad ubezpieczen spol|\bzus skladk/.test(w))) return done('firm', 'ZUS', { t: 'zus', per });
     if (!t.out && who && /\bfv|faktur|\bf\/|\/20\d\d/i.test(txt)) {
       const num = (txt.match(/\/TXT\/(.*)$/)?.[1] || txt.match(/Numer faktury: ?([^;]+)/i)?.[1] || txt).trim(), m = [...num.matchAll(/(0?[1-9]|1[0-2])[\/.-](20\d\d)/g)].at(-1), own = kv || +(txt.match(/\/VAT\/([\d.,]+)/)?.[1] || '').replace(',', '.') || null;
       return done('firm', firmName(who), { t: 'inv', per: m ? `${m[2]}-${m[1].padStart(2, '0')}` : t.d.slice(0, 7), no: num.slice(0, 40), vat: own ?? r2(t.a - t.a / 1.23), split: own != null });
