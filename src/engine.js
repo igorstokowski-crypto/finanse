@@ -59,7 +59,7 @@ const Engine = (() => {
     return s;
   }
 
-  const dayCost = x => x.pack > 0 ? x.price * x.dose / x.pack : 0;
+  const dayCost = x => x.pen > 0 ? x.mg > 0 ? x.price * x.mg / (x.int > 0 ? x.int : 7) / (x.pen * 4) : 0 : x.pack > 0 ? x.price * x.dose / x.pack : 0;
   const suplMonth = s => sum(s.supplements.filter(x => !x.off), dayCost) * 30;
   const receivable = s => sum(s.receivables, x => x.amt);
   const accAmt = (s, a) => a.link === 'receivables' ? receivable(s) : +a.amt || 0;

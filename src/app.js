@@ -431,11 +431,12 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
 
   suplementy(c) {
     const D = Engine.dayCost, who = [...new Set(S.supplements.map(x => x.who))], tot = f => sum(S.supplements.filter(f), D) * 30;
-    const line = x => { const p = `supplements.#${x.id}`, d = x.dose > 0 ? Math.floor(x.pack / x.dose) : 0, op = !!ui.sop[x.id], e = !x.off && supEnd(x), n = e ? daysTo(e) : 0; return `<div class="su${op ? ' on' : ''}"><div class="sul"><span class="sw1"><input type="checkbox" id="s-${x.id}" data-a="sup" data-v="${x.id}"${x.off ? '' : ' checked'} aria-label="${esc(x.name)}: biorę"></span><button type="button" data-a="supop" data-v="${x.id}" aria-expanded="${op}"><span>${esc(x.name)}<small>${[x.firm && esc(x.firm), e ? `<span class="${n < 8 ? 'bad' : ''}">${n < 0 ? 'skończyło się' : 'skończy się'} ${supLeft(x)}</span>` : `starcza na ${d} ${plur(d, 'dzień', 'dni', 'dni')}`].filter(Boolean).join(', ')}</small></span><span class="r nw"><b>${nf2.format(D(x) * 30)} zł</b></span></button></div>${op ? `<div class="sud"><div class="form">${F('Nazwa', txt(p + '.name'))}${F('Firma', txt(p + '.firm', 'Firma'))}</div><div class="form f3">${F('Opakowanie', inp(p + '.pack', { l: 'Opakowanie' }))}${F('Dziennie', inp(p + '.dose', { l: 'Porcja dziennie' }))}${F('Cena', inp(p + '.price', { l: 'Cena' }))}</div>${x.off ? '' : supLine(x, p)}<div>${act('del', 'Usuń', { 'data-p': p, 'aria-label': 'Usuń ' + x.name }, 'gh')}</div></div>` : ''}</div>`; };
+    const line = x => { const p = `supplements.#${x.id}`, pi = x.pen && penInfo(x), d = pi ? pi.all * pi.it : x.dose > 0 ? Math.floor(x.pack / x.dose) : 0, op = !!ui.sop[x.id], e = !x.off && supEnd(x), n = e ? daysTo(e) : 0; return `<div class="su${op ? ' on' : ''}"><div class="sul"><span class="sw1"><input type="checkbox" id="s-${x.id}" data-a="sup" data-v="${x.id}"${x.off ? '' : ' checked'} aria-label="${esc(x.name)}: biorę"></span><button type="button" data-a="supop" data-v="${x.id}" aria-expanded="${op}"><span>${esc(x.name)}<small>${[x.firm && esc(x.firm), pi && x.mg > 0 && mgs(x.mg), pi && e && pi.next && `następna ${pi.next === iso() ? 'dziś' : dg(pi.next)}`, e ? `<span class="${n < 8 ? 'bad' : ''}">${n < 0 ? 'skończyło się' : 'skończy się'} ${supLeft(x)}</span>` : `starcza na ${d} ${plur(d, 'dzień', 'dni', 'dni')}`].filter(Boolean).join(', ')}</small></span><span class="r nw"><b>${nf2.format(D(x) * 30)} zł</b></span></button></div>${op ? `<div class="sud">${pi ? penBox(x, p) : `<div class="form">${F('Nazwa', txt(p + '.name'))}${F('Firma', txt(p + '.firm', 'Firma'))}</div><div class="form f3">${F('Opakowanie', inp(p + '.pack', { l: 'Opakowanie' }))}${F('Dziennie', inp(p + '.dose', { l: 'Porcja dziennie' }))}${F('Cena', inp(p + '.price', { l: 'Cena' }))}</div>${x.off ? '' : supLine(x, p)}`}<div>${act('del', 'Usuń', { 'data-p': p, 'aria-label': 'Usuń ' + x.name }, 'gh')}</div></div>` : ''}</div>`; };
     const next = S.supplements.filter(x => !x.off && supEnd(x)).sort((a, b) => supEnd(a) < supEnd(b) ? -1 : 1)[0];
     const off = S.supplements.filter(x => x.off);
     const run = S.supplements.filter(x => !x.off);
     return `${vhero('Suplementy na miesiąc', nf2.format(c.supl) + ' zł', next ? `${daysTo(supEnd(next)) < 0 ? 'Do kupienia' : 'Najszybciej skończy się'}: <b>${esc(next.name)}</b>, ${daysTo(supEnd(next)) < 0 ? 'koniec był ' : ''}${supLeft(next)}.` : 'Kliknij suplement i wpisz, kiedy go otwierasz, a policzę, kiedy się skończy.', [pf('Bierzesz', String(run.length)), pf('Na przerwie', String(off.length), off.length ? nf2.format(tot(x => x.off)) + ' zł na miesiąc' : ''), pf('Na rok', zl(c.supl * 12))])}
+    ${penSup() ? '' : ozStr() ? `<div class="note"><span><b>${esc(ozStr().name)} może być tutaj.</b><small class="mut" style="display:block">Policzę dawki z pena i kiedy kupić następny.</small></span>${act('penadd', 'Przenieś')}</div>` : `<div>${act('penadd', 'Dodaj pen z dawkami')}</div>`}
     ${ai && FIN ? `<div>${pick('sup', ui.reading === 'sup' ? 'Czytam…' : 'Dodaj ze zdjęcia', 'image/*')}</div>` : ''}
     ${who.map(w => { const its = S.supplements.filter(x => x.who === w && !x.off); return `<section class="panel"><div class="head"><div class="row"><input data-a="who" data-v="${esc(w)}" id="w-${esc(w)}" value="${esc(w)}" aria-label="Nazwa listy" style="width:170px;font-weight:600"><span class="mut">${nf2.format(tot(x => x.who === w && !x.off))} zł / 30 dni</span></div>${act('add', 'Dodaj', { 'data-v': 'sup', 'data-g': w })}</div><div class="sus">${its.length ? its.map(line).join('') : '<p class="mut">Wszystko na przerwie.</p>'}</div></section>`; }).join('')}
     ${off.length ? `<section class="panel"><div class="head"><h2>Na przerwie</h2><span class="mut">gdyby wróciły: +${nf2.format(tot(x => x.off))} zł</span></div><div class="sus">${off.map(line).join('')}</div></section>` : ''}
@@ -656,7 +657,27 @@ function aiPanel() {
       ${n ? `<p>Zapisane produkty bez rozpoznania: <b>${n}</b>${Date.now() - (LS('fin-ai-lim') || 0) < AIGAP ? '. Limit się skończył, dokończę sam przy następnym otwarciu' : ''}</p>` : ''}<div class="row">${n ? act('tidy', ui.tidy ? 'Rozpoznaję…' : 'Rozpoznaj zapisane', { disabled: !!ui.tidy }, 'pri') : ''}${act('aioff', 'Usuń klucz', {}, 'gh')}</div>`
     : `<p class="mut">Darmowy klucz Google rozwinie skróty z paragonów, dobierze kategorie i przeczyta zdjęcia.</p><ol class="mut"><li>Wejdź na <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.</li><li>Kliknij „Create API key” i skopiuj klucz. Karty nie podawaj.</li><li>Wklej go tutaj.</li></ol>${F('Klucz Gemini', '<input id="ai-key" type="password" autocomplete="off" spellcheck="false" aria-label="Klucz Gemini">')}${ui.aiMsg ? `<p class="bad" role="status">${esc(ui.aiMsg)}</p>` : ''}<div class="row">${act('aion', ui.aiBusy ? 'Sprawdzam…' : 'Włącz', { disabled: !!ui.aiBusy }, 'pri')}</div>`}</section>`;
 }
-const supEnd = x => { if (x.bought && x.end > x.bought) return x.end; if (!x.bought || !(x.dose > 0) || !(x.pack > 0)) return null; const d = pd(x.bought); d.setDate(d.getDate() + Math.floor(x.pack / x.dose)); return iso(d); };
+// pen z lekiem raz w tygodniu: w środku są cztery dawki z etykiety (0,5 mg to razem 2 mg, 1 mg to 4 mg), a Ty dzielisz to po swojemu
+const penInfo = x => {
+  const it = x.int > 0 ? x.int : 7, tot = x.pen * 4, log = [...(x.log || [])].sort((a, b) => a.d < b.d ? -1 : 1), left = Math.max(0, Math.round((tot - sum(log, l => +l.mg || 0)) * 1000) / 1000), cnt = v => x.mg > 0 ? Math.floor(v / x.mg + 1e-6) : 0, n = cnt(left), last = log.at(-1)?.d;
+  const next = last ? addD(last, it) : x.bought || '', from = last && next < iso() ? iso() : next; return { it, tot, log, left, n, all: cnt(tot), rest: x.mg > 0 ? Math.round((left - n * x.mg) * 1000) / 1000 : 0, next: n ? next : '', end: from && x.mg > 0 ? addD(from, n * it) : null };
+};
+const nf3 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 3 }), mgs = v => `${nf3.format(v)} mg`, dosN = n => `${n} ${plur(n, 'dawka', 'dawki', 'dawek')}`, PENS = [.5, 1], PDOS = [.25, .5, 1];
+const penLong = i => i.all * i.it > 42 ? `<p class="mut">To dłużej niż 6 tygodni. Sprawdź w ulotce, jak długo można używać pena po pierwszym zastrzyku.</p>` : '';
+const penSay = x => { const i = penInfo(x), r0 = Math.round((i.tot - i.all * x.mg) * 1000) / 1000, w = i.all * i.it / 7; return !(x.mg > 0) ? '<p class="mut">Wybierz swoją dawkę, a policzę, na ile starczy.</p>' : `<p>W penie jest ${mgs(i.tot)}, czyli <b>${dosN(i.all)} po ${mgs(x.mg)}</b>. Starczy na ${Number.isInteger(w) ? `${w} ${plur(w, 'tydzień', 'tygodnie', 'tygodni')}` : `${i.all * i.it} dni`}${x.price > 0 && i.all ? `, jedna dawka to ${nf2.format(x.price / i.all)} zł` : ''}.${r0 > 0 ? ` Zostanie ${mgs(r0)}, za mało na całą dawkę.` : ''}</p>${penLong(i)}`; };
+function penBox(x, p) {
+  const i = penInfo(x), chip = (k, v, on, t) => act('penset', t, { 'data-v': x.id, 'data-k': k, 'data-n': v, 'aria-pressed': String(on) });
+  return `<div class="form">${F('Nazwa', txt(p + '.name'))}${F('Cena pena', inp(p + '.price', { l: 'Cena pena' }))}</div>
+  <section class="f"><h3>Pen</h3><div class="chips">${PENS.map(v => chip('pen', v, x.pen === v, mgs(v))).join('')}</div></section>
+  <section class="f"><h3>Twoja dawka</h3><div class="chips">${PDOS.map(v => chip('mg', v, x.mg === v, mgs(v))).join('')}</div><div class="form">${F('Inna dawka, mg', inp(p + '.mg', { l: 'Dawka w mg' }))}${F('Co ile dni', inp(p + '.int', { l: 'Co ile dni' }))}</div></section>
+  ${penSay(x)}
+  ${x.off ? '' : `<div class="op"><label>Otwarty ${DATE('so-' + x.id, x.bought, x.name + ': otwarty', { 'data-d': p + '.bought' })}</label></div>
+  ${x.bought || i.log.length ? `<p><b>${i.n ? `Zostało: ${dosN(i.n)}` : 'Pen jest pusty'}</b>${i.next ? `, następna ${i.next < iso() ? 'miała być ' : ''}${i.next === iso() ? 'dziś' : dg(i.next)}` : ''}</p>` : ''}
+  ${i.log.length ? `<div class="list">${i.log.map(l => { const q = `${p}.log.#${l.id}`; return `<div class="li penl">${DATE('pl-' + l.id, l.d, 'Data dawki', { 'data-d': q + '.d' })}${inp(q + '.mg', { l: 'Ile mg' })}${act('del', '×', { 'data-p': q, 'aria-label': 'Usuń dawkę' }, 'gh')}</div>`; }).join('')}</div>` : ''}
+  <div class="row">${i.n ? act('pendose', 'Dawka wzięta dziś', { 'data-v': x.id }, 'pri') : ''}${act('supnow', x.bought ? 'Nowy pen od dziś' : 'Otwarty dziś', { 'data-v': x.id }, 'gh')}</div>`}`;
+}
+const supStr = () => S.streams.find(x => x.link === 'supl'), penSup = () => S.supplements.find(x => x.pen), ozStr = () => S.streams.find(x => x.link !== 'supl' && OZRE.test(x.name));
+const supEnd = x => { if (x.pen) return penInfo(x).end; if (x.bought && x.end > x.bought) return x.end; if (!x.bought || !(x.dose > 0) || !(x.pack > 0)) return null; const d = pd(x.bought); d.setDate(d.getDate() + Math.floor(x.pack / x.dose)); return iso(d); };
 function todos(m) {
   const r = planRow(m), now = today(), L = [], T = txs(m), done = S.todo.done[m] || [], y = M.year(m);
   for (const i of calc().items) {
@@ -1167,9 +1188,9 @@ const shHits = w => { const f = Insights.fold(w || '').trim(); return f.length <
 function setCat(s, x, c) { const m = x.d.slice(0, 7), k = c === 'poza' ? '' : c; x.u = 1; if (x.cat === k) return false; if (x.chk?.startsWith('pay:')) delete x.chk; x.cat = k; const i = k && item(k); if (i && !daily(i) && !s.tx[m].some(q => q.chk === 'pay:' + k)) x.chk = 'pay:' + k; return true; }
 const putOwn = (s, t, c, min) => { const f = Insights.fold(t).trim(); s.settings.own = (s.settings.own || []).filter(r => !(ownN(r) === f && !r.k && (min ? +r.min > 0 : !(+r.min > 0)))); if (c) s.settings.own.push({ id: uid(), t: t.trim(), k: '', c, ...(min ? { min } : {}) }); };
 // apteki i lekarze leżący w „Inne” albo poza planem
-const HEAL = 'zdrowie i suplementy', OZE = () => rcCats().find(c => /ozempic|wegovy|mounjaro|saxenda/i.test(c.name));
+const HEAL = 'zdrowie i suplementy', OZRE = /ozempic|wegovy|mounjaro|saxenda/i, OZE = () => rcCats().find(c => OZRE.test(c.name)) || (penSup() && supStr() ? rcCats().find(c => c.id === supStr().id) : undefined);
 const zdHits = () => { const W = webOther(); return allTx().filter(x => (!x.cat || x.cat === W) && !x.pr && (x.it?.length ? x.it.some(l => (isWeb(x) || isMail(x) ? l.k : lKind(l)) === HEAL) : mshopK(Bank.shop(x.shop || '')) === HEAL)); };
-const ozMin = () => { const o = OZE(), p = o ? Math.max(...[today(), M.add(today(), 1), M.add(today(), 2)].map(m => planRow(m).v[o.id] || 0)) : 0; return String(p > 100 ? Math.round(p * .75 / 50) * 50 : 300); };
+const ozMin = () => { if (penSup()?.price > 100) return String(Math.round(penSup().price * .75 / 50) * 50); const o = OZE(), p = o ? Math.max(...[today(), M.add(today(), 1), M.add(today(), 2)].map(m => planRow(m).v[o.id] || 0)) : 0; return String(p > 100 ? Math.round(p * .75 / 50) * 50 : 300); };
 const healA = x => { if (!x.it?.length) return x.amt; const T = sum(x.it, l => l.a); return T > 0 ? sum(x.it.filter(l => (isWeb(x) || isMail(x) ? l.k : lKind(l)) === HEAL), l => l.a) * x.amt / T : 0; };
 let zdC = {}; const zdNote = () => { if (zdC.t !== S.tx || zdC.s !== S.streams) zdC = { t: S.tx, s: S.streams, n: webOther() === 'poza' || kCat(HEAL) || rcCats().some(c => /zdrow|\blek|aptek/.test(Insights.fold(c.name))) ? [] : zdHits() }; const L = zdC.n; return L.length > 2 ? `<div class="note"><span><b>Apteki i lekarze: ${L.length} ${plur(L.length, 'wpis', 'wpisy', 'wpisów')} bez własnej kategorii.</b>${OZE() ? `<small class="mut" style="display:block">Przy okazji ustawisz, od jakiej kwoty to ${esc(OZE().name)}.</small>` : ''}</span>${act('zdro', 'Zrób Zdrowie')}</div>` : ''; };
 // ---------- szybkie sprawdzanie: zapisane operacje z banku ułożone po sklepach ----------
@@ -1691,6 +1712,13 @@ const D = {
     ${S.groups.map(g => { const its = c.items.filter(i => i.grp === g.id && (i.edit || r.v[i.id])); return its.length ? `<section><h3>${esc(g.name)}</h3>${its.map(line).join('')}</section>` : ''; }).join('')}
     <section><h3>Kontrola</h3><div class="mi"><label for="i-actuals.${m}">Faktyczne saldo</label>${inp('actuals.' + m, { t: 'opt', l: 'Faktyczne saldo' })}<span></span></div>${r.diff != null ? `<p class="${r.diff < 0 ? 'bad' : 'mut'}">Różnica do planu: ${sg(r.diff)} zł</p>` : ''}</section>`;
   },
+  pen() {
+    const q = ui.pn; if (!q) return ''; const o = ozStr(), x = { pen: q.pen, mg: num(q.mg) || 0, price: num(q.price) || 0, int: 7 }, mv = o && supStr(), chip = (k, v) => act('pnset', mgs(v), { 'data-k': k, 'data-v': v, 'aria-pressed': String((k === 'pen' ? q.pen : num(q.mg)) === v) });
+    return `${dh(mv ? `${esc(o.name)} do Suplementów` : 'Pen z dawkami')}<section class="f"><h3>Jaki pen kupujesz?</h3><div class="chips">${PENS.map(v => chip('pen', v)).join('')}</div></section>
+    <section class="f"><h3>Ile bierzesz na raz?</h3><div class="chips">${PDOS.map(v => chip('mg', v)).join('')}</div>${F('Inna dawka, mg', `<input class="n" id="pn-mg" data-pn="mg" inputmode="decimal" autocomplete="off" value="${esc(q.mg)}">`)}</section>
+    ${q.pen ? penSay(x) : ''}<div class="form">${F('Cena pena', `<input class="n" id="pn-price" data-pn="price" inputmode="decimal" autocomplete="off" value="${esc(q.price)}">`)}${F('Kiedy otwarty', `<input type="date" id="pn-d" data-pn="d" value="${esc(q.d)}">`)}</div>
+    ${mv ? `<p class="sm mut">Wydatki i plan z „${esc(o.name)}” przejdą do Suplementów, a osobna pozycja w planie zniknie. Apteka od ${zl(+ozMin())} też będzie tam trafiać.</p>` : ''}<div class="row">${act('pengo', mv ? 'Przenieś' : 'Dodaj', { disabled: !(q.pen && x.mg > 0) }, 'pri')}</div>`;
+  },
   stream({ id }) {
     if (S.streams.find(q => q.id === id)?.big) return `${dh('Większy wydatek')}<p>Zmienisz go w Planie.</p><div class="row">${act('bigedit', 'Otwórz', { 'data-v': id }, 'pri')}</div>`;
     const x = S.streams.find(q => q.id === id); if (!x) return '';
@@ -2015,7 +2043,7 @@ const split = k => [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
 const csvq = t => { t = String(t); if (/^[=+@-]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
 // usuwa wpisy; cofa też datę zakupu, jeśli wpis pochodził z odhaczenia „Kup”
 function dropTx(s, m, f) {
-  for (const x of (s.tx[m] || []).filter(f)) if (x.chk?.startsWith('sup:')) { const u = s.supplements.find(q => q.id === x.chk.slice(4)); if (u) { if (x.prev) u.bought = x.prev; else delete u.bought; if (x.prevE) u.end = x.prevE; else delete u.end; } }
+  for (const x of (s.tx[m] || []).filter(f)) if (x.chk?.startsWith('sup:')) { const u = s.supplements.find(q => q.id === x.chk.slice(4)); if (u) { if (x.prev) u.bought = x.prev; else delete u.bought; if (x.prevE) u.end = x.prevE; else delete u.end; if (x.prevL) u.log = x.prevL; } }
   s.tx[m] = (s.tx[m] || []).filter(x => !f(x));
 }
 const NEW = {
@@ -2382,7 +2410,7 @@ const A = {
       if (q.ok) { const man = txs(d.m).some(x => x.cat === id && x.chk !== d.v); edit(s => dropTx(s, d.m, x => x.chk === d.v)); if (man && k === 'pay') toast('Jest też wpis dodany ręcznie. Usuniesz go w Wydatkach.'); return; }
       return edit(s => {
         const x = { id: uid(), d: lastDay(d.m), amt: Math.round(q.amt * 100) / 100, cat: id, note: '', chk: d.v };
-        if (k === 'sup') { const u = s.supplements.find(z => z.id === id), e = supEnd(u); x.cat = s.streams.find(z => z.link === 'supl')?.id || ''; x.note = u.name; x.prev = u.bought; x.day = q.day; if (u.end) x.prevE = u.end; u.bought = e > iso() ? e : iso(); delete u.end; }
+        if (k === 'sup') { const u = s.supplements.find(z => z.id === id), e = supEnd(u); x.cat = s.streams.find(z => z.link === 'supl')?.id || ''; x.note = u.name; x.prev = u.bought; x.day = q.day; if (u.end) x.prevE = u.end; if (u.pen) { x.prevL = u.log || []; u.log = []; } u.bought = e > iso() ? e : iso(); delete u.end; }
         if (x.amt || k === 'sup') (s.tx[d.m] ||= []).push(x);
       }, `${q.n}: zapisane w wydatkach.`);
     }
@@ -2398,7 +2426,20 @@ const A = {
     A.go({ v: k === 'lok' ? 'majatek' : k === 'firm' ? 'firma' : 'emerytura' });
   },
   todoflag: d => edit(s => { const x = s.streams.find(q => q.id === d.v); x.todo = daily({ type: 'out', x }); }),
-  supnow: d => edit(s => { const u = s.supplements.find(q => q.id === d.v); u.bought = iso(); delete u.end; }),
+  supnow: d => edit(s => { const u = s.supplements.find(q => q.id === d.v); u.bought = iso(); delete u.end; if (u.pen) u.log = []; }),
+  penset: d => edit(s => { s.supplements.find(q => q.id === d.v)[d.k] = +d.n; }),
+  pendose: d => edit(s => { const u = s.supplements.find(q => q.id === d.v); (u.log ||= []).push({ id: uid(), d: iso(), mg: u.mg }); u.bought ||= iso(); }, 'Dawka zapisana.'),
+  penadd: () => { const o = ozStr(), L = allTx().filter(x => /aptek/.test(Insights.fold(Bank.shop(x.shop || ''))) && gross(x) >= +ozMin()).sort((a, b) => a.d < b.d ? 1 : -1)[0], a = L ? gross(L) : o ? planRow(M.add(today(), 2)).v[o.id] || planRow(today()).v[o.id] : 0; ui.pn = { pen: 0, mg: '', price: a ? nfi.format(a) : '', d: '' }; open({ t: 'pen' }); },
+  pnset: d => { if (d.k === 'pen') ui.pn.pen = +d.v; else ui.pn.mg = nfi.format(+d.v); render(); },
+  pengo: () => {
+    const q = ui.pn, mg = num(q.mg), o = ozStr(), t = supStr(), min = +ozMin(), W = webOther(); if (!(mg > 0) || !q.pen) return; if (mg > q.pen * 4) return toast('W tym penie nie ma tyle leku.'); ui.dlg = null; ui.pn = null; let n = 0; const id = uid(); ui.sop[id] = 1;
+    edit(s => {
+      s.supplements.push({ id, firm: '', name: o ? o.name : 'Pen', pack: q.pen * 4, dose: mg / 7, price: num(q.price) || 0, who: s.supplements[0]?.who || 'Moje', off: false, pen: q.pen, mg, int: 7, log: [], ...(q.d ? { bought: q.d } : {}) }); if (!o || !t) return;
+      const T = s.streams.find(x => x.id === t.id); for (const m in o.ov || {}) if (T.ov?.[m] != null) T.ov[m] += +o.ov[m] || 0;
+      for (const m in s.tx) for (const x of s.tx[m]) { const ap = (!x.cat || x.cat === W) && !x.it?.length && gross(x) >= min && /aptek/.test(Insights.fold(Bank.shop(x.shop || ''))); if (x.cat !== o.id && !ap) continue; x.cat = t.id; x.u = 1; if (x.chk === 'pay:' + o.id) delete x.chk; n++; }
+      for (const r of [...s.rules, ...(s.settings.own || [])]) if (r.c === o.id) r.c = t.id; if (!(s.settings.own || []).some(r => ownN(r) === 'apteka' && +r.min > 0)) putOwn(s, 'apteka', t.id, min); s.streams = s.streams.filter(x => x.id !== o.id);
+    }, o && t ? `Przeniesione do Suplementów.` : 'Dodane.'); if (n) toast(`Przeniesione do Suplementów, razem z ${n} ${plur(n, 'zakupem', 'zakupami', 'zakupami')}.`, true);
+  },
   supcalc: d => edit(s => { delete s.supplements.find(q => q.id === d.v).end; }),
   nountil: d => edit(s => { delete s.accounts.find(q => q.id === d.v).until; }),
   tip: d => { const f = ui.fwd; ui.fwd = true; setCell(d.v, M.add(today(), 1), +d.i); ui.fwd = f; toast('Plan poprawiony.', true); },
@@ -2497,6 +2538,7 @@ document.addEventListener('change', e => {
   if (d.simcut) { ui.sim.cut = t.value; if (t.value && !ui.sim.cutM) ui.sim.cutM = M.add(today(), 3); return render(); }
   if (d.tx === 'split') { ui.tx.split = t.checked; return render(); }
   if (d.bkf) { const fs = [...t.files].slice(0, 12); t.value = ''; if (fs.length) bkRead(fs); return; }
+  if (d.pn) { ui.pn[d.pn] = t.value; t._done = true; return render(); }
   if (d.zd) { if (d.zd === 'o') ui.zd1.o = t.checked; else { ui.zd1[d.zd] = t.value; t._done = true; } return render(); }
   if (d.sh) { ui.sh[d.sh] = t.value; return render(); }
   if (d.sk) { ui.sk.c[d.sk] = t.value; ui.sk.ai.delete(d.sk); return render(); }
@@ -2526,7 +2568,7 @@ document.addEventListener('change', e => {
   if (d.t === 'bool') v = t.checked;
   else if (d.t !== 'text') { v = num(v); if (Number.isNaN(v)) { toast('Wpisz liczbę, np. 1600 albo 72000+500.'); return render(); } }
   if (d.c) return setCell(d.c, d.mm, v);
-  if (/\.(term|pack|dose|price|amount|tileYear)$/.test(d.b) && v < 0) v = 0;
+  if (/\.(term|pack|dose|mg|int|price|amount|tileYear)$/.test(d.b) && v < 0) v = 0;
   if (/\.term$/.test(d.b)) v = Math.min(600, Math.max(1, Math.round(v || 1)));
   if (/\.(round|every|lag|vat|ry|per|cmpYrs)$/.test(d.b)) v = +v;
   if (d.b === 'settings.accent' && parseInt(v.slice(1, 3), 16) * .3 + parseInt(v.slice(3, 5), 16) * .59 + parseInt(v.slice(5), 16) * .11 < 130 !== LIGHT.includes(skinOf())) { toast(LIGHT.includes(skinOf()) ? 'Za jasny na tym tle. Wybierz ciemniejszy.' : 'Za ciemny na tym tle. Wybierz jaśniejszy.'); return render(); }
