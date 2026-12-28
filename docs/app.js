@@ -2162,6 +2162,10 @@ const D = {
     <p>${n ? n.all != null ? `Zysk za ${n.days} ${plur(n.days, 'dzień', 'dni', 'dni')}: ok. <b class="nw">${zl(n.all)}</b> na rękę, po 19% podatku.` : `Zysk: ok. <b class="nw">${zl(n.mon)}</b> miesięcznie na rękę, po 19% podatku.${a.until ? ' Wpisz początek, a policzę cały okres.' : ''}` : 'Dla zwykłego konta oszczędnościowego daty zostaw puste.'}</p>
     <div class="row skb">${act('close', 'Gotowe', {}, 'pri')}${a.until || +a.rate ? act('nountil', 'Usuń z listy', { 'data-v': a.id }, 'gh') : ''}</div>`;
   },
+  popr() {
+    const q = ui.popr; if (!q) return ''; const n = q.L.filter((g, i) => !q.off[i]).length;
+    return `${dh('Poprawki do Twoich danych')}<p>Najpierw zapiszę kopię, a wszystko cofniesz jednym kliknięciem. Wyłącz to, czego nie chcesz.</p><div class="list">${q.L.map((g, i) => `<label class="li popr"><input type="checkbox" data-popr="${i}"${q.off[i] ? '' : ' checked'}><span>${esc(g.t)}${g.s ? `<small class="mut">${esc(g.s)}</small>` : ''}</span></label>`).join('')}</div><div class="row skb">${act('poprgo', `Zastosuj (${n})`, { disabled: !n }, 'pri')}${act('close', 'Anuluj', {}, 'gh')}</div>`;
+  },
   orph() {
     setTimeout(orFind, 0); const L = orph(), kn = L.filter(g => orF[g.id]), cs = [...rcCats().map(c => [c.id, c.name]), ['poza', 'Poza planem']];
     return `${dh('Zakupy bez kategorii')}${!L.length ? '<p>Wszystkie zakupy mają kategorię.</p>' : `<p>Kategoria zniknęła z planu, ale zakupy zostały. Przywróć ją albo przenieś zakupy do innej.</p>${orB ? '<p role="status">Szukam jej w kopiach z ostatnich dni…</p>' : ''}${kn.length > 1 ? `<div>${act('orall', `Przywróć wszystkie z kopii (${kn.length})`, {}, 'pri')}</div>` : ''}${L.map(g => `<section class="f"><h3>${g.n} ${plur(g.n, 'zakup', 'zakupy', 'zakupów')}, ${zl(g.a)}</h3><p>${g.top.map(([n, a]) => `${esc(n)} ${n0(a)}`).join(', ')}</p>
@@ -2802,6 +2806,10 @@ const A = {
   month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => { if (d.v === 'back') ui.zb = /^(zwr|zrp)$/.test(ui.dlg?.t); const k = d.v === 'contract' && S.contracts.find(q => q.id === d.i); if (k && k.mode === 'mies' && rate0(k) && DEFN.test(k.name)) edit(s => { s.contracts.find(q => q.id === d.i).mode = 'godz'; }); open({ t: d.v, id: d.i }); }, // pusta umowa zaczyna od stawki godzinowej
   add: d => { if (d.v === 'loan') ui.fold.kw = 1; edit(s => { NEW[d.v](s, d.g); if (d.v === 'sup') ui.sop[s.supplements.at(-1).id] = 1; }); },
   fold: d => { ui.fold[d.v] = !ui.fold[d.v]; render(); }, supop: d => { ui.sop[d.v] = !ui.sop[d.v]; render(); }, retall: () => { ui.retall = !ui.retall; render(); },
+  poprgo: async () => {
+    const q = ui.popr; if (!q) return; const G = q.L.filter((g, i) => !q.off[i]); ui.popr = null; ui.dlg = null; render(); let ok = false; if (FIN) { toast('Zapisuję kopię…'); try { ok = await Promise.race([kopSave('przed poprawkami').then(() => true), new Promise(r => setTimeout(() => r(false), 6000))]); } catch (e) { } }
+    edit(s => poprGo(s, G), `Gotowe, poprawki: ${G.length}.${FIN && !ok ? ' Kopia się nie zapisała, więc sprawdź wynik od razu.' : ''}`);
+  },
   orback: d => {
     const g = orph().find(q => q.id === d.v); if (!g) return; const name = (ui.orn?.[g.id] ?? orF[g.id]?.name ?? g.nm).trim() || g.nm; if (orph().length < 2) ui.dlg = null;
     edit(s => orBack(s, g, name), `Kategoria „${name}” wróciła.`);
@@ -2909,6 +2917,7 @@ document.addEventListener('change', e => {
   if (d.zwa) { ui.zw.a = t.value; return render(); }
   if (d.tx) { ui.tx[d.tx] = t.value || (d.tx === 'd' ? null : ''); if (d.tx !== 'note') t._done = true; return render(); }
   if (d.d) return edit(s => { const [o, k] = walk(s, d.d); if (t.value) o[k] = t.value; else delete o[k]; if (k === 'bought') delete o.end; });
+  if (d.popr != null) { ui.popr.off[d.popr] = !t.checked; return render(); }
   if (d.orm) { if (t.value) { const to = t.value; if (orph().length < 2) ui.dlg = null; edit(s => catMove(s, d.orm, to), 'Przeniesione.'); } return; }
   if (d.lok) { if (t.value) open({ t: 'dep', i: t.value }); return; }
   if (d.live && ui[d.ui] === t.value) return; // pokazane już przy pisaniu
@@ -3083,10 +3092,33 @@ function kopPanel() {
 }
 // identyfikatory trafiają do atrybutów strony, więc z pliku nie biorę takich, które mogłyby z nich wyjść
 const idsOk = o => Object.entries(o).every(([k, v]) => v && typeof v === 'object' ? idsOk(v) : k !== 'id' || !/["'<>&`]/.test(v));
+// plik z poprawkami: lista zmian do obecnych danych, każdą można wyłączyć; nowszych wpisów nie nadpisuje
+const poprOk = q => Array.isArray(q?.poprawki) && q.poprawki.length > 0 && q.poprawki.length < 40 && q.poprawki.every(g => typeof g?.t === 'string' && g.d && typeof g.d === 'object') && idsOk(q) && (function id(o) { return !o || typeof o !== 'object' || (Array.isArray(o) ? o.every(e => (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || !/["'<>&`]/.test(e[0])) && id(e)) : Object.values(o).every(id)); })(q.poprawki);
+function poprGo(s, G) {
+  let n = 0; const RN = new Map(), map = (a, b) => { if (a !== b) RN.set(a, b); }, ren = o => typeof o === 'string' ? RN.get(o) ?? o : Array.isArray(o) ? o.map(ren) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, ren(v)])) : o, bids = new Map(), F0 = flat(s), nm = x => Insights.fold(x.name || '').trim();
+  // to, co już masz pod innym identyfikatorem, nie powstaje drugi raz
+  for (const k in F0) if (k.startsWith('tx_')) for (const x of F0[k]) for (const b of [x.bid, ...(x.bx || [])]) if (b) bids.set(b, x);
+  const had = new Set(F0.streams.map(x => x.id)), skip = new Set();
+  for (const g of G) for (const k in g.d) for (const [id, d] of g.d[k].l || []) if (d.s) {
+    if (k === 'streams') { const o = had.has(id) ? { id } : F0.streams.find(x => nm(x) === nm(d.s)); if (o) { skip.add(k + id); map(id, o.id); if (o.id !== id) skip.add(k + o.id); } }
+    else if (k.startsWith('tx_') && !d.s.rid && d.s.bid && bids.has(d.s.bid)) { const o = bids.get(d.s.bid); skip.add(k + id); map(id, o.id); if (o.id !== id) skip.add(k + o.id); }
+  }
+  const f = F0; for (const g of ren(G)) for (const k in g.d) {
+    let d = g.d[k]; if (k === 'rules') { const del = new Set((d.x || []).map(String)); const L = f.rules.filter(q => !del.has(q.n)), H = new Set(L.map(q => q.n)); f.rules = [...L, ...(d.a || []).filter(q => !H.has(q.n))]; n++; continue; }
+    if (k === 'inc') { const o = { ...f.inc }, B = new Set(Object.values(o).flat().map(x => x.bid)); for (const m in d.a || {}) o[m] = [...(o[m] || []), ...d.a[m].filter(x => !B.has(x.bid))]; if (d.x) { const X = new Set(d.x); for (const m in o) o[m] = o[m].filter(x => !X.has(x.bid)); } f.inc = o; n++; continue; }
+    if (d.l) d = { ...d, l: d.l.filter(([id, q]) => !(q.s && skip.has(k + id))) }; delete d.r; const was = f[k]; f[k] = Engine.patch(was || (k.startsWith('tx_') ? [] : was), d); n++;
+    // zamówienie podzielone już inaczej zostaje takie, jakie jest
+    if (k.startsWith('tx_') && was) { const T = L => { const o = {}; for (const x of L) if (x.rid && x.it) for (const l of x.it) if (!/^(Kupon albo bon|Opłata za płatność)$/.test(l.n)) o[x.rid] = (o[x.rid] || 0) + l.a; return o; }, A = T(was), B = T(f[k]), R1 = new Set(Object.keys(A).filter(i => Math.abs(A[i] - (B[i] || 0)) > .01)); if (R1.size) f[k] = [...f[k].filter(x => !R1.has(x.rid)), ...was.filter(x => R1.has(x.rid))]; }
+  }
+  // wyłączony punkt mógł tworzyć kategorię, na którą wskazują inne: takie zakupy zostają w „Inne”
+  const ids = new Set([...f.streams.map(x => x.id), ...f.jars.map(j => 'jar:' + j.id), ...calc().items.map(i => i.id)]), W = f.streams.find(x => /^inne/i.test(x.name))?.id || '';
+  for (const k in f) if (k.startsWith('tx_')) f[k] = f[k].map(x => x.cat && !ids.has(x.cat) ? { ...x, cat: W } : x); f.rules = f.rules.filter(r => !r.c || r.c === '-' || r.c === 'poza' || ids.has(r.c) || S.rules.some(q => q.n === r.n && q.c === r.c));
+  Object.assign(s, unflat(clone(f))); return n;
+}
 async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
-    const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams) || !idsOk(j)) throw 0;
+    const j = JSON.parse(await f.text()); if (j?.poprawki) { if (!poprOk(j) || empty) throw 0; ui.popr = { L: j.poprawki, off: Object.fromEntries(j.poprawki.map((g, i) => [i, !!g.off])) }; t.value = ''; return open({ t: 'popr' }); } if (!j?.settings?.start || !Array.isArray(j.streams) || !idsOk(j)) throw 0;
     if (!empty) kopSave('przed wczytaniem pliku').catch(() => {}); empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true); setTimeout(tidyUp, 8000);
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
