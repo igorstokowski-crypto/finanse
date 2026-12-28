@@ -50,7 +50,7 @@ const Bank = (() => {
   function kindOf({ id, name, d, amt, out, desc, type, other, all, fc, mine, isCard }) {
     const p2p = /p2p|przelew na telefon/.test(all), org = desc.match(/transakcja ([\d ]+[.,]\d\d) ([A-Z]{3})\b/i), card = /^transakcja [\d.,]+ [a-z]{3}\b/i.test(desc) || /zakup|platnosc|card|purchase/.test(type + ' ' + fold(desc)) && !p2p || !!isCard && !p2p;
     let kind, nm = shop(scrub(other || desc) || 'Przelew'), note = '';
-    if (out && CASHW.test(all)) { kind = 'own'; nm = 'Wypłata gotówki'; }
+    if (out && CASHW.test(all)) { kind = 'ask'; nm = 'Wypłata z bankomatu'; }
     else if (out && !other && !card && FEE.test(fold(desc))) { kind = 'out'; nm = 'Opłaty bankowe'; }
     else if (OWNT.test(all)) { kind = 'own'; nm = 'Przelew między swoimi kontami'; }
     else if (fc && /wymian|exchange/.test(all) || /lokat[ay]|\bsfio\b|subfundusz|^gotowe strategie/.test(all + ' ') || /^gotowe strategie/.test(fold(other)) || other && mine(other) || /zen com|revolut/.test(all) && !/zen com .*refund/.test(all)) { kind = 'own'; nm = /lokat/.test(all) ? 'Lokata' : /sfio|subfundusz|gotowe strategie/.test(all) ? 'Inwestycja' : /zen com/.test(all) ? 'Doładowanie ZEN' : /revolut/.test(all) ? 'Doładowanie Revolut' : 'Przelew między swoimi kontami'; }
@@ -60,7 +60,7 @@ const Bank = (() => {
     } else if (!out) { kind = 'in'; note = scrub(desc); }
     else if (/autopay|payu|przelewy24|tpay|paypal/.test(all) || !other && !card || mine(desc)) { kind = 'ask'; if (mine(desc) || !nm) nm = 'Przelew bez odbiorcy'; }
     else { kind = 'out'; if (/^(auchan)$/i.test(desc) || !other) nm = shop(scrub(desc)); }
-    return { id, bank: name, ...(fc ? { cur: fc } : org && !/pln/i.test(org[2]) ? { fx: { c: org[2].toUpperCase(), a: Math.abs(money(org[1])) } } : {}), ...(card ? { card: 1 } : {}), d, amt, kind, nm: nm.slice(0, 60), note: note.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm) };
+    return { id, bank: name, ...(fc ? { cur: fc } : org && !/pln/i.test(org[2]) ? { fx: { c: org[2].toUpperCase(), a: Math.abs(money(org[1])) } } : {}), ...(card ? { card: 1 } : {}), d, amt, kind, nm: nm.slice(0, 60), note: note.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm), ...(p2p && kind !== 'own' ? { tel: 1 } : {}) };
   }
   // operacje pobrane przez rozszerzenie wprost z banku: q = { bank, biz, from, to, tx }
   const JUNK = /^(zakup przy u[żz]yciu karty( - internet)?|p[łl]atno[śs][ćc] kart[ąa]|transakcja kart[ąa]( debetow[ąa])?|operacja kart[ąa]|zakup kart[ąa])[ :,-]*/i;

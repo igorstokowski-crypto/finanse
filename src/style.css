@@ -428,3 +428,6 @@ main .w2>.wsr>button.pri{background:var(--acc);color:var(--on)}dialog .wact>*{ba
 main .pr .sub .rcn,.rcn{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0 4px;color:var(--mut);font-size:calc(14px*var(--fs,1))}main .pr .sub .rcn .seg,.rcn .seg{background:var(--field);border-radius:10px;padding:3px}main .pr .sub .rcn .seg button,.rcn .seg button{background:none;border-radius:8px;min-height:36px;padding:0 12px;color:var(--mut);font-size:inherit}main .pr .sub .rcn .seg button[aria-pressed=true],.rcn .seg button[aria-pressed=true]{background:var(--acc);color:var(--on)}@media(max-width:600px){main .pr .sub .rcn .seg button,.rcn .seg button{min-height:44px}}
 
 main .penl{display:grid;grid-template-columns:minmax(0,1fr) 90px 44px;gap:10px;align-items:center}.sud .f{background:none;padding:0}
+
+.pplr{grid-template-columns:minmax(0,1fr) minmax(0,8.5rem) auto;align-items:center}
+.mvr{grid-template-columns:minmax(0,1fr) auto}
