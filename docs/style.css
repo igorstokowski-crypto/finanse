@@ -438,3 +438,6 @@ button.li.zli{text-align:left}
 main>.seg{justify-self:start}@media(max-width:600px){main>.zkt{display:grid;grid-template-columns:auto auto auto auto;gap:6px}main>.zkt button{padding-inline:4px;white-space:nowrap}}
 
 .bsg{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}.bsg small{display:block}.bsg select{width:100%;min-width:0}
+
+#junk .bars>.jkl{display:block;margin:0 0 6px 2px;padding:0 0 0 10px}#junk .bars small{display:block;color:var(--mut)}.jkl .row.sp{flex-wrap:nowrap;border-top:1px solid var(--line);padding:2px 0}.jkl .row.sp:first-child{border:0}.jkl .row.sp>span:first-child{min-width:0}.jkl .row .row{flex-wrap:nowrap;flex:none}
+.frz{box-sizing:border-box;width:100%;max-width:100%}.frz>span{min-width:0;flex:1 1 0}.frz>b{flex:none}
