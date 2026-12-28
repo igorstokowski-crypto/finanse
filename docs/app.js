@@ -1150,7 +1150,7 @@ async function bkRead(files, api) {
     if (o.kind !== 'out' && o.kind !== 'ask') continue;
     // ta sama operacja zapisana z innego pliku (CSV i MT940 mają różne numery)
     const tw = W1.find(x => !x.used && x.d === o.d && Math.abs(x.a - o.amt) < .005 && zNear(x, o.nm)); if (tw) { tw.used = 1; o.st = 'maybe'; o.ref = [tw.id]; }
-    const k = !tw && Object.keys(G).find(k => { const L = G[k], f = L[0].fx?.e && fxG(L); if (f && fxHit(f, sum(L, gross), o) && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21 && (o.fx || zNear({ shop: L[0].shop || L[0].note || '' }, o.nm))) return true; return Math.abs(sum(L, x => gross(x)) - o.amt) < .005 && (dd(L[0].d, o.d) <= 3 && (!L[0].shop || Bank.fold(L[0].shop) === Bank.fold(o.nm)) || L[0].gm && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21); });
+    const k = !tw && Object.keys(G).find(k => { const L = G[k], f = L[0].fx?.e && fxG(L); if (f && fxHit(f, sum(L, gross), o) && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21 && (o.fx || zNear({ shop: L[0].shop || L[0].note || '' }, o.nm))) return true; return Math.abs(sum(L, x => gross(x)) - o.amt) < .005 && (dd(L[0].d, o.d) <= 3 && (!L[0].shop || Bank.fold(L[0].shop) === Bank.fold(o.nm)) || !L[0].shop && !L[0].rid && o.amt >= 20 && o.amt % 1 && dd(L[0].d, o.d) <= 21 || L[0].gm && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 21); });
     if (k) { o.st = 'have'; o.ref = G[k].map(x => x.id); if (G[k][0].fx?.e) o.fix = k; delete G[k]; continue; }
     if (o.kind === 'ask') { o.c = ''; continue; }
     const w = ownOf(o.nm, '', o.amt)?.c, q = !w && rule(o.key) || !w && S.rules.find(r => r.n[0] === '@' && r.n.length > 6 && o.key.startsWith(r.n)); if (q && (q.c === '-' || q.c === '' && !(plc(o.nm) && softNo(q.c, o.key)) || ids.has(q.c))) o.c = q.c === '-' ? 'skip' : q.c || 'poza'; else if (o.food) o.c = rcDef(); else { o.c = bkSug(o.nm, o) || 'poza'; if (o.c === 'poza' && (o.card || !/^\p{Lu}\p{Ll}+([ -]\p{Lu}\p{Ll}+){1,3}$/u.test(o.nm))) un.add(o.nm); }
@@ -2318,7 +2318,7 @@ const A = {
     if (L.length) ui.pr = null, ui.wm = L.map(o => o.d.slice(0, 7)).sort().at(-1);
     edit(s => {
       const made = {}, all = () => Object.values(s.tx).flat();
-      for (const o of B.ops) if (o.ref && (o.st === 'have' || o.st === 'maybe')) for (const x of all()) if (o.ref.includes(x.id)) { if (x.bid && x.bid !== o.id) (x.bx ||= []).push(o.id); else x.bid = o.id; }
+      for (const o of B.ops) if (o.ref && (o.st === 'have' || o.st === 'maybe')) for (const x of all()) if (o.ref.includes(x.id)) { if (!x.shop && !x.rid && !x.bid && o.st === 'have') { x.shop = o.nm; if (x.d.slice(0, 7) === o.d.slice(0, 7)) x.d = o.d; } if (x.bid && x.bid !== o.id) (x.bx ||= []).push(o.id); else x.bid = o.id; }
       // ta sama operacja pobrana jeszcze raz: poprawiam nazwę uciętą wcześniej i usuwam własne przelewy
       const DU = new Map(B.ops.filter(o => o.st === 'dup').map(o => [o.id, o])); if (DU.size) {
         for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => { const o = !x.rid && DU.get(x.bid); if (!o) return true; if (o.kind === 'own') return !!(x.u || x.zs || x.full); if (o.nm !== x.shop && (Bank.shop(x.shop) !== x.shop || x.shop === Bank.NONAME || x.shop.length > 3 && Bank.fold(o.nm).startsWith(Bank.fold(x.shop))) && o.nm !== Bank.NONAME && (o.kind === 'out' || o.kind === 'ask')) { x.shop = o.nm; if (!x.u && !x.cat) x.cat = bkSug(o.nm, o); } return true; });
