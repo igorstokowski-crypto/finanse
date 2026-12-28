@@ -640,7 +640,7 @@ function firmBook() {
   if (!S.firm.ops.some(o => o.t === 'inv')) return `<section class="panel"><h2>Faktury i podatki z wyciągu</h2><p class="mut">Wczytaj wyciąg z konta firmowego (plik ZIP albo MT940). Pokażę opłacone faktury i ile odłożyć na VAT, podatek i ZUS.</p><div class="row">${bkBtn()}</div></section>`;
   const b = bookNow(), L = b.months.slice().reverse(), sh = ui.bookAll ? L : L.slice(0, 3), say = x => ({ paid: 'zapłacone', none: 'poza wyciągiem', miss: `nie widzę wpłaty, termin był ${dg(x.d)}`, late: `termin minął ${dg(x.d)}, sprawdź`, open: `do ${dg(x.d)}` })[x.st], est = S.firm.ops.some(o => o.est);
   return `<section class="panel"><div class="head"><h2>${b.left ? `Odłóż ${zl(b.left)}` : 'Podatki zapłacone'}</h2>${bkBtn()}</div><p class="sm mut">Liczę tylko z faktur, które już wpłynęły. VAT bez odliczenia zakupów, więc zapłacisz najwyżej tyle.</p>
-    ${sh.map(q => `<h3>${esc(mn(q.m))}</h3>${q.inv.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${esc(o.no)}, wpłynęło ${dg(o.d)}</small></span><b class="nw">${nf2.format(o.amt)}</b><small class="mut nw">netto ${nf2.format(R.r2(o.amt - o.vat))}</small></div>`).join('')}
+    ${sh.map(q => `<h3>${esc(mn(q.m))}</h3>${q.inv.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${o.no ? esc(o.no) + ', ' : ''}wpłynęło ${dg(o.d)}</small></span><b class="nw">${nf2.format(o.amt)}</b><small class="mut nw">netto ${nf2.format(R.r2(o.amt - o.vat))}</small></div>`).join('')}
       <div class="tax">${q.it.filter(x => x.st !== 'none').map(x => `<div><span>${TAXN[x.t]}, <span class="${/miss|late/.test(x.st) ? 'bad' : 'mut'}">${say(x)}</span></span><b class="nw">${x.st === 'paid' && !x.man ? '' : 'ok. '}${nf2.format(x.amt)}</b>${x.st !== 'paid' || x.man ? act('taxpaid', x.man ? 'Cofnij' : 'Zapłacone', { 'data-v': x.t, 'data-m': x.d.slice(0, 7), 'aria-label': `${x.man ? 'Cofnij odhaczenie' : 'Zapłacone'}: ${TAXN[x.t]} za ${mn(q.m)}` }, x.man ? 'gh' : '') : ''}</div>`).join('')}</div>`).join('')}
     ${L.length > 3 ? `<div>${act('bookall', ui.bookAll ? 'Pokaż mniej' : `Pokaż wszystkie miesiące (${L.length})`, {}, 'gh')}</div>` : ''}
     ${S.firm.form === 'ryczalt' ? `<h3>Stawka ryczałtu</h3><div class="form">${b.who.map(n => F(esc(n) + (b.src[n] === 'fit' ? ' (z zapłaconych podatków)' : ''), `<select data-prate="${esc(n)}" id="pr-${esc(Bank.fold(n).replace(/ /g, '-'))}" data-v="${b.rate[n]}" aria-label="Stawka ryczałtu: ${esc(n)}">${Firm.RY.map(v => opt(v, nfi.format(v) + '%', b.rate[n])).join('')}</select>`)).join('')}</div>` : ''}
@@ -1160,7 +1160,7 @@ const bkSug = (n, o = {}) => { const f = Insights.fold(n), p = plc(n)?.k, k = MS
 // właściciel konta po imieniu i nazwisku z logowania albo wskazany przy sprawdzaniu; po nazwisku bank dopisuje adres
 const isMe = n => { const m = Bank.fold(S.settings.me || FIN?.me?.() || '').split(' ').filter(Boolean), w = Bank.fold(n).split(' ').slice(0, 3); return m.length > 1 && w.includes(m[0]) && w.includes(m.at(-1)); };
 const person = n => { const w = Bank.fold(n).split(' ').filter(Boolean); return !/[.\d]|sp[oó][lł]k|s\.a|fundac|sklep|\burz/i.test(n) && w.length > 1 && w.length < 4 && (NAMES.has(w[0]) || NAMES.has(w.at(-1))); };
-const BACKW = /adyen|payu|paypro|\bterg\b|media expert|booksy|taniaksiazka|foodsi|\bolx\b|\bbolt\b|allegro|amazon|zalando|empik|zwrot|wplata zawieszona|kor zakupu|platnosc w internecie/;
+const BACKW = /adyen|payu|paypro|\bterg\b|media expert|booksy|taniaksiazka|foodsi|\bolx\b|\bbolt\b|allegro|amazon|zalando|empik|peek cloppenburg|inpost|zwrot|wplata zawieszona|kor zakupu|platnosc w internecie/;
 const incSug = n => isMe(n) || /\bsfio\b|^gotowe strategie/i.test(n) ? 'own' : /promoc|premi|nagrod|zwrot oplaty/.test(Bank.fold(n)) ? '' : person(n) || BACKW.test(Bank.fold(n)) ? 'no' : '';
 // wpisy bez produktów, których nazwa zawiera dane słowo
 const shHits = w => { const f = Insights.fold(w || '').trim(); return f.length < 2 ? [] : allTx().filter(x => x.shop && !x.rid && !x.it?.length && Insights.fold(Bank.shop(x.shop)).includes(f)); };
@@ -1192,7 +1192,23 @@ function longShop(raw) {
 }
 // „poza planem” zapisane przy wczytaniu wyciągu to brak rozpoznania, a nie Twoja decyzja; decyzja zostawia ślad na wpisie
 const softNo = (c, key) => c === '' && !allTx().some(x => x.u && !x.cat && x.shop && '@' + R.norm(Bank.shop(x.shop)) === key);
+// Alior Business pobrany starszą wersją: ruchy na rachunku VAT zapisały się jako przychód, a ZUS dwa razy
+function bizFix() {
+  if (!S?.settings?.start || ui.dlg) return 0; const eb = q => /^eb/.test(q || ''), MIR = /^(Ident\. ?:|Kwota VAT:|ZUS DRA\b)/i, OBC = /^\W*OBCI\S*ENIE; ?/i, K = o => [o.t, o.d, o.amt].join('|'), seen = new Set(), dup = new Set();
+  for (const o of S.firm.ops) if (eb(o.id) && o.t !== 'inv') { if (seen.has(K(o))) dup.add(o.id); else seen.add(K(o)); }
+  const inc = Object.values(S.inc).flat().filter(x => eb(x.bid) && MIR.test(x.nm)), inv = S.firm.ops.filter(o => o.t === 'inv' && /^Kwota VAT:/i.test(o.no || '')), tx = allTx().filter(x => eb(x.bid) && (OBC.test(x.shop) || MIR.test(x.shop) && !x.rid)), n = dup.size + inc.length + inv.length + tx.length; if (!n) return 0;
+  const out = new Set(inc.map(x => x.bid)), T = new Set(tx.map(x => x.id));
+  edit(s => {
+    for (const m in s.inc) s.inc[m] = s.inc[m].filter(x => !out.has(x.bid));
+    for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => {
+      if (!T.has(x.id)) return true; if (OBC.test(x.shop)) { x.shop = Bank.shop(x.shop.replace(OBC, '').split(';')[0].replace(/\s*\d{4,}$/, '').trim()); return true; }
+      const p = x.shop.match(/Okres: ?(\d\d)M(\d\d).*formularza: ?([A-Z0-9-]+) SP\b/i); if (p) s.firm.ops.push({ id: x.bid, t: /VAT|JPK/i.test(p[3]) ? 'vat' : 'pit', d: x.d, amt: gross(x), per: `20${p[1]}-${p[2]}`, nm: /VAT|JPK/i.test(p[3]) ? 'VAT' : 'Podatek' }); return !(p || /^Kwota VAT:| 47\b/i.test(x.shop));
+    });
+    s.firm.ops = s.firm.ops.filter(o => !dup.has(o.id)); for (const o of s.firm.ops) { const v = o.t === 'inv' && num((o.no || '').match(/^Kwota VAT: ?([\d ]+,\d\d)/i)?.[1]); if (v) { o.vat = v; o.no = ''; delete o.est; } }
+  }, `Poprawiłem ${n} ${plur(n, 'zapis', 'zapisy', 'zapisów')} z Alior Business.`); return n;
+}
 // rozpoznane sklepy układam sam; cofnięte zostawiam w spokoju, tak samo te, dla których masz własną decyzję
+const tidyUp = () => { bizFix(); autoSort(); };
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
@@ -2667,7 +2683,7 @@ async function load(t) {
   const f = t.files[0]; if (!f) return;
   try {
     const j = JSON.parse(await f.text()); if (!j?.settings?.start || !Array.isArray(j.streams) || !idsOk(j)) throw 0;
-    if (!empty) kopSave('przed wczytaniem pliku').catch(() => {}); empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true); setTimeout(autoSort, 8000);
+    if (!empty) kopSave('przed wczytaniem pliku').catch(() => {}); empty = false; edit(s => Object.assign(s, normal(j))); toast('Kopia wczytana.', true); setTimeout(tidyUp, 8000);
   } catch (e) { toast('To nie wygląda na kopię z tej aplikacji.'); }
   t.value = '';
 }
@@ -2690,7 +2706,7 @@ async function boot(d) {
     clearTimeout(timer);
     const raw = {}; q.docs.forEach(x => raw[x.id] = clone(x.data()).v);
     last = raw; lastN++; const first = !ready; if (!recv(raw)) return;
-    empty = !S.settings.start; if (first) { setTimeout(kopAuto, 5000); setTimeout(autoSort, 8000); setTimeout(aiRest, 9000); document.addEventListener('visibilitychange', () => setTimeout(aiRest, 3000)); } if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN?.mail?.back()) (async () => { for (let i = 0; !ai && i < 20; i++) await new Promise(r => setTimeout(r, 200)); A.mail(); })(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
+    empty = !S.settings.start; if (first) { setTimeout(kopAuto, 5000); setTimeout(tidyUp, 8000); setTimeout(aiRest, 9000); document.addEventListener('visibilitychange', () => setTimeout(aiRest, 3000)); } if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN?.mail?.back()) (async () => { for (let i = 0; !ai && i < 20; i++) await new Promise(r => setTimeout(r, 200)); A.mail(); })(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
   }, () => { clearTimeout(timer); msg('Nie udało się wczytać danych.'); });
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
