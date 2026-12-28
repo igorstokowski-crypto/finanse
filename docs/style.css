@@ -422,3 +422,6 @@ main .w2>.wsr>button.pri{background:var(--acc);color:var(--on)}dialog .wact>*{ba
 @media(max-width:600px){main>.zbar{gap:6px}main>.zbar>*{padding:0 11px;white-space:nowrap}main>.zbar .chk{margin-left:auto}.wyd .mnav{margin-bottom:-4px}.wsum.cut{gap:8px;padding:14px 16px!important}.w2 .wsr{margin-bottom:-4px}}
 @media(max-width:359px){dialog .wact svg{display:none}}
 @media(max-width:359px){.wft{flex-wrap:wrap;gap:0}.wft button{padding:0 10px}.wft .chk{padding-right:0;font-size:calc(15px*var(--fs,1))}}
+
+/* paragon: nazwa, waga, cena */
+.rls{display:grid}.rl{display:grid;grid-template-columns:minmax(0,1fr) auto 62px;gap:14px;padding:8px 0;align-items:baseline;border-top:1px solid var(--line)}.rl:first-child{border-top:0}.rl>span:first-child{overflow-wrap:anywhere}main .rl small,.rl small{display:block;margin:0;color:var(--mut)}.rl>span:nth-child(2){color:var(--mut);text-align:right}.rl>span:nth-child(3){text-align:right}.rl.dep{border-top:1px dashed var(--mut);color:var(--mut)}
