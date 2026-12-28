@@ -181,21 +181,20 @@ function draw(id) {
 }
 
 // ---------- widoki ----------
-const VIEWS = { start: 'Start', wydatki: 'Wydatki', zakupy: 'Zakupy', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', zapytaj: 'Zapytaj', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
+const VIEWS = { start: 'Start', wydatki: 'Wydatki', zakupy: 'Zakupy', rozliczenia: 'Rozliczenia', podsumowanie: 'Podsumowanie', plan: 'Plan', budzet: 'Budżet', oplaty: 'Opłaty', skarbonki: 'Skarbonki', firma: 'Firma', majatek: 'Majątek', kredyt: 'Kredyt', emerytura: 'Emerytura', oki: 'OKI', suplementy: 'Suplementy', symulacja: 'Co jeśli', zapytaj: 'Zapytaj', ustawienia: 'Ustawienia', wiecej: 'Więcej' };
 const view = () => { const h = location.hash.slice(1); return VIEWS[h] ? h : VIEWS[S.settings.home] ? S.settings.home : 'start'; };
 // cztery główne ekrany; pokrewne widoki są zakładkami wewnątrz
-const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'zakupy', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['zapytaj', 'firma', 'suplementy', 'ustawienia']] };
+const NAV = { start: ['Start', ['start']], wydatki: ['Wydatki', ['wydatki', 'zakupy', 'rozliczenia', 'podsumowanie']], plan: ['Plan', ['plan', 'budzet', 'oplaty', 'symulacja']], majatek: ['Majątek', ['majatek', 'skarbonki', 'kredyt', 'emerytura', 'oki']], wiecej: ['Więcej', ['zapytaj', 'firma', 'suplementy', 'ustawienia']] };
+// widoki bez własnej zakładki: wchodzisz do nich z ekranu nadrzędnego
+const PAR = { symulacja: 'plan', oki: 'emerytura' };
 const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => (k !== 'zapytaj' || !!FIN) && (k === v || !S.settings.hide.includes(k));
 const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
 Object.assign(ICO, { mail: 'M3 6h18v12H3zM3 7l9 7 9-7', zapytaj: 'M4 5h16v11H11l-5 4v-4H4zM8 10h.01M12 10h.01M16 10h.01', plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
 const SKINS = [["granat", "Granat", "#374870", "#ffb38a", "#2b3a5c"], ["sliwka", "Śliwka", "#534872", "#ffd76e", "#443a5e"], ["morski", "Morski", "#30616c", "#8ff0e0", "#25505a"], ["kawa", "Kawa z mlekiem", "#6a5a50", "#ffd9a8", "#5b4c43"], ["blekit", "Jasny błękit", "#d8e0eb", "#1f4fa8", "#c2cedd"], ["piasek", "Piaskowy", "#e5dccf", "#2f6148", "#d5cab9"], ["szary", "Szary", "#555c68", "#aef0ca", "#484e59"], ["slate", "Niebieskoszary", "#414958", "#a9c4ff", "#343b48"], ["sage", "Szarozielony", "#43524c", "#a8e6c1", "#37443f"], ["noc", "Ciemny", "#1a1b1e", "#9db8ff", "#111214"]], LIGHT = ['blekit', 'piasek'], skinOf = () => SKINS.some(q => q[0] === S.settings.skin) ? S.settings.skin : 'blekit';
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
 function subnav(v) {
-  const g = navOf(v), L = g === 'wiecej' ? [] : NAV[g][1].filter(shown(v)); if (L.length < 2 && g !== 'wydatki') return '';
-  const one = (k, t, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${t}</a>`;
-  if (g !== 'wydatki') return `<nav class="sub" aria-label="${NAV[g][0]}">${L.map(k => one(k, SUBN[k] || VIEWS[k], k === v)).join('')}</nav>`;
-  const on = SUM[ui.sum] ? ui.sum : 'miesiac';
-  return `<nav class="sub" aria-label="Wydatki">${one('wydatki', 'Wpisy', v === 'wydatki')}${L.includes('zakupy') ? one('zakupy', 'Zakupy', v === 'zakupy') : ''}${L.includes('podsumowanie') ? [['miesiac', 'Podsumowanie'], ['oplaty', 'Opłaty']].map(([k, t]) => `<button type="button" data-a="sumtab" data-v="${k}"${v === 'podsumowanie' && on === k ? ' aria-current="page"' : ''}>${t}</button>`).join('') : ''}</nav>`;
+  const g = navOf(v), L = g === 'wiecej' ? [] : NAV[g][1].filter(k => !PAR[k]).filter(shown(PAR[v] || v)); if (L.length < 2) return '';
+  return `<nav class="sub" aria-label="${NAV[g][0]}">${L.map(k => `<a href="#${k}"${k === (PAR[v] || v) ? ' aria-current="page"' : ''}>${SUBN[k] || VIEWS[k]}</a>`).join('')}</nav>`;
 }
 const RANGES = [['24', '2 lata'], ['60', '5 lat'], ['120', '10 lat'], ['all', 'Całość']];
 const cut = a => { const r = ui.range || '60'; return r === 'all' ? a : a.slice(0, +r + 1); };
@@ -245,7 +244,7 @@ const askLab = (q, g) => `${q.co === 'produkty' ? 'Produkty' : 'Wydatki'}${[...q
 
 const V = {
   zakupy() {
-    const on = ZK[ui.zk] ? ui.zk : 'paragony', L = on === 'paragony' && !ui.zp ? receipts() : [];
+    const on = ZK[ui.zk] || ui.zk === 'koszyk' ? ui.zk : ZKO[ui.zk] || 'paragony', L = on === 'paragony' && !ui.zp ? receipts() : [];
     return `<h1>${L.length ? `Zakupy: ${L.length} ${plur(L.length, 'paragon', 'paragony', 'paragonów')}` : 'Zakupy'}</h1>${zkTabs(on)}${ZV[on]()}`;
   },
   zapytaj() {
@@ -292,17 +291,24 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     const rng = ui.pr, q = Insights.fold(ui.wq || ''), cat = ui.wc, t = rng ? okMons(rng).flatMap(k => txs(k)).filter(x => okIn(x.d, rng)) : txs(m), by = L => [...L].sort((a, b) => a[0].d < b[0].d ? 1 : a[0].d > b[0].d ? -1 : 0);
     // szukanie idzie przez wszystkie miesiące, filtr kategorii tylko przez wybrany
     const hits = joinTx(q ? by(Object.keys(S.tx).flatMap(k => txs(k).filter(x => okIn(x.d, rng) && txHit(x, q)).map(x => [x, k]))) : by([...t].reverse().filter(x => cat == null || txCat(x) === cat).map(x => ui.wk ? part(x, ui.wk) : x).filter(Boolean).map(x => [x, x.d.slice(0, 7)])));
-    const [sm, rest] = q || cat != null ? [[], hits] : smallG(hits), days = [...new Set(rest.map(x => x[0].d))], few = !q && cat == null && !ui.txAll, dshow = few ? days.filter((d, i) => i < 3 || rest.filter(x => x[0].d > d).length < 14) : days.slice(0, q ? 60 : rng ? ui.rn || 60 : 99), tot = zl(sum(hits, x => x[0].amt)), w3 = owePanel() + mvPanel() + todoPanel(m, WIDE.matches ? 0 : 3);
+    const [sm, rest] = q || cat != null ? [[], hits] : smallG(hits), days = [...new Set(rest.map(x => x[0].d))], few = !q && cat == null && !ui.txAll, dshow = few ? days.filter((d, i) => i < 3 || rest.filter(x => x[0].d > d).length < 14) : days.slice(0, q ? 60 : rng ? ui.rn || 60 : 99), tot = zl(sum(hits, x => x[0].amt));
     return `${rng ? `<div class="mnav rng"><h1>${okBtn('pr')}</h1>${act('okset', 'Wróć do miesiąca', { 'data-f': 'pr', 'data-k': '' }, 'gh')}</div>${rng.n ? `<p class="mut rsp">${okSpan(rng)}</p>` : ''}` : monthNav(m, lo, M.add(now, 1), 1)}
-    <div class="wyd"><div class="w1">${WIDE.matches ? chkLine() : ''}${rng ? rangePanel(rng) : spendPanel(m)}${WIDE.matches ? `<div class="row wact">${wAdd()}</div>` : ''}${rcWait()}${WIDE.matches ? w3 : ''}</div>
+    <div class="wyd"><div class="w1">${WIDE.matches ? chkLine() : ''}${rng ? rangePanel(rng) : spendPanel(m)}${WIDE.matches ? `<div class="row wact">${wAdd()}</div>` : ''}${rcWait()}</div>
     <section class="w2"><div class="wsr"><input id="wq" type="search" data-ui="wq" data-live="1" value="${esc(ui.wq || '')}" placeholder="Szukaj sklepu, produktu albo kwoty" aria-label="Szukaj w wydatkach">${WIDE.matches ? '' : act('tx', ico('plus'), { 'aria-label': 'Dodaj wydatek' }, 'pri ic')}</div>
       ${q ? `<p class="mut" role="status">${hits.length ? `${hits.length} ${plur(hits.length, 'wydatek', 'wydatki', 'wydatków')} ${rng ? 'z wybranego okresu' : 'ze wszystkich miesięcy'}, razem ${tot}` : 'Nic nie pasuje.'}</p>` : cat != null ? `<div class="row sp wfil"><span><b>${esc(ui.wk || (cat === '' ? 'Poza planem' : catName(cat)))}</b>, ${hits.length} ${ui.wk ? plur(hits.length, 'zakup', 'zakupy', 'zakupów') : plur(hits.length, 'wydatek', 'wydatki', 'wydatków')}, ${tot}</span>${act('wall', 'Pokaż wszystko')}</div>` : ''}
-      ${days.length || sm.length ? `<div class="txs">${smallRows(sm)}${byDay(rest, dshow, q, TAB.matches)}</div>${days.length > dshow.length && !q && !few ? `<div>${act('rmore', 'Pokaż starsze')}</div>` : ''}${days.length > dshow.length && !q && few || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż ${rng ? 'cały okres' : 'cały miesiąc'} (${hits.length})`)}</div>` : ''}` : q || cat != null ? '' : `<p class="mut">Nic nie zapisane w tym ${rng ? 'okresie' : 'miesiącu'}.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section>
-    ${WIDE.matches ? '' : `<div class="rows">${w3}</div>`}</div>`;
+      ${days.length || sm.length ? `<div class="txs">${smallRows(sm)}${byDay(rest, dshow, q, TAB.matches)}</div>${days.length > dshow.length && !q && !few ? `<div>${act('rmore', 'Pokaż starsze')}</div>` : ''}${days.length > dshow.length && !q && few || ui.txAll && days.length > 3 ? `<div>${act('txall', ui.txAll ? 'Pokaż mniej' : `Pokaż ${rng ? 'cały okres' : 'cały miesiąc'} (${hits.length})`)}</div>` : ''}` : q || cat != null ? '' : `<p class="mut">Nic nie zapisane w tym ${rng ? 'okresie' : 'miesiącu'}.</p><div>${act('tx', 'Dodaj wydatek', { 'data-m': m })}</div>`}</section></div>`;
   },
 
   podsumowanie(c) {
-    return SUM[SUM[ui.sum] ? ui.sum : 'miesiac'](c, '');
+    return SUM.miesiac(c, '');
+  },
+
+  oplaty(c) { return SUM.oplaty(c, ''); },
+
+  // pieniądze, które nie są wydatkiem: zwroty, znajomi, przelewy z bliskimi i gotówka
+  rozliczenia() {
+    const a = `<section class="panel zwv"><h2>Zwroty</h2>${zwrBody()}</section>`, b = owePanel() + mvPanel();
+    return `<h1>Rozliczenia</h1>${b && WIDE.matches ? `<div class="two">${a}<div class="rows">${b}</div></div>` : a + b}`;
   },
 
   plan(c) {
@@ -315,7 +321,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
       : `<div class="list">${rows.map((r, i) => `<button type="button" class="li pml${low(r) ? ' low' : ''}" data-a="month" data-v="${r.m}"><span>${mm(r, i)}<small>wpływy ${n0(r.in)}, wydatki ${n0(r.out + r.ret)}</small></span><span class="r nw"><b class="${r.net < 0 ? 'bad' : ''}">${sg(r.net)} zł</b><small>saldo ${n0(r.bal)}</small></span></button>`).join('')}</div>`;
     const grid = () => `<div class="scroll"><table class="grid"><thead><tr><th class="name">Pozycja</th>${rows.map(r => `<th>${MS[M.mon(r.m) - 1]}</th>`).join('')}<th>Rok</th></tr></thead><tbody>${S.groups.map(g => { const its = c.items.filter(i => i.grp === g.id && (i.part !== 'buy' || rows.some(r => r.v[i.id]))); return its.length ? `<tr class="g"><td class="name">${esc(g.name)}</td><td colspan="${rows.length + 1}"></td></tr>` + its.map(i => `<tr><td class="name" title="${esc(i.name)}">${esc(i.name)}</td>${rows.map(r => i.edit ? `<td>${cell(i, r)}</td>` : `<td class="ro">${r.v[i.id] ? n0(r.v[i.id]) : ''}</td>`).join('')}<td class="ro">${n0(sum(rows, r => r.v[i.id]))}</td></tr>`).join('') : ''; }).join('')}<tr class="t"><td class="name">Zostaje</td>${rows.map(r => `<td class="${r.net < 0 ? 'bad' : ''}">${n0(r.net)}</td>`).join('')}<td>${n0(t('net'))}</td></tr><tr class="t"><td class="name">Saldo</td>${rows.map(r => `<td>${n0(r.bal)}</td>`).join('')}<td></td></tr></tbody></table></div>`;
     const modes = seg('mode', [['mies', 'Miesiące'], ['siatka', 'Siatka']], ui.mode);
-    if (ui.mode === 'siatka') return `<div class="head"><h1>${name(y)}</h1><div class="row">${nav}${modes}</div></div><label class="sw"><input type="checkbox" id="fwd" data-ui="fwd"${ui.fwd ? ' checked' : ''}>Zmiana działa też na wszystkie następne miesiące</label>
+    if (ui.mode === 'siatka') return `<div class="head"><h1>${name(y)}</h1><div class="row">${nav}${modes}${simBtn()}</div></div><label class="sw"><input type="checkbox" id="fwd" data-ui="fwd"${ui.fwd ? ' checked' : ''}>Zmiana działa też na wszystkie następne miesiące</label>
     <section class="panel">${grid()}</section><p class="sm mut">Podświetlona kwota to wpis tylko na ten miesiąc. Wyczyść pole, żeby wróciła reguła z Budżetu.</p>`;
     const net = t('net'), mx = Math.max(1, t('in'), t('out')), mi = rows.reduce((a, r) => r.bal < a.bal ? r : a), e = rows.at(-1);
     // jeden duży zakup potrafi zasłonić zwykłe miesiące, więc nazywam go wprost
@@ -325,7 +331,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     const det = r => { const G = S.groups.map(g => [g, c.items.filter(i => i.grp === g.id && Math.abs(r.v[i.id] || 0) > .004).sort((a, b) => r.v[b.id] - r.v[a.id])]).filter(q => q[1].length); return `<section class="panel pdt"><div class="head"><h2>${cap(mn(r.m))}</h2>${act('month', 'Zmień kwoty', { 'data-v': r.m }, 'pri')}</div>
       <div class="pfig"><div><span>Zostaje</span><b class="nw${r.net < 0 ? ' bad' : ''}">${sg(r.net)}</b></div><div><span>Saldo</span><b class="nw">${n0(r.bal)}</b></div>${r.diff != null ? `<div><span>Faktycznie</span><b class="nw${r.diff < 0 ? ' bad' : ''}">${sg(r.diff)}</b></div>` : ''}</div>
       ${G.map(([g, L]) => `<div><div class="row sp gh1"><b>${esc(g.name)}</b><b class="nw">${n0(sum(L, i => r.v[i.id]))}</b></div>${L.map(i => `<div class="row sp"><span>${esc(i.name)}${i.x?.ov?.[r.m] != null ? '<small class="mut"> tylko ten miesiąc</small>' : ''}</span><span class="nw">${n0(r.v[i.id])}</span></div>`).join('')}</div>`).join('') || '<p class="mut">W tym miesiącu nic nie ma w planie.</p>'}</section>`; };
-    return `<div class="head"><h1>${name(y)}</h1><div class="row">${nav}${modes}</div></div>
+    return `<div class="head"><h1>${name(y)}</h1><div class="row">${nav}${modes}${simBtn()}</div></div>
     ${W ? `<div class="wyd plw"><div class="w2">${hero}${bigPanel(c)}<section class="panel">${list()}</section></div><div class="w1">${cur ? det(cur) : ''}</div></div>` : `${hero}${bigPanel(c)}<section class="panel pmo">${list()}</section>`}`;
   },
 
@@ -426,7 +432,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     <section class="panel"><h2>Limity w tym roku</h2><div class="bars">${pr('ikze')}${pr('ike')}</div><label class="sw">${sw('settings.ikzeFirm', 'Wyższy limit IKZE')}Prowadzę firmę: limit IKZE wyższy o połowę</label>${S.streams.some(x => x.lim) ? `<div class="row">${S.streams.filter(x => x.lim).map(x => act('stream', 'Wpłaty ' + esc(x.name), { 'data-v': x.id })).join('')}</div>` : ''}</section>
     <section class="panel">${chart('emer', { label: 'Stan kont emerytalnych', xs: c.rows.map(r => r.m), series: [{ name: 'na kontach', v: c.rows.map(r => r.retBal), c: 'var(--acc)', area: true }] })}</section>
     <section class="panel"><h2>Rok po roku</h2><table class="yr"><thead><tr><th>Rok</th><th>IKZE</th><th>IKE</th><th>Na kontach</th></tr></thead><tbody>${YS.map(q => `<tr><td>${q}</td>${paid(q, 'ikze')}${paid(q, 'ike')}<td><b>${n0(dec(q))}</b></td></tr>`).join('')}</tbody></table>${ys.length > 5 ? `<div>${act('retall', ui.retall ? 'Zwiń' : `Pokaż wszystkie lata (${ys.length})`, { 'aria-expanded': String(!!ui.retall) })}</div>` : ''}</section>
-    ${fold('rl', 'Limity na kolejne lata', 'Wpisz, gdy je ogłoszą', () => `<p class="mut">Szary limit jest przepisany z poprzedniego roku.${S.settings.ikzeFirm ? ' Przy IKZE wpisuj limit podstawowy, połowę doliczam sam.' : ''}</p><table class="yr"><thead><tr><th>Rok</th><th>IKZE</th><th>IKE</th></tr></thead><tbody>${ys.map(q => `<tr><td>${q}</td>${lim(q, 'ikze')}${lim(q, 'ike')}</tr>`).join('')}</tbody></table>`)}`;
+    ${fold('rl', 'Limity na kolejne lata', 'Wpisz, gdy je ogłoszą', () => `<p class="mut">Szary limit jest przepisany z poprzedniego roku.${S.settings.ikzeFirm ? ' Przy IKZE wpisuj limit podstawowy, połowę doliczam sam.' : ''}</p><table class="yr"><thead><tr><th>Rok</th><th>IKZE</th><th>IKE</th></tr></thead><tbody>${ys.map(q => `<tr><td>${q}</td>${lim(q, 'ikze')}${lim(q, 'ike')}</tr>`).join('')}</tbody></table>`)}${S.settings.hide.includes('oki') ? '' : `<section class="panel"><div class="row sp"><span><b>OKI, konto bez podatku Belki</b><small class="mut" style="display:block">${c.oki ? 'masz tam ' + zl(c.oki) : 'sprawdź, czy Ci się opłaci'}</small></span>${act('go', 'Otwórz', { 'data-v': 'oki' })}</div></section>`}`;
   },
 
   suplementy(c) {
@@ -512,6 +518,7 @@ const WIDE = matchMedia('(min-width:1000px)'), TAB = matchMedia('(min-width:1240
 // ---------- wybrany okres: { a, b, n } albo nic, czyli jeden miesiąc (Wpisy) lub cały czas (Zakupy) ----------
 const OKP = () => { const t = today(), y = t.slice(0, 4), back = n => ({ a: M.add(t, 1 - n) + '-01', b: iso(), n: `Ostatnie ${n} ${n < 5 ? 'miesiące' : 'miesięcy'}` }), lo = Object.keys(S.tx).filter(m => txs(m).length).sort()[0] || t, yr = v => ({ a: v + '-01-01', b: String(v) === y ? iso() : v + '-12-31', n: 'Rok ' + v }); return { m3: back(3), m6: back(6), m12: back(12), y: yr(y), ...(lo.slice(0, 4) < y ? { y1: yr(+y - 1) } : {}), all: { a: lo + '-01', b: iso(), n: 'Cały czas' } }; };
 const okIn = (d, r) => !r || d >= r.a && d <= r.b, okSpan = r => `${dg(r.a)}${r.a.slice(0, 4) !== r.b.slice(0, 4) ? ' ' + r.a.slice(0, 4) : ''} – ${dg(r.b)} ${r.b.slice(0, 4)}`, okLab = r => r ? r.n || okSpan(r) : 'Cały czas', okBtn = f => act('okres', esc(okLab(ui[f])), { 'data-f': f, 'aria-label': 'Okres: ' + okLab(ui[f]) }, 'okb');
+const simBtn = () => S.settings.hide.includes('symulacja') ? '' : act('go', 'Co jeśli', { 'data-v': 'symulacja' }, 'gh');
 const okMons = r => { const L = []; for (let m = r.a.slice(0, 7); m <= r.b.slice(0, 7); m = M.add(m, 1)) L.push(m); return L; };
 // w wielu miesiącach nie ma jednego planu, więc pokazuję sumy, średnią i miesiące obok siebie
 function rangePanel(r) {
@@ -914,8 +921,8 @@ function giftPanel() {
   if (!L.length) return ''; L.sort((a, b) => a.d < b.d ? 1 : -1); const by = {}; for (const q of L) (by[q.w] ||= []).push(q);
   return `<section class="panel"><div class="head"><h2>Prezenty</h2><span class="mut nw">w ${y}: <b>${zl(sum(L.filter(q => q.d.startsWith(y)), q => q.a))}</b></span></div>${Object.entries(by).map(([w, G]) => `<div><div class="row sp gh1"><b>${esc(w === '1' ? 'Bez imienia' : w)}</b><b class="nw">${zl(sum(G, q => q.a))}</b></div>${G.map(q => `<div class="row sp"><button type="button" class="ln" data-a="propen" data-k="${esc(q.k)}">${esc(q.n)}</button><span class="nw">${nf2.format(q.a)}</span></div>`).join('')}</div>`).join('')}</section>`;
 }
-const zkTabs = on => { const b = L => L.map(k => act('zk', ZK[k], { 'data-v': k, 'aria-pressed': String(k === on) })).join(''), A1 = ['paragony', 'produkty', 'lista'], A2 = Object.keys(ZK).filter(k => !A1.includes(k)), op = ui.zkm || A2.includes(on); return WIDE.matches ? `<div class="chips">${b(Object.keys(ZK))}</div>` : `<div class="chips zkt">${b(A1)}${act('zkm', op ? 'Mniej ▴' : 'Więcej ▾', { 'aria-expanded': String(!!op), disabled: A2.includes(on) })}${op ? b(A2) : ''}</div>`; };
-const ZK = { paragony: 'Paragony', produkty: 'Produkty', koszyk: 'Gdzie taniej', lista: 'Lista', ubrania: 'Ubrania', gwarancje: 'Sprzęt i prezenty' };
+const zkTabs = on => `<div class="chips zkt">${Object.keys(ZK).map(k => act('zk', ZK[k], { 'data-v': k, 'aria-pressed': String(k === (ZKO[on] || on)) })).join('')}</div>${/^(produkty|koszyk)$/.test(on) ? seg('zk', [['produkty', 'Co kupujesz'], ['koszyk', 'Gdzie taniej']], on) : ''}`;
+const ZK = { paragony: 'Paragony', produkty: 'Produkty', lista: 'Lista', rzeczy: 'Moje rzeczy' }, ZKO = { koszyk: 'produkty', ubrania: 'rzeczy', gwarancje: 'rzeczy' };
 const bName = g => { if (!Slownik.type(g.n)) return cap([g.t, g.m].filter(Boolean).join(' ')); const m = Slownik.read(g.n).m, [h, ...x] = Slownik.label(g.n).split(', '); return [g.m || !m ? h : h.replace(' ' + m, ''), ...x.filter(z => !/^\d[\d,]* (g|kg|ml|l|szt\.)$/.test(z))].join(' ').replace(/ (klinek|kostka|plastry|śwież\S+|UHT|wysokobiałkow\S+|ściółkow\S+|rosołow\S+|saszetka|krojon\S+)(?= |$)/g, ''); }
 // koszyk w dwóch sklepach: wybranych w „Gdzie taniej”, a bez wyboru w tych, w których zostaje najwięcej
 const BC = {};
@@ -1033,7 +1040,7 @@ const ZV = {
     ${any ? `<p class="mut">Porównuję sklepy ${esc(B.a)} i ${esc(B.b)} po cenach z Twoich paragonów. Bez dopisku: nie ma różnicy albo za mało zakupów.</p>` : ''}
     <p class="sm mut">${G.length ? 'Podpowiadam rzeczy, które kupujesz regularnie i których termin właśnie wypada. ✕ odkłada produkt do następnego razu.' : 'Gdy kupisz coś w trzech różnych dniach, zacznę podpowiadać, kiedy pewnie znów się przyda.'}</p></section>`;
   },
-  ubrania: () => wearPanel(),
+  rzeczy() { const a = ZV.gwarancje(), b = wearPanel(); return WIDE.matches && b ? `<div class="two"><div class="rows">${a}</div><div class="rows">${b}</div></div>` : a + b; },
   gwarancje() {
     const now = iso(), L = [...S.gwar].sort((a, b) => (gwEnd(a) || '9') < (gwEnd(b) || '9') ? -1 : 1), live = g => { const e = [gwEnd(g), gwRet(g)].filter(Boolean); return !e.length || e.some(d => d >= now); }, one = g => { const e = gwEnd(g), z = gwRet(g); return `<button type="button" class="li item" data-a="dlg" data-v="gwar" data-i="${esc(g.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(g.n)}<small>${esc([g.shop, g.d ? `${dg(g.d)} ${g.d.slice(0, 4)}` : '', g.foto ? 'zdjęcie' : ''].filter(Boolean).join(', '))}</small></span><span class="r">${z && z >= now ? `<small class="${daysTo(z) < 4 ? 'bad' : ''}">zwrot: ${until(z)}</small>` : ''}<small>${e ? e >= now ? `do ${dg(e)} ${e.slice(0, 4)}` : 'po gwarancji' : 'bez terminu'}</small></span></button>`; }, A1 = L.filter(live), Z = L.filter(g => !live(g));
     return `${techPanel()}<section class="panel"><div class="head"><h2>Gwarancje</h2>${act('gwadd', 'Dodaj')}</div>${A1.length ? `<div class="list">${A1.map(one).join('')}</div>` : '<p class="mut">Dodaj sprzęt, buty czy meble. Przypomnę w „Do zrobienia”, gdy kończy się czas na zwrot albo gwarancja.</p>'}${Z.length ? `<h3>Po terminie</h3><div class="list">${Z.map(one).join('')}</div>` : ''}</section>${giftPanel()}`;
@@ -1130,8 +1137,17 @@ function zSumUp() {
   const L = zGrps(), W = L.filter(g => g.z?.w), wk = new Set(W.map(g => g.k)), H = zMan().filter(r => !r.k || !wk.has(r.k)), y = iso().slice(0, 4), R1 = L.filter(g => g.zw > .005 && g.d.startsWith(y)); return { W, H, y, R1, n: W.length + H.length, a: R.r2(sum(W, g => g.z.w) + sum(H, r => +r.amt || 0)) };
 }
 // zamrożone zakupy z datą, do której musisz zdecydować
+function zwrBody() {
+    const L = receipts(), { W, H, y, R1, n, a } = zSumUp(L), old = zOld(zGrps()), all = ui.zall;
+    return `${n ? `<p>Zamrożone i do odebrania: <b class="nw">${zl(a)}</b>.</p>` : '<p class="mut">Na nic nie czekasz.</p>'}
+    <div class="row">${act('zrp', 'Oddaję zakup', {}, W.length + H.length ? '' : 'pri')}</div>
+    ${old.length > 1 ? `<div class="note"><span><b>${old.length} ${plur(old.length, 'zwrot ma', 'zwroty mają', 'zwrotów ma')} ponad 2 miesiące</b>, razem ${zl(sum(old, g => g.z.w))}. Sklep nie podał, czy oddał pieniądze.</span>${act('zwold', 'Wszystkie wróciły', {}, 'pri')}</div>` : ''}
+    ${W.length ? `<section class="f"><h3>Z zakupów</h3><div class="list">${(all ? W : W.slice(0, 5)).map(g => `<div class="li zli"><button type="button" class="ln" data-a="zwopen" data-k="${esc(g.k)}"><span class="nt">${esc(g.it.filter(l => l.a > 0 && !EXTRA.test(l.n)).sort((p, q) => (Math.abs(q.a - g.z.w) < .005) - (Math.abs(p.a - g.z.w) < .005) || q.a - p.a)[0]?.n || g.shop)}</span><small class="mut">${esc(g.shop)}, ${dg(g.d)}${(q => q ? `, Twój wpis „${esc(q.name)}”` : '')(zRec(g.k))}${g.z.t ? `, do ${dg(g.z.t)}, ${dlSay(daysTo(g.z.t))}` : ', czekasz na pieniądze'}</small></button><b class="nw">${nf2.format(g.z.w)}</b><div class="row zdc">${act('zwkeep', 'Zostaje', { 'data-k': g.k }, 'gh')}${g.z.t ? act('zwsent', 'Odesłane', { 'data-k': g.k }) : act('zwgot', 'Przyszło', { 'data-k': g.k })}</div></div>`).join('')}</div>${W.length > 5 ? `<div>${act('zwmore', all ? 'Pokaż mniej' : `Pokaż wszystkie (${W.length})`, {}, 'gh')}</div>` : ''}</section>` : ''}
+    <section class="f"><div class="row sp"><h3>Wpisane ręcznie</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': 'Zwroty' }, 'gh')}</div>${H.length ? `<div class="list">${H.map(r => { const p = `receivables.#${r.id}`, t = zHint(r); return `<div class="li zman">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Wróciło', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}${t}</div>`; }).join('')}</div><p class="sm mut">Te liczę do majątku. Po połączeniu zakup przestanie być wydatkiem, więc nie policzę go dwa razy.</p>` : '<p class="mut">Tu dopiszesz zwrot, którego nie ma w zakupach.</p>'}</section>
+    ${R1.length ? `<p class="mut">Z zakupów w ${y} roku oddali Ci już ${zl(sum(R1, g => g.zw))}, ${R1.length} ${plur(R1.length, 'zwrot', 'zwroty', 'zwrotów')}.</p>` : ''}`;
+}
 // stałe wejście do zwrotów na górze Wydatków
-const zRow1 = fz => { const z = zSumUp(); return `<button type="button" class="frz" data-a="dlg" data-v="zwr"><span><b>Zwroty</b><small>${z.n ? `czeka ${z.n} ${plur(z.n, 'zwrot', 'zwroty', 'zwrotów')}${fz ? `, zamrożone na zwroty z tego miesiąca ${zl(fz)}` : ''}` : 'oddajesz coś? Dodaj tutaj'}</small></span><b class="nw">${z.n ? zl(z.a) : ''} ›</b></button>`; };
+const zRow1 = fz => { const z = zSumUp(); return !z.n ? '' : `<button type="button" class="frz" data-a="go" data-v="rozliczenia"><span><b>Zwroty</b><small>${`czeka ${z.n} ${plur(z.n, 'zwrot', 'zwroty', 'zwrotów')}${fz ? `, zamrożone na zwroty z tego miesiąca ${zl(fz)}` : ''}`}</small></span><b class="nw">${zl(z.a)} ›</b></button>`; };
 // ostatnie większe zakupy, które da się oddać
 const retL = () => { const G = {}; for (const m of [0, 1, 2].map(i => M.add(today(), -i))) for (const x of txs(m)) if (!Bank.food(x.shop || '') && (x.shop || x.it?.length) && !/^(op[łl]aty bankowe|podatek)/i.test(x.shop || '') && plG(x) !== 'Restauracje i bary') G[gKey(x)] = 1; return Object.keys(G).map(zGroup).filter(g => g.d >= addD(iso(), -60) && g.d <= iso() && g.sum >= 40 && !g.z?.w && g.zw < g.sum - .01).sort((a, b) => a.d < b.d ? 1 : -1); };
 const frozL = () => zGrps().filter(g => g.z?.w && g.z.t).map(g => ({ ...g, left: daysTo(g.z.t) })).sort((a, b) => a.left - b.left);
@@ -1156,7 +1172,7 @@ const chkN = L => sum(L, q => q[1].split('class="ib"').length - 1);
 const chkBtn = (t = 'Do sprawdzenia') => { const n = chkN(chkAll()); return n ? act('dlg', `${t}<i class="cnt">${n}</i>`, { 'data-v': 'spr', 'aria-label': `Do sprawdzenia: ${n}` }, 'chk') : ''; };
 const chkLine = () => { const L = chkAll(), n = chkN(L); return n ? `<button type="button" class="chkl" data-a="dlg" data-v="spr"><span><b>Do sprawdzenia</b><small>${L.map(q => q[0].toLowerCase()).join(', ')}</small></span><i class="cnt">${n}</i></button>` : ''; };
 const wAdd = () => rcBtns('', 'cam') + bkBtn('', 'up') + (FIN?.mail?.can() ? act('mail', ico('mail') + 'Gmail') : '');
-const zHome = () => { const b = ui.zb; ui.zb = 0; return b ? { t: 'zwr' } : null; };
+const zHome = () => { const b = ui.zb; ui.zb = 0; return b && view() !== 'rozliczenia' ? { t: 'zwr' } : null; };
 const sprHome = () => { const b = ui.sprb; ui.sprb = 0; return b && chkAll().length ? { t: 'spr' } : null; };
 const owing = () => Object.keys(S.tx).flatMap(m => txs(m).filter(x => owed(x) > 0).map(x => ({ x, m }))).sort((a, b) => a.x.d < b.x.d ? 1 : -1);
 const txName = x => shn(x.shop) || x.note || catName(x.cat);
@@ -1975,15 +1991,7 @@ const D = {
     <div class="list">${L.map((o, i) => `<div class="li spr"><label class="sw"><input type="checkbox" data-a="spon" data-v="${i}" id="sp-on${i}"${on(o) ? ' checked' : ''}>${esc(o.n)}</label><input class="n" id="sp-a${i}" data-spa="${esc(o.n)}" inputmode="decimal" autocomplete="off" value="${esc(v(o))}" aria-label="Kwota na miesiąc: ${esc(o.n)}"${on(o) ? '' : ' disabled'}></div>`).join('')}</div>
     <p>Razem <b class="nw">${zl(T)}</b> na miesiąc.</p><p class="mut">${up >= 1 ? `W planie na przyszły miesiąc „${esc(W)}” ma ${zl(have)}, więc wydatki w planie wzrosną o ${zl(up)}. Te pieniądze i tak wydajesz, tylko plan ich nie widział.` : `Tyle samo odejmę od „${esc(W)}”, więc cały plan się nie zmieni.`}</p>${oz ? `<section class="f"><h3>${esc(oz.name)}</h3>${F('Płatność w aptece od tej kwoty zapisuj jako ' + oz.name, `<input class="n" id="sp-oz" data-spa="oz" inputmode="decimal" autocomplete="off" value="${esc(q.oz ?? ozMin())}">`)}</section>` : ''}<div class="row">${act('splgo', n ? `Utwórz ${n} ${plur(n, 'budżet', 'budżety', 'budżetów')}` : 'Zaznacz coś', { disabled: !n }, 'pri')}</div>`;
   },
-  zwr() {
-    const L = receipts(), { W, H, y, R1, n, a } = zSumUp(L), old = zOld(zGrps()), all = ui.zall;
-    return `${dh('Zwroty')}${n ? `<p>Zamrożone i do odebrania: <b class="nw">${zl(a)}</b>.</p>` : '<p class="mut">Na nic nie czekasz.</p>'}
-    <div class="row">${act('zrp', 'Oddaję zakup', {}, W.length + H.length ? '' : 'pri')}</div>
-    ${old.length > 1 ? `<div class="note"><span><b>${old.length} ${plur(old.length, 'zwrot ma', 'zwroty mają', 'zwrotów ma')} ponad 2 miesiące</b>, razem ${zl(sum(old, g => g.z.w))}. Sklep nie podał, czy oddał pieniądze.</span>${act('zwold', 'Wszystkie wróciły', {}, 'pri')}</div>` : ''}
-    ${W.length ? `<section class="f"><h3>Z zakupów</h3><div class="list">${(all ? W : W.slice(0, 5)).map(g => `<div class="li zli"><button type="button" class="ln" data-a="zwopen" data-k="${esc(g.k)}"><span class="nt">${esc(g.it.filter(l => l.a > 0 && !EXTRA.test(l.n)).sort((p, q) => (Math.abs(q.a - g.z.w) < .005) - (Math.abs(p.a - g.z.w) < .005) || q.a - p.a)[0]?.n || g.shop)}</span><small class="mut">${esc(g.shop)}, ${dg(g.d)}${(q => q ? `, Twój wpis „${esc(q.name)}”` : '')(zRec(g.k))}${g.z.t ? `, do ${dg(g.z.t)}, ${dlSay(daysTo(g.z.t))}` : ', czekasz na pieniądze'}</small></button><b class="nw">${nf2.format(g.z.w)}</b><div class="row zdc">${act('zwkeep', 'Zostaje', { 'data-k': g.k }, 'gh')}${g.z.t ? act('zwsent', 'Odesłane', { 'data-k': g.k }) : act('zwgot', 'Przyszło', { 'data-k': g.k })}</div></div>`).join('')}</div>${W.length > 5 ? `<div>${act('zwmore', all ? 'Pokaż mniej' : `Pokaż wszystkie (${W.length})`, {}, 'gh')}</div>` : ''}</section>` : ''}
-    <section class="f"><div class="row sp"><h3>Wpisane ręcznie</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': 'Zwroty' }, 'gh')}</div>${H.length ? `<div class="list">${H.map(r => { const p = `receivables.#${r.id}`, t = zHint(r); return `<div class="li zman">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Wróciło', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}${t}</div>`; }).join('')}</div><p class="sm mut">Te liczę do majątku. Po połączeniu zakup przestanie być wydatkiem, więc nie policzę go dwa razy.</p>` : '<p class="mut">Tu dopiszesz zwrot, którego nie ma w zakupach.</p>'}</section>
-    ${R1.length ? `<p class="mut">Z zakupów w ${y} roku oddali Ci już ${zl(sum(R1, g => g.zw))}, ${R1.length} ${plur(R1.length, 'zwrot', 'zwroty', 'zwrotów')}.</p>` : ''}`;
-  },
+  zwr() { return dh('Zwroty') + zwrBody(); },
   zrp() {
     const q = Insights.fold(ui.zrq || '').trim(), L = retL().filter(g => !q || Insights.fold([shn(g.shop), g.shop, ...g.it.map(l => l.n)].join(' ')).includes(q)), n = ui.zrm ? 200 : 15;
     return `${dh('Co oddajesz?')}<input id="zrq" type="search" data-ui="zrq" data-live="1" value="${esc(ui.zrq || '')}" placeholder="Szukaj sklepu albo rzeczy" aria-label="Szukaj zakupu">${L.length ? `<div class="list">${L.slice(0, n).map(g => `<button type="button" class="li zli" data-a="zwopen" data-k="${esc(g.k)}"><span><b>${esc(shn(g.shop) || 'Zakup')}</b><small class="mut" style="display:block">${esc([dg(g.d), zTop(g)].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(g.sum)}</b></button>`).join('')}</div>${L.length > n ? `<div>${act('zrm', `Pokaż więcej (${L.length - n})`, {}, 'gh')}</div>` : ''}` : '<p>Nie ma takiego zakupu z ostatnich 60 dni.</p>'}`;
@@ -2335,7 +2343,7 @@ const A = {
   rcagain: d => { const q = ui.rc.find(z => z.id === d.v); q.st = RF[d.v] ? 'wait' : 'err'; if (!RF[d.v]) q.msg = 'Strona się odświeżyła. Wybierz plik jeszcze raz.'; render(); rcRead(); },
   txall: () => { ui.txAll = !ui.txAll; render(); },
   mjed: () => { ui.ed = !ui.ed; render(); },
-  zk: d => { ui.zk = d.v; ui.zkm = false; render(); scrollTo(0, 0); }, zkm: () => { ui.zkm = !ui.zkm; render(); },
+  zk: d => { ui.zk = d.v; render(); scrollTo(0, 0); },
   zpay: d => { ui.zpay = d.v; ui.zo = null; render(); },
   zo: d => { ui.zo = ui.zo === d.v ? null : d.v; render(); },
   zmore: () => { ui.zn = (ui.zn || 60) + 100; render(); },
@@ -2361,11 +2369,11 @@ const A = {
     edit(s => s.gwar.push({ id, n: one?.n || (g ? 'Zakup: ' + g.shop : 'Nowa rzecz'), shop: g?.shop || '', d: g?.d || iso(), amt: R.r2(one?.a ?? g?.sum ?? 0), mies: 24, dni: 0, note: '', ...(g ? { k: g.k } : {}) })); open({ t: 'gwar', id });
   },
   gwdel: d => { ui.dlg = null; edit(s => { s.gwar = s.gwar.filter(q => q.id !== d.v); }, 'Usunięte.'); if (FIN) setTimeout(() => { if (!S.gwar.some(q => q.id === d.v)) FIN.photo.del(d.v); }, 60000); }, // minuta na „Cofnij”
-  sumtab: d => { ui.sum = d.v; if (view() === 'podsumowanie') render(); else A.go({ v: 'podsumowanie' }); },
+  sumtab: d => A.go({ v: d.v === 'oplaty' ? 'oplaty' : 'podsumowanie' }),
   help: () => { help = !help; try { localStorage.setItem('fin-help', help ? '1' : ''); } catch (e) { } render(); },
   spall: () => { ui.spAll = !ui.spAll; render(); }, tdall: () => { ui.tdAll = !ui.tdAll; render(); },
   nextm: d => { ui.pr = null, ui.wm = d.v; A.go({ v: 'wydatki' }); },
-  sumgo: d => { ui.sum = d.v ? 'miesiac' : 'oplaty'; if (d.v) ui.pr = null, ui.wm = d.v; A.go({ v: 'podsumowanie' }); },
+  sumgo: d => { if (d.v) ui.pr = null, ui.wm = d.v; A.go({ v: d.v ? 'podsumowanie' : 'oplaty' }); },
   prow: d => { ui.prow = ui.prow === d.v ? null : d.v; ui.phis = false; render(); },
   suboff: d => edit(s => { s.subs.push({ id: uid(), key: d.v, off: true }); }, 'Ukryte.'),
   subshow: () => edit(s => { s.subs = s.subs.filter(q => !q.off); }),
@@ -2509,7 +2517,7 @@ const A = {
     if (FIN && ai && ready1.some(q => q.lines.some(tidyL))) setTimeout(() => A.tidy({}), 400); else if (FIN && ai && prodTodo().length) setTimeout(() => A.sorts({ auto: 1 }), 400);
   },
   wm: d => { ui.pr = null, ui.wm = d.v; ui.wc = ui.wk = null; render(); }, kmn: d => { ui.kmn = +d.v; render(); },
-  kmopen: () => { ui.sum = 'miesiac'; A.go({ v: 'podsumowanie' }); setTimeout(() => $('kmonths')?.scrollIntoView({ block: 'start' }), 80); },
+  kmopen: () => { A.go({ v: 'podsumowanie' }); setTimeout(() => $('kmonths')?.scrollIntoView({ block: 'start' }), 80); },
   kmgo: d => { ui.pr = null, ui.wm = d.m; ui.wc = d.c; ui.wk = d.g || null; ui.wq = ''; ui.txAll = true; A.go({ v: 'wydatki' }); if (!WIDE.matches) setTimeout(() => document.querySelector('.w2')?.scrollIntoView({ block: 'start' }), 80); },
   wall: () => { ui.wc = ui.wk = null; render(); }, wopen: () => { ui.wo = !ui.wo; render(); },
   wcat: d => { ui.wc = ui.wc === d.v && !ui.wk ? null : d.v; ui.wk = null; ui.wq = ''; render(); if (ui.wc != null && !WIDE.matches) document.querySelector('.w2')?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
