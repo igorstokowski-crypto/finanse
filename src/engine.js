@@ -82,16 +82,18 @@ const Engine = (() => {
 
   // Skarbonka: pieniądze leżą na kontach, ale są odłożone. flow liczy wpłaty i stan miesiąc po miesiącu.
   const jarSpend = (s, j) => { const o = {}; for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === 'jar:' + j.id) o[m] = (o[m] || 0) + x.amt; return o; };
+  // skarbonka na wkład własny: w miesiącu zakupu pieniądze z niej idą na wkład i koszty, a wpłaty się kończą
+  const jarLoan = (s, j) => (s.loans || []).find(l => l.jar && l.jar === j.id && l.buy), jarGoal = (s, j) => { const l = jarLoan(s, j); return l ? (+l.down || 0) + (+l.costs || 0) : +j.goal || 0; };
   function jarFlow(s, j, to) {
     const out = jarSpend(s, j), log = {}; for (const q of j.log || []) { const m = q.d.slice(0, 7); log[m] = (log[m] || 0) + q.amt; }
-    const ms = [...Object.keys(out), ...Object.keys(log), j.steps?.[0]?.from].filter(Boolean).sort(), c = {};
+    const ms = [...Object.keys(out), ...Object.keys(log), j.steps?.[0]?.from, jarLoan(s, j)?.buy].filter(Boolean).sort(), c = {}, u = {}, L = jarLoan(s, j), goal = jarGoal(s, j);
     let bal = +j.amt || 0;
     if (ms.length) for (let m = ms[0]; m <= to; m = M.add(m, 1)) {
       bal += log[m] || 0;
-      const v = Math.max(0, rule(j, m)); c[m] = j.stop && +j.goal > 0 ? Math.min(v, Math.max(0, j.goal - bal)) : v;
-      bal += c[m] - (out[m] || 0);
+      const v = Math.max(0, rule(j, m)); c[m] = L && m > L.buy ? 0 : j.stop && goal > 0 ? Math.min(v, Math.max(0, goal - bal)) : v;
+      bal += c[m] - (out[m] || 0); if (L && m === L.buy) { u[m] = Math.min(Math.max(0, bal), goal); bal -= u[m]; }
     }
-    return { c, bal: r2(bal) };
+    return { c, u, bal: r2(bal) };
   }
   // ile odjąć od kont przed miesiącem m: wpłaty i wydatki od m w górę rozlicza już plan
   const jarHeld = (s, m) => sum(s.jars, j => { const a = j.acc && s.accounts.find(q => q.id === j.acc); return a && !a.now ? 0 : jarFlow(s, j, M.add(m, -1)).bal + sum((j.log || []).filter(q => q.d.slice(0, 7) >= m), q => q.amt); });
@@ -143,7 +145,7 @@ const Engine = (() => {
       items.push({ id: l.L.id + ':buy', name: 'Wkład i koszty', grp: g, type: t, loan: l, part: 'buy' });
     }
     const jg = s.groups.find(g => g.type === 'out')?.id || '', held = jarHeld(s, start);
-    for (const j of s.jars) items.push({ id: 'jar:' + j.id, name: 'Skarbonka: ' + j.name, grp: jg, type: 'out', jar: j, flow: jarFlow(s, j, end).c, x: { name: j.name, steps: j.steps, link: 'jar', todo: false } });
+    for (const j of s.jars) { const f = jarFlow(s, j, end); items.push({ id: 'jar:' + j.id, name: 'Skarbonka: ' + j.name, grp: jg, type: 'out', jar: j, flow: f.c, used: f.u, x: { name: j.name, steps: j.steps, link: 'jar', todo: false } }); }
     const n = Math.min(M.diff(start, end) + 1, 900), rows = [], base = S.base || start;
     let bal = down(cashNow(s) - held, S.round), ret = sum(s.retirement.accounts, a => a.amt), min = null;
     const limSum = {};
@@ -157,7 +159,7 @@ const Engine = (() => {
         if (it.loan) {
           const L = it.loan.L, r = it.loan.by[m];
           a = it.part === 'rata' ? r?.pay || 0 : it.part === 'over' ? r?.over || 0
-            : m === L.buy ? (+L.down || 0) + (+L.costs || 0) : 0;
+            : m === L.buy ? (+L.down || 0) + (+L.costs || 0) - (items.find(q => q.jar && q.jar.id === L.jar)?.used[m] || 0) : 0;
         } else if (it.jar) a = it.flow[m] || 0;
         else {
           const x = it.x, own = x.ov && x.ov[m] != null;
@@ -197,6 +199,6 @@ const Engine = (() => {
     for (const yy of Object.keys(s.retirement.limits).sort()) if (+yy <= y && s.retirement.limits[yy][k] != null) v = +s.retirement.limits[yy][k];
     return v != null && k === 'ikze' && s.settings.ikzeFirm ? r2(v * 1.5) : v;
   }
-  return { jarFlow, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
+  return { jarFlow, jarLoan, jarGoal, pmt, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
