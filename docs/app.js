@@ -1466,13 +1466,21 @@ const frzFix = () => { if (!S?.settings?.start || ui.dlg) return 0; const K = [.
 const WKD = /wksklep|\bwk dzik/;
 // rachunek dostaje płatność z banku i kwotę, którą naprawdę zapłaciłeś
 function joinPay(s, k, x, a) {
-  const P = zParts(s, k), p = P[0], f = R.r2(x.amt - a); for (const q of P) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx];
-  if (f > .004) { p.amt = R.r2(p.amt + f); p.it.push({ n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' }); }
+  const P = zParts(s, k), p = P[0], zs = [...P.map(q => q.zs), x.zs].filter(Boolean);
+  // przy zakupie albo przy płatności jest już zwrot: najpierw pełne kwoty, na końcu zwrot jeszcze raz
+  if (zs.length) for (const q of P) { if (q.za != null) q.amt = q.za; delete q.za; delete q.zw; delete q.zf; delete q.zs; }
+  joinSum(P, p, x, a); if (!zs.length) return;
+  const b = [...new Map(zs.flatMap(z => z.b || []).map(q => [q[0], q])).values()], m = zs.flatMap(z => z.m || []), o = Math.max(0, ...zs.map(z => z.o || 0)), w = Math.max(0, ...zs.map(z => z.w || 0)), R0 = zs.map(z => z.r).filter(v => v != null), bs = R.r2(sum(b, q => q[1])), r = R0.length ? Math.min(R.r2(sum(P, gross)), Math.max(...R0)) : 0;
+  p.zs = { ...(o ? { o } : {}), ...(b.length ? { b } : {}), ...(m.length ? { m } : {}), ...(w ? { w } : {}), ...(r > bs + .005 ? { r } : {}) }; zApply(s, k);
+}
+function joinSum(P, p, x, a) {
+  const f = R.r2(gross(x) - a); for (const q of P) q.bid = x.bid; if (x.bx) p.bx = [...(p.bx || []), ...x.bx];
+  if (f > .004) { p.amt = R.r2(p.amt + f); p.it.push(f <= Math.max(3, a * .015) ? { n: 'Opłata za płatność', a: f, q: 1, k: 'rachunki' } : { n: 'Dostawa albo inny produkt', a: f, q: 1, k: 'inne', w: 1 }); }
   else if (f < -.004) { let left = -f; for (const q of [...P].sort((a, b) => b.amt - a.amt)) { const v = R.r2(Math.min(q.amt, left)); if (v > .004) { q.amt = R.r2(q.amt - v); q.it.push({ n: 'Kupon albo bon', a: -v, q: 1, k: q.it[0].k }); left = R.r2(left - v); } } }
 }
 function twinFix() {
   if (!S?.settings?.start || ui.dlg) return 0; const G = {}, no = new Set(S.settings.nodup || []), del = new Map(), cat = new Set();
-  for (const x of allTx()) if (x.rid && x.it?.length) { const g = G[x.rid] ||= { k: x.rid, d: x.d, a: 0, shop: x.shop || '', bid: '', bill: true, z: 0 }; g.a = R.r2(g.a + gross(x)); g.bid ||= x.bid || ''; g.bill &&= x.it.some(l => l.k === 'rachunki'); if (x.zs || x.zw || x.full) g.z = 1; }
+  for (const x of allTx()) if (x.rid && x.it?.length) { const g = G[x.rid] ||= { k: x.rid, d: x.d, a: 0, shop: x.shop || '', bid: '', bill: true, z: 0 }; g.a = R.r2(g.a + gross(x)); g.bid ||= x.bid || ''; g.bill &&= x.it.some(l => l.k === 'rachunki'); if (x.zs || x.zw || x.full) g.z = 1; if (x.full || x.zf) g.sh = 1; }
   const O = Object.values(G), used = new Set(), sup = rcCats().find(c => /suplement/i.test(c.name))?.id, to = kindCat('ubrania i dodatki'), free = (g, x) => !used.has(g.k) && !g.z && zNear(g, Bank.shop(x.shop)) && !no.has([g.k, x.id].sort().join('~'));
   const B = allTx().filter(x => x.bid && !x.rid && !x.it?.length && x.shop && !x.zs && !x.zw && !x.full).sort((a, b) => a.d < b.d ? -1 : 1);
   // paragon bez płatności i płatność bez paragonu z tego samego sklepu, trochę niższa: resztę pokrył kupon albo bon za butelki
@@ -1484,7 +1492,10 @@ function twinFix() {
   // bon za butelki i kupon obniżają kwotę o równe 50 gr, 10 zł czy 50 zł; przy cenach bez groszy taka różnica nic nie mówi
   const RD = B.filter(x => !del.has(x.id) && x.amt % 1 > .004).flatMap(x => O.filter(g => !g.bid && free(g, x)).map(g => ({ x, g, f: R.r2(g.a - x.amt), n: dd(g.d, x.d) }))).filter(q => q.x.d >= q.g.d && q.n <= 4 && q.f > 0 && q.f <= 60 && Math.abs(q.f * 2 - Math.round(q.f * 2)) < .001).sort((a, b) => a.n - b.n || a.f - b.f);
   for (const q of RD) if (!used.has(q.g.k) && !del.has(q.x.id) && !RD.some(z => z !== q && z.n === q.n && (z.g === q.g && !del.has(z.x.id) || z.x === q.x && !used.has(z.g.k)))) { used.add(q.g.k); del.set(q.x.id, q.g); cat.delete(q.x.id); }
-  const bad = r => r.n[0] === '@' && r.c === sup && WKD.test(Insights.fold(r.n)), n = del.size + cat.size; if (!n && !(sup && S.rules.some(bad))) return 0; const a = sum(B.filter(x => del.has(x.id)), x => x.amt);
+  // to samo, gdy przy zakupie albo płatności zapisany jest już zwrot
+  const ZX = allTx().filter(x => x.bid && !x.rid && !x.it?.length && x.shop && !x.full && !x.zf && !del.has(x.id)), ZP = O.filter(g => !g.bid && !g.sh && !used.has(g.k)).flatMap(g => ZX.filter(x => (g.z || x.zs) && x.d >= g.d && dd(g.d, x.d) <= 4 && zNear(g, Bank.shop(x.shop)) && !no.has([g.k, x.id].sort().join('~'))).map(x => ({ g, x, f: R.r2(g.a - gross(x)) }))).filter(q => q.f >= -.005 && q.f <= Math.min(12, q.g.a * .16) && q.g.a >= 10);
+  for (const q of ZP) if (ZP.filter(z => z.g === q.g || z.x === q.x).length === 1) { used.add(q.g.k); del.set(q.x.id, q.g); cat.delete(q.x.id); }
+  const bad = r => r.n[0] === '@' && r.c === sup && WKD.test(Insights.fold(r.n)), n = del.size + cat.size; if (!n && !(sup && S.rules.some(bad))) return 0; const a = sum(allTx().filter(x => del.has(x.id)), x => x.amt);
   edit(s => {
     if (sup) s.rules = s.rules.filter(r => !bad(r));
     for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => {
@@ -1831,6 +1842,8 @@ const DU = {}, dupPairs = () => {
   }
   // rachunek z maila bez płatności, a obok płatność przez pośrednika albo bez nazwy sklepu
   const V = Object.values(G).filter(g => g.sum > 0 && !g.z), PW = V.filter(g => g.bid && !g.rid && PAYW.test(g.shop)); if (PW.length) for (const a of V) if (a.rid && !a.bid && /^fv:/.test(a.xid || '')) for (const b of PW) { const n = Math.round((Date.parse(b.d) - Date.parse(a.d)) / 864e5), id = [a.k, b.k].sort().join('~'); if (n >= -2 && n <= 3 && b.sum >= a.sum * .8 && b.sum <= a.sum * 1.02 + .01 && !no.has(id) && !out.some(q => q.id === id)) out.push({ id, a, b, pay: 1 }); }
+  // ten sam sklep internetowy, a płatność wyższa: dostawa albo produkt, którego nie ma na rachunku
+  const HB = V.filter(g => g.bid && !g.rid); for (const a of V) if (a.rid && !a.bid && /^(allegro|amazon|fv):/.test(a.xid || '')) { const C = HB.filter(b => b.d >= a.d && dd(a.d, b.d) <= 4 && b.sum > a.sum && b.sum <= a.sum * 1.25 + 5 && zNear(a, b.shop)); if (C.length === 1) { const b = C[0], id = [a.k, b.k].sort().join('~'); if (!no.has(id) && !out.some(q => q.id === id || q.pay && (q.a === a || q.b === b))) out.push({ id, a, b, pay: 1 }); } }
   return Object.assign(DU, { tx: S.tx, no: S.settings.nodup, v: out }).v;
 };
 // ten sam rachunek drugi raz, tylko z innego źródła: zdjęcie i e-paragon, wpis ręczny i paragon
