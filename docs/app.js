@@ -3108,7 +3108,7 @@ function kopPanel() {
 // identyfikatory trafiają do atrybutów strony, więc z pliku nie biorę takich, które mogłyby z nich wyjść
 const idsOk = o => Object.entries(o).every(([k, v]) => v && typeof v === 'object' ? idsOk(v) : k !== 'id' || !/["'<>&`]/.test(v));
 // plik z poprawkami: lista zmian do obecnych danych, każdą można wyłączyć; nowszych wpisów nie nadpisuje
-const poprOk = q => Array.isArray(q?.poprawki) && q.poprawki.length > 0 && q.poprawki.length < 40 && q.poprawki.every(g => typeof g?.t === 'string' && g.d && typeof g.d === 'object') && idsOk(q) && (function id(o) { return !o || typeof o !== 'object' || (Array.isArray(o) ? o.every(e => (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || !/["'<>&`]/.test(e[0])) && id(e)) : Object.values(o).every(id)); })(q.poprawki);
+const poprOk = q => Array.isArray(q?.poprawki) && q.poprawki.length > 0 && q.poprawki.length < 40 && q.poprawki.every(g => typeof g?.t === 'string' && (g.d && typeof g.d === 'object' || !g.d && Array.isArray(g.b) && g.b.every(b => typeof b?.[0] === 'string' && Array.isArray(b[1])))) && idsOk(q) && (function id(o) { return !o || typeof o !== 'object' || (Array.isArray(o) ? o.every(e => (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || !/["'<>&`]/.test(e[0])) && id(e)) : Object.values(o).every(id)); })(q.poprawki);
 function poprGo(s, G) {
   let n = 0; const RN = new Map(), map = (a, b) => { if (a !== b) RN.set(a, b); }, ren = o => typeof o === 'string' ? RN.get(o) ?? o : Array.isArray(o) ? o.map(ren) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, ren(v)])) : o, bids = new Map(), F0 = flat(s), nm = x => Insights.fold(x.name || '').trim();
   // to, co już masz pod innym identyfikatorem, nie powstaje drugi raz
@@ -3128,7 +3128,14 @@ function poprGo(s, G) {
   // wyłączony punkt mógł tworzyć kategorię, na którą wskazują inne: takie zakupy zostają w „Inne”
   const ids = new Set([...f.streams.map(x => x.id), ...f.jars.map(j => 'jar:' + j.id), ...calc().items.map(i => i.id)]), W = f.streams.find(x => /^inne/i.test(x.name))?.id || '';
   for (const k in f) if (k.startsWith('tx_')) f[k] = f[k].map(x => x.cat && !ids.has(x.cat) ? { ...x, cat: W } : x); f.rules = f.rules.filter(r => !r.c || r.c === '-' || r.c === 'poza' || ids.has(r.c) || S.rules.some(q => q.n === r.n && q.c === r.c));
-  Object.assign(s, unflat(clone(f))); return n;
+  Object.assign(s, unflat(clone(f)));
+  // pieniądze oddane przez bliskich: tylko te, które jeszcze czekają w rozliczeniach, więc nic nie odejmie się drugi raz
+  for (const g of G) for (const [mi, T] of g.b || []) {
+    const q = (s.todo.mv || []).find(z => z.id === mi && z.a < 0); if (!q) continue; const all = Object.values(s.tx).flat(); let left = R.r2(-q.a);
+    for (const [id, bid] of T) { const x = all.find(x => x.id === id) || bid && all.find(x => x.bid === bid); if (!x || (x.rb || []).includes(mi)) continue; const t = Math.min(left, R.r2(x.amt + owed(x))); if (!(t > 0)) continue; repay(x, t); (x.rb ||= []).push(mi); x.who ||= whoMv(q); left = R.r2(left - t); n++; }
+    if (left < -q.a) s.todo.mv = s.todo.mv.filter(z => z !== q);
+  }
+  return n;
 }
 async function load(t) {
   const f = t.files[0]; if (!f) return;
