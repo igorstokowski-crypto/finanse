@@ -89,7 +89,10 @@ const Bank = (() => {
     }
     // bank podaje te dni o jeden za wcześnie; widać to po datach wpisanych w opisach kart
     if (dz.length && dz.filter(x => x === 1).length > dz.length / 2) ops.forEach(o => { if (plain.has(o.id)) o.d = new Date(Date.parse(o.d) + 864e5).toISOString().slice(0, 10); });
-    return { name, ops, fx: 0, per: [q.from, q.to] };
+    // saldo z chwili pobrania liczę na koniec poprzedniego dnia: bez dzisiejszych operacji albo z nimi, bo banki podają je różnie
+    const T = Object.fromEntries(ops.map(o => [o.id, o])), cur = String(q.cur || q.tx?.[0]?.c || 'PLN').toUpperCase(), L = (q.tx || []).filter(t => t.a > 0).map(t => ({ id: t.id, d: t.bd || t.d, a: t.out ? -t.a : t.a, n: T[t.id]?.nm, own: T[t.id]?.kind === 'own', b: t.s ?? null })), led = ledger(q.ak || 'a' + (q.acc || name), name + (q.n && !/^konto \d+$/i.test(q.n) && fold(q.n) !== fold(name) ? ', ' + q.n : ''), cur, L, [q.from, q.to]);
+    for (const [d, v] of q.bal || []) { const e = dayP(d, -1), S = f => L.filter(f).reduce((t, o) => t + o.a, 0); if (e >= dayP(q.from, -1)) led.pts[e] = [...new Set([v, v - S(o => o.d >= d), v - S(o => o.d === d)].map(r2))]; }
+    return { name, ops, fx: 0, per: [q.from, q.to], led };
   }
   // konto firmowe: podatki, ZUS i wpływy z faktur
   function firm(t, who, txt, name) {
@@ -108,6 +111,18 @@ const Bank = (() => {
     if (t.out && !who && /oplat|prowizj|kody autoryzac/.test(fold(txt + ' ' + (t.k || '')))) return done('out', 'Opłaty bankowe');
     return null;
   }
+  // ---------- księga: wszystkie operacje z konta i salda, żeby dało się sprawdzić, czy nic nie zginęło ----------
+  // L: { id, d: dzień księgowania, a: kwota ze znakiem, n: nazwa, own, b: saldo po operacji }; saldo na koniec dnia bywa niejednoznaczne, więc trzymam kandydatów
+  const dayP = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), monE = d => { const [y, m] = d.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+  function ledger(k, n, cur, L, per, op, cl) {
+    const pts = {}, D = {}, put = (d, ...v) => { v = v.filter(x => x != null && isFinite(x)).map(r2); if (v.length) pts[d] = [...new Set([...(pts[d] || []), ...v])].slice(0, 6); };
+    // kolejność wierszy poznaję po tym, w którą stronę zgadzają się kolejne salda
+    let up = 0, dn = 0; for (let i = 1; i < L.length; i++) if (L[i].b != null && L[i - 1].b != null) { if (Math.abs(L[i].b - L[i].a - L[i - 1].b) < .005) up++; if (Math.abs(L[i - 1].b - L[i - 1].a - L[i].b) < .005) dn++; } const one = q => up > dn * 2 ? [q.at(-1), q[0]] : dn > up * 2 ? [q[0], q.at(-1)] : null;
+    for (const x of L) if (x.b != null) (D[x.d] ||= []).push(x); const ds = Object.keys(D).sort(), end = {};
+    for (const d of ds) end[d.slice(0, 7)] = d; for (const m in end) { const q = D[end[m]], e = monE(end[m]); o1 = one(q); put(per && per[1] < e ? per[1] : e, ...(o1 ? [o1[0].b] : [q[0].b, q.at(-1).b])); }
+    if (per) { if (op != null) put(dayP(per[0], -1), op); else if (ds.length && L.every(x => x.b != null)) { const q = D[ds[0]], o1 = one(q); put(dayP(per[0], -1), ...(o1 ? [o1[1].b - o1[1].a] : [q[0].b - q[0].a, q.at(-1).b - q.at(-1).a])); } if (cl != null) { delete pts[per[1]]; put(per[1], cl); } }
+    return { k, n, ...(cur && cur !== 'PLN' ? { cur } : {}), per, pts, o: L.map(x => ({ id: x.id, d: x.d, a: r2(x.a), n: String(x.n || '').slice(0, 40), ...(x.own ? { t: 1 } : {}) })) };
+  }
   function read(text) {
     if (/^\{?:20:|\n:61:/m.test(text.slice(0, 3000)) && /:60[FM]:/.test(text)) return mt940(text);
     const rows = csv(text), col = (h, ...rs) => { for (const r of rs) { const i = h.findIndex(x => r.test(x)); if (i >= 0) return i; } return -1; };
@@ -117,7 +132,7 @@ const Bank = (() => {
     if (hi < 0) return null;
     const head = rows.slice(0, hi).map(r => r.join(' ')).join('\n'), c = {
       d: col(H, /^data (transakcji|operacji)/, /^(date|time|started)/, /^data/), amt: col(H, /kwota w walucie rachunku/, /^(kwota|amount)$/, /kwota operacji/, /kwota|amount/), cur: col(H, /waluta rachunku/, /^(waluta|currency)/, /waluta|currency/),
-      desc: col(H, /szczegoly/, /^tytul/, /description|details|opis/), type: col(H, /^opis operacji/, /^(type|typ|rodzaj)/), from: col(H, /nazwa nadawcy/), to: col(H, /nazwa odbiorcy/), who: col(H, /nadawca odbiorca/, /kontrahent|merchant|counterparty/), acc: col(H, /numer rachunku nadawcy/), acc2: col(H, /numer rachunku odbiorcy/)
+      desc: col(H, /szczegoly/, /^tytul/, /description|details|opis/), type: col(H, /^opis operacji/, /^(type|typ|rodzaj)/), from: col(H, /nazwa nadawcy/), to: col(H, /nazwa odbiorcy/), who: col(H, /nadawca odbiorca/, /kontrahent|merchant|counterparty/), acc: col(H, /numer rachunku nadawcy/), acc2: col(H, /numer rachunku odbiorcy/), bd: col(H, /ksiegowania/), bal: col(H, /saldo po operacji/, /^balance$/, /^saldo/)
     };
     const m = /mbank/i.test(head), name = m ? 'mBank' : /24[89]0|2490/.test((head.match(/\d{26}/) || [''])[0].slice(2, 6)) || c.from >= 0 && c.to >= 0 ? 'Alior' : /zen/i.test(head) ? 'ZEN' : 'Bank';
     const body = rows.slice(hi + 1).map(r => ({ r, d: day(r[c.d] || ''), amt: money(r[c.amt] || ''), g: i => i >= 0 ? r[i] || '' : '' })).filter(x => x.d && x.amt);
@@ -128,14 +143,17 @@ const Bank = (() => {
     if (!me && c.from >= 0) { const n = {}; for (const x of body) { const k = fold(x.g(x.amt < 0 ? c.from : c.to)); if (k) n[k] = (n[k] || 0) + 1; } me = Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || ''; }
     const mw = me.split(' ').filter(Boolean), mine = t => { const w = fold(t).split(' '); return mw.length > 1 && w.includes(mw[0]) && w.includes(mw.at(-1)); };
     const accNo = (head.match(/(?:\d ?){26}/) || [''])[0].replace(/ /g, ''), seen = {}; let fx = 0;
-    const ops = [];
+    const ops = [], led = [];
     for (const x of body) {
       const cur = x.g(c.cur).toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '';
       const out = x.amt < 0, desc = x.g(c.desc), type = fold(x.g(c.type)), other = c.from >= 0 ? x.g(out ? c.to : c.from) : x.g(c.who), all = fold([type, desc, other].join(' '));
       const key = [accNo || name, x.d, x.amt, fold(desc + ' ' + other), ...(fc ? [fc] : [])].join('|'), n = seen[key] = (seen[key] || 0) + 1;
-      ops.push(kindOf({ id: hash(key + '|' + n), name, d: x.d, amt: Math.abs(x.amt), out, desc, type, other, all, fc, mine }));
+      const o = kindOf({ id: hash(key + '|' + n), name, d: x.d, amt: Math.abs(x.amt), out, desc, type, other, all, fc, mine }); ops.push(o);
+      led.push({ id: o.id, d: day(x.g(c.bd)) || x.d, a: x.amt, n: o.nm, own: o.kind === 'own', b: c.bal >= 0 ? money(x.g(c.bal)) : null });
     }
-    return { name, ops, fx, per };
+    const sal = w => { const i = rows.findIndex(q => fold(q[0] || '').startsWith('saldo ' + w)); return i < 0 ? null : money(rows[i].slice(1).find(v => /\d/.test(v)) || (rows[i + 1] || []).find(v => /\d/.test(v)) || '') || 0; }, sk = rows.map(q => [q.findIndex(v => fold(v) === 'saldo koncowe'), q]).find(q => q[0] >= 0), cur = ops.find(o => o.cur)?.cur || '';
+    const bds = led.map(x => x.d).sort(), per2 = [per[0] < bds[0] ? per[0] : bds[0], per[1] > bds.at(-1) ? per[1] : bds.at(-1)];
+    return { name, ops, fx, per, led: ledger(accNo ? hash(accNo + cur) : name + cur, name, cur, led, per2, sal('poczatkowe'), sk ? money(sk[1].slice(sk[0] + 1).find(v => /\d/.test(v)) || '') : sal('koncowe')) };
   }
   // ZEN: wyciąg CSV po angielsku, daty „1 Jan 2026”, sklep razem z miastem i numerem karty w jednym polu
   const MIES = 'janfebmaraprmayjunjulaugsepoctnovdec', dayEn = v => { const m = String(v).match(/^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})$/), i = m ? MIES.indexOf(m[2].toLowerCase()) : -1; return i >= 0 && i % 3 === 0 ? `${m[3]}-${String(i / 3 + 1).padStart(2, '0')}-${m[1].padStart(2, '0')}` : ''; };
@@ -144,11 +162,12 @@ const Bank = (() => {
   function zen(rows, hi) {
     const H = rows[hi].map(fold), ix = n => H.indexOf(n), c = { d: ix('date'), t: ix('transaction type'), n: ix('description'), a: ix('settlement amount'), cur: ix('settlement currency'), oa: ix('original amount'), oc: ix('original currency'), b: ix('balance') };
     const own = rows.findIndex(r => /^account owner/i.test(r[0] || '')), me = own >= 0 ? fold(rows[own + 1]?.[0] || '').split(' ').filter(Boolean) : [], mine = t => { const w = fold(t).split(' '); return me.length > 1 && w.includes(me[0]) && w.includes(me.at(-1)); };
-    const per = (rows.slice(0, hi).map(r => r.join(' ')).join('\n').match(/^Date: (.+?) to (.+)$/m) || []).slice(1).map(dayEn), seen = {}, ops = [];
+    const per = (rows.slice(0, hi).map(r => r.join(' ')).join('\n').match(/^Date: (.+?) to (.+)$/m) || []).slice(1).map(dayEn), seen = {}, ops = [], led = [], accN = (rows.slice(0, hi).map(r => r.join(' ')).join('\n').match(/\b\d{26}\b/) || [''])[0]; let lc = '';
     for (const r of rows.slice(hi + 1)) {
       const d = dayEn(r[c.d] || ''), a = money(r[c.a] || ''); if (!d || !a) continue;
       const t = fold(r[c.t]), raw = r[c.n] || '', f = fold(raw), out = a < 0, cur = (r[c.cur] || 'PLN').toUpperCase(), fc = cur !== 'PLN' ? cur : '', key = ['ZEN', cur, d, a, f, r[c.b] || ''].join('|'), n = seen[key] = (seen[key] || 0) + 1;
       const o = { id: hash(key + '|' + n), bank: 'ZEN', d, amt: Math.abs(a), note: '', ...(fc ? { cur: fc } : {}) }, done = (kind, nm, y) => ops.push({ ...o, kind, nm: nm.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm), ...y });
+      const li = led.push({ id: o.id, d, a, n: '', b: money(r[c.b] || '') }) - 1; lc ||= cur;
       if (/^card/.test(t) && /^revolut/i.test(raw)) done('own', 'Doładowanie Revolut');
       else if (/^card/.test(t)) { const nm = shop(zenName(raw)) || 'Płatność kartą', oc = (r[c.oc] || '').toUpperCase(), oa = Math.abs(money(r[c.oa] || '') || 0), fx = !fc && /^[A-Z]{3}$/.test(oc) && oc !== 'PLN' && oa ? { fx: { c: oc, a: oa } } : {}; if (/refund/.test(t) || !out) done('friend', nm, { card: 1, ret: true, ...fx }); else done('out', nm, { card: 1, ...fx }); }
       else if (/^cashback/.test(t)) done(out ? 'stor' : 'in', 'Cashback ZEN', out ? {} : { cb: 1 });
@@ -158,11 +177,13 @@ const Bank = (() => {
       else if (mine(raw) || /atm (cash )?deposit settlement/.test(f) || Math.abs(a) <= .05) done('own', mine(raw) ? 'Przelew między swoimi kontami' : 'Wpłata gotówki');
       else if (out && /\bfee\b|subscription/.test(f)) done('out', 'Opłaty bankowe', { note: 'ZEN' });
       else { const w = title(raw.split(/,|\bPL\b/)[0].trim()) || 'Przelew'; done(out ? 'ask' : 'in', w, { note: '' }); }
+      const lo = ops.at(-1); led[li].n = lo.nm; if (lo.kind === 'own' || lo.kind === 'stor') led[li].own = 1;
     }
     // cofnięty cashback pomniejsza wcześniejszy, bo to nie jest wydatek
     for (const s of ops.filter(o => o.kind === 'stor')) { let v = s.amt; for (const x of ops.filter(o => o.cb && o.d <= s.d && o.amt > 0).sort((a, b) => Math.abs(a.amt - s.amt) - Math.abs(b.amt - s.amt) || (a.d < b.d ? 1 : -1))) { if (v < .005) break; const k = Math.min(v, x.amt); x.amt = Math.round((x.amt - k) * 100) / 100; v -= k; } s.kind = 'own'; }
     for (const o of ops) { if (o.cb && o.amt < .005) { o.kind = 'own'; o.amt = 0; } delete o.cb; }
-    return { name: 'ZEN', ops: ops.filter(o => o.amt > 0), fx: 0, per: per.length === 2 && per[0] && per[1] ? per : ops.length ? [ops.map(o => o.d).sort()[0], ops.map(o => o.d).sort().at(-1)] : null };
+    const pz = per.length === 2 && per[0] && per[1] ? per : ops.length ? [ops.map(o => o.d).sort()[0], ops.map(o => o.d).sort().at(-1)] : null; for (const o of ops) if (o.kind === 'own' && !led.find(x => x.id === o.id).own) led.find(x => x.id === o.id).own = 1;
+    return { name: 'ZEN', ops: ops.filter(o => o.amt > 0), fx: 0, per: pz, led: ledger(hash((accN || 'ZEN') + (lc === 'PLN' ? '' : lc)), 'ZEN' + (lc && lc !== 'PLN' ? ' ' + lc : ''), lc, led, pz) };
   }
   // MT940 z Alior Business. Rachunek VAT tylko powtarza ruchy z głównego, więc nic z niego nie zapisujemy.
   const firmName = t => { const c = t.replace(/\s+/g, ' ').replace(/[ ,]+(sp\.? ?z|sp\. ?(k|j|p)\.|sp(ó|o)(ł|l)ka\b|s\. ?a\.|s\.k\.).*$/i, '').trim() || t; return title(c); };
@@ -175,6 +196,7 @@ const Bank = (() => {
       const g = (...k) => k.map(q => s[q] || '').join(''), code = b.slice(0, 4), amt = +h[4].replace(',', '.');
       return { d: dt(h[1]), out: h[3] === 'D' !== !!h[2], amt, code, s, g, ref: (p.match(/\/\/(\S+)/) || [])[1] || '', who: ((s['27'] || '') + ((s['27'] || '').length >= 35 ? s['28'] || '' : '')).replace(/\s+/g, ' ').trim() };
     }).filter(x => x && x.amt);
+    const bal = q => q ? +q[3].replace(',', '.') * (q[1] === 'D' ? -1 : 1) : null, b0 = bal(t.match(/:60[FM]:([CD])(\d{6})[A-Z]{3}(\d+,\d*)/)), b1 = bal(t.match(/:62[FM]:([CD])(\d{6})[A-Z]{3}(\d+,\d*)/));
     const n = {}; L.forEach(x => { const k = fold(x.who); if (k && !/urzad|^zus/.test(k)) n[k] = (n[k] || 0) + (/^05?40|^0220/.test(x.code) ? 5 : 1); });
     const me = Object.entries(n).sort((p, q) => q[1] - p[1])[0]?.[0] || '', vat = L.length > 0 && L.every(x => /^(0220|0540)/.test(x.code));
     const ops = L.map(x => {
@@ -198,7 +220,7 @@ const Bank = (() => {
       }
       const nm = shop(scrub(firmName(x.who || txt)) || 'Przelew').slice(0, 60); return done(x.out ? 'out' : 'in', nm);
     });
-    return { name: vat ? 'Alior Business, rachunek VAT' : name, ops, fx: 0, ...(vat || !per ? {} : { per }) };
+    return { name: vat ? 'Alior Business, rachunek VAT' : name, ops, fx: 0, ...(vat || !per ? {} : { per, led: ledger(hash(acc), name, '', L.map((x, i) => ({ id: ops[i].id, d: x.d, a: x.out ? -x.amt : x.amt, n: ops[i].nm, own: ops[i].kind === 'own', b: null })), per, b0, b1) }) };
   }
   const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
   // paczka ZIP z banku: czytamy ją na miejscu, bez dodatkowych bibliotek
