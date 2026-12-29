@@ -2823,7 +2823,7 @@ const A = {
   fold: d => { ui.fold[d.v] = !ui.fold[d.v]; render(); }, supop: d => { ui.sop[d.v] = !ui.sop[d.v]; render(); }, retall: () => { ui.retall = !ui.retall; render(); },
   poprgo: async () => {
     const q = ui.popr; if (!q) return; const G = q.L.filter((g, i) => !q.off[i]); ui.popr = null; ui.dlg = null; render(); let ok = false; if (FIN) { toast('Zapisuję kopię…'); try { ok = await Promise.race([kopSave('przed poprawkami').then(() => true), new Promise(r => setTimeout(() => r(false), 6000))]); } catch (e) { } }
-    edit(s => poprGo(s, G), `Gotowe, poprawki: ${G.length}.${FIN && !ok ? ' Kopia się nie zapisała, więc sprawdź wynik od razu.' : ''}`);
+    const was = S; edit(s => poprGo(s, G), `Gotowe, poprawki: ${G.length}.${FIN && !ok ? ' Kopia się nie zapisała, więc sprawdź wynik od razu.' : ''}`); if (S === was) toast('Te poprawki już masz, nic się nie zmieniło.');
   },
   orback: d => {
     const g = orph().find(q => q.id === d.v); if (!g) return; const name = (ui.orn?.[g.id] ?? orF[g.id]?.name ?? g.nm).trim() || g.nm; if (orph().length < 2) ui.dlg = null;
