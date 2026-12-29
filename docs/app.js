@@ -1330,6 +1330,14 @@ function mvPanel() {
   return `<section class="panel"><div class="head"><h2>Rozliczenia i gotówka</h2>${act('ppl', 'Osoby')}</div>${G.length ? `<p>To nie są wydatki. W ${y}: wysłane <b class="nw">${zl(sum(T, g => g.o))}</b>, otrzymane <b class="nw">${zl(sum(T, g => g.i))}</b>.</p><div class="list">${G.map(g => { const op = ui.mv === g.k; return `<div class="bk mvr"><button type="button" data-a="mvo" data-v="${esc(g.k)}" aria-expanded="${op}">${esc(g.k)}<small>${esc([g.r, g.cash ? `${g.L.length} ${plur(g.L.length, 'wypłata', 'wypłaty', 'wypłat')}` : [g.o && `wysłane ${nf2.format(g.o)}`, g.i && `otrzymane ${nf2.format(g.i)}`].filter(Boolean).join(', ')].filter(Boolean).join(', '))}</small></button><b class="nw">${g.i > g.o ? '+' : ''}${nf2.format(Math.abs(g.o - g.i))}</b>${op ? `<div class="sub">${g.L.sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 40).map(q => `<div class="row sp"><span>${dg(q.d)}${q.nt ? `<small class="mut" style="display:block">${esc(q.nt)}</small>` : ''}</span><span class="row"><b class="nw">${q.a < 0 ? '+' : ''}${nf2.format(Math.abs(q.a))}</b>${q.a > 0 ? act('mvtx', 'To wydatek', { 'data-v': q.id }, 'gh') + (q.t === 'cash' ? '' : act('mvown', 'Moje konto', { 'data-v': q.id }, 'gh')) : ''}</span></div>${(x => x ? `<div class="row sp"><span>Tyle samo kosztuje: ${esc(txName(x))}, ${dg(x.d)}</span>${act('mvzw', 'To zwrot za to', { 'data-v': q.id, 'data-k': x.id })}</div>` : '')(backSug().some(b => b.q.id === q.id) ? null : mvBuy(q))}`).join('')}</div>` : ''}</div>`; }).join('')}</div>` : '<p class="mut">Dodaj bliskich i znajomych, a przelewy z nimi przestaną liczyć się jako wydatki i przychody.</p>'}</section>`;
 }
 const sureAmt = a => a >= 50 && Math.abs(a % 1) > .004;
+// Wpływy od sklepów i osób, które starsza wersja pomijała jako „to nie przychód”. Został po nich tylko numer, więc przy ponownym pobraniu pokazuję je jeszcze raz.
+// q.e: pominięte świadomie; ops: zakup skreślony razem ze swoim zwrotem zostaje skreślony
+const shopIn = n => !person(n) && BACKW.test(Bank.fold(n)), inName = n => plc(n)?.n || Bank.shop(n);
+const sureIds = () => { const L = new Set(); for (const x of allTx()) for (const i of [x.bid, ...(x.rb || []), ...(x.bx || []), ...(x.zs?.b || []).map(q => q[0])]) if (i) L.add(i); for (const x of Object.values(S.inc).flat()) L.add(x.bid); for (const x of [...S.firm.ops, ...(S.todo.mv || [])]) L.add(x.id); return L; };
+function lostIn(ops) {
+  const R0 = new Set(S.rules.filter(q => q.n[0] === '#' && !q.e).map(q => q.n.slice(1))); if (!R0.size) return new Set(); const sure = sureIds(), out = ops.filter(o => o.kind === 'out' && R0.has(o.id) && !sure.has(o.id)), used = new Set();
+  return new Set(ops.filter(o => (o.kind === 'friend' || o.kind === 'in') && R0.has(o.id) && !sure.has(o.id) && !isMe(o.nm) && incSug(o.nm) !== 'own' && (o.ret || o.kind === 'friend' || shopIn(o.nm) || person(o.nm))).filter(o => { const q = !person(o.nm) && out.find(q => !used.has(q.id) && (q.key === o.key || zNear({ shop: inName(q.nm) }, inName(o.nm))) && Math.abs(q.amt - o.amt) < .005 && q.d <= o.d && dd(q.d, o.d) <= 120); if (q) used.add(q.id); return !q; }).map(o => o.id));
+}
 async function bkRead(files, api, old) {
   const B = { files: [], ops: [], fx: 0, open: null, busy: true }, seen = new Set(S.rules.filter(q => q.n[0] === '#').map(q => q.n.slice(1)));
   for (const m in S.tx) for (const x of S.tx[m]) { if (x.bid) seen.add(x.bid); (x.rb || []).forEach(i => seen.add(i)); (x.bx || []).forEach(i => seen.add(i)); (x.zs?.b || []).forEach(q => seen.add(q[0])); }
@@ -1344,6 +1352,7 @@ async function bkRead(files, api, old) {
     B.files.push({ n: q.name, c: q.ops.length, per: q.per, kn: f.kn }); B.fx += q.fx;
     for (const o of q.ops) if (!B.ops.some(z => z.id === o.id)) { if (isCur(o.cur) && !seen.has(o.id) && o.kind !== 'own') try { const r = await fxRate(o.cur, o.d); o.fx = { c: o.cur, a: o.amt, r }; o.amt = R.r2(o.amt * r); } catch (e) { B.fx++; continue; } B.ops.push(o); }
   }
+  for (const i of lostIn(B.ops)) seen.delete(i);
   // wpis z paragonu albo ręczny z tą samą kwotą to ta sama płatność
   const G = {}; for (const m in S.tx) for (const x of S.tx[m]) if (!x.bid) (G[x.rid || x.id] ||= []).push(x);
   const inB = new Set(B.ops.map(o => o.id)), W1 = Object.values(S.tx).flat().filter(x => x.bid && !inB.has(x.bid) && !(x.bx || []).some(i => inB.has(i))).map(x => ({ id: x.id, rid: x.rid, k: gKey(x), d: x.d, a: x.rid ? R.r2(sum(zParts(S, x.rid), gross)) : gross(x), shop: x.shop || '' })).filter((x, i, L) => L.findIndex(z => z.k === x.k) === i);
@@ -1363,7 +1372,7 @@ async function bkRead(files, api, old) {
     const w = ownOf(o.nm, '', o.amt)?.c, q = !w && rule(o.key) || !w && S.rules.find(r => r.n[0] === '@' && r.n.length > 6 && o.key.startsWith(r.n)); if (q && (q.c === '-' || q.c === '' && !(plc(o.nm) && softNo(q.c, o.key)) || ids.has(q.c))) o.c = q.c === '-' ? 'skip' : q.c || 'poza'; else if (o.food) o.c = rcDef(); else { o.c = bkSug(o.nm, o) || 'poza'; if (o.c === 'poza' && (o.card || !/^\p{Lu}\p{Ll}+([ -]\p{Lu}\p{Ll}+){1,3}$/u.test(o.nm))) un.add(o.nm); }
   }
   // własne przelewy i pieniądze od znajomych to nie przychód
-  for (const o of B.ops) if (!o.st && (o.kind === 'in' || o.kind === 'ask' || o.kind === 'out') && isMe(o.nm)) { o.kind = 'own'; } else if (o.kind === 'in' && !o.st && incSug(o.nm) === 'no') o.inc = 'no';
+  for (const o of B.ops) if (!o.st && (o.kind === 'in' || o.kind === 'ask' || o.kind === 'out') && isMe(o.nm)) { o.kind = 'own'; } else if (o.kind === 'in' && !o.st && incSug(o.nm) === 'no') { if (shopIn(o.nm)) { o.kind = 'friend'; o.ret = true; o.nm = inName(o.nm); } else if (person(o.nm)) o.kind = 'friend'; else o.inc = 'no'; }
   // zamówienie z internetu bywa pobrane z karty w kilku częściach
   for (const k in G) { const L = G[k], a = R.r2(sum(L, gross)); if (!L[0].gm) continue; const P = B.ops.filter(o => (o.kind === 'out' || o.kind === 'ask') && !o.st && o.amt < a && o.d >= addD(L[0].d, -3) && dd(L[0].d, o.d) <= 30 && zNear({ shop: L[0].shop || '' }, o.nm)), c = zSum(P, a, o => o.amt); if (c) { c.forEach(o => { o.st = 'have'; o.ref = L.map(x => x.id); }); delete G[k]; } }
   // przelew ze sklepu, na który czekasz, to zwrot, a nie przychód
@@ -1375,8 +1384,11 @@ async function bkRead(files, api, old) {
     if (!hit && q.a >= 50) for (let i = 0; i < L.length && !hit; i++) for (let j = i + 1; j < L.length; j++) if (Math.abs(L[i].amt + L[j].amt - q.a) < .005) { hit = [L[i], L[j]]; break; }
     if (!hit) continue; hit.forEach(o => tu.add(o.id)); if (w) { q.o.kind = 'own'; delete q.o.c; delete q.o.mv; } else B.own.push(q.id);
   }
+  for (const o of B.ops) if (o.ret && !o.st && o.amt >= 10 && allTx().some(x => (x.zs?.b || []).some(q => Math.abs(q[1] - o.amt) < .005 && !inB.has(q[0])) && x.d <= o.d && dd(x.d, o.d) <= 120 && zNear({ shop: x.shop || '' }, o.nm))) o.st = 'maybe';
+  // wpłata rozliczona z pliku z poprawkami: bank poda ją pod innym numerem
+  const got = (S.todo.got || []).map(q => [...q]); if (got.length) for (const o of B.ops) if (o.kind === 'friend' && !o.st) { const i = got.findIndex(q => q[1] === o.amt && Math.abs(Date.parse(q[0]) - Date.parse(o.d)) <= 864e5); if (i >= 0) { got.splice(i, 1); o.st = 'maybe'; } }
   const ow = owing(); for (const o of B.ops) if (o.kind === 'friend' && !o.ret && !o.st && !o.tgt && !ow.some(q => q.x.d <= o.d && (!q.x.who || Bank.fold(o.nm).includes(Bank.fold(q.x.who).split(' ')[0])))) o.tgt = 'p2p';
-  for (const o of B.ops) if (o.ret && !o.st) { const g = zGuess(o.d, o.amt, o.nm); if (g && (g.z || g.xid)) o.tgt = 's:' + g.x.id; }
+  for (const o of B.ops) if (o.ret && !o.st) { const g = zGuess(o.d, o.amt, o.nm); if (g && (g.z || g.xid || Math.abs(g.sum - g.zw - o.amt) < .005 && zNear(g, o.nm))) o.tgt = 's:' + g.x.id; }
   // zwrot całego zakupu kasuje oba wpisy, a częściowy pomniejsza ostatni zakup w tym sklepie
   const buys = B.ops.filter(o => o.kind === 'out' && !o.st).sort((a, b) => a.d < b.d ? 1 : -1), left = {}, rets = B.ops.filter(o => o.ret && !o.st && !o.tgt), fits = (o, q) => q.key === o.key && !q.st && q.d <= o.d && dd(q.d, o.d) <= 60;
   for (const o of rets) { const q = buys.find(q => (fits(o, q) || o.bank === 'ZEN' && q.key === o.key && !q.st && q.d <= o.d && dd(q.d, o.d) <= 120) && Math.abs(q.amt - o.amt) < .005); if (q) q.st = o.st = 'cancel'; }
@@ -2475,7 +2487,7 @@ const A = {
     edit(s => { for (const x of zParts(s, k).sort((a, b) => b.amt - a.amt)) { const t = Math.min(left, R.r2(x.amt + owed(x))); if (!(t > 0)) continue; repay(x, t); left = R.r2(left - t); if (!(x.rb ||= []).includes(q.id)) x.rb.push(q.id); x.who ||= whoMv(q); } s.todo.mv = s.todo.mv.filter(z => z.id !== q.id); }, `Odjęte od wydatków: ${nf2.format(-q.a)} zł.`);
   },
   mvok: d => edit(s => { s.todo.mv = s.todo.mv.map(q => q.id === d.v ? { ...q, ok: 1 } : q); }, 'Zostaje jako zwykłe rozliczenie.'), bsall: () => { ui.bsAll = !ui.bsAll; render(); },
-  mvown: d => { const I = new Set(d.v ? [d.v] : mineSug().map(q => q.id)); edit(s => { s.todo.mv = s.todo.mv.filter(q => !I.has(q.id)); s.rules = s.rules.filter(r => !I.has(r.n.slice(1)) || r.n[0] !== '#'); for (const i of I) s.rules.push({ n: '#' + i, c: '-' }); }, 'Zapisane jako przelew między swoimi kontami.'); },
+  mvown: d => { const I = new Set(d.v ? [d.v] : mineSug().map(q => q.id)); edit(s => { s.todo.mv = s.todo.mv.filter(q => !I.has(q.id)); s.rules = s.rules.filter(r => !I.has(r.n.slice(1)) || r.n[0] !== '#'); for (const i of I) s.rules.push({ n: '#' + i, c: '-', e: 1 }); }, 'Zapisane jako przelew między swoimi kontami.'); },
   karn: d => { const c = clubAll().find(q => q.n === d.v); if (!c?.k || clubSt(c.n)) return; const m = +c.k.d.slice(5, 7), a = Math.ceil(c.k.amt / 10) * 10, H = item(c.k.cat); edit(s => { const g = s.streams.find(x => x.id === (H?.id || rcDef()))?.grp || s.groups.find(x => x.type === 'out')?.id; s.streams.push({ id: uid(), name: `Karnet ${c.n}`, grp: g, steps: [{ from: today(), amt: a }], to: '', months: [m], ov: {} }); }, `Karnet w planie: ${zl(a)}, co roku w miesiącu ${mn('2026-' + String(m).padStart(2, '0')).split(' ')[0]}.`); },
   jkgo: () => { ui.pr = null; ui.wm = today(); jump('podsumowanie', 'junk'); },
   jk: d => { ui.jk = ui.jk === +d.v ? null : +d.v; ui.jkm = 0; render(); }, jkm: () => { ui.jkm = !ui.jkm; render(); },
@@ -2668,7 +2680,7 @@ const A = {
       const ch = {}, inc = {}; for (const [g, v] of P) for (const x of g.L) (g.inc ? inc : ch)[x.id] = [g, v, x]; const drop = [], rule = (k, c) => { s.rules = s.rules.filter(r => r.n !== k); s.rules.push({ n: k, c }); };
       for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => { const q = ch[x.id]; if (!q) return true; if (q[1] === 'own' || MVN[q[1]]) { drop.push(x.bid, ...(x.bx || [])); if (MVN[q[1]]) putMv(s, { id: x.bid, d: x.d, nm: q[0].n, note: x.note }, gross(x), q[1]); return false; } x.shop = q[0].n; x.cat = q[1] === 'poza' || q[1] === 'gift' ? '' : q[1]; if (q[1] === 'gift') x.pr = 1; x.u = 1; return true; });
       for (const [g, v] of P) if (g.inc) { if (v === 'own' && g.k !== 'i:me' && !s.settings.me && person(g.n)) s.settings.me = Bank.fold(g.n).split(' ').slice(0, 2).join(' '); } else if (v === 'p2p') learnP(s, g.n); else if (v !== 'cash' && v !== 'gift' && g.n !== Bank.NONAME && s.settings.rcLearn && !isMe(g.n)) rule(g.k, v === 'own' ? '-' : v === 'poza' ? '' : v);
-      for (const m in s.inc) s.inc[m] = s.inc[m].filter(x => { const q = inc[x.id]; if (!q) return true; if (q[1] === 'in') { x.u = 1; return true; } if (q[1] === 'zw' && q[2].z) { const t = Object.values(s.tx).flat().find(y => y.id === q[2].z.id); if (t) zPut(s, gKey(t), 'b', { id: x.bid, a: x.amt }); } if (q[1] === 'no' && whoP(q[0].n)) putMv(s, { id: x.bid, d: x.d, nm: q[0].n }, -x.amt, 'p2p'); drop.push(x.bid); return false; });
+      for (const m in s.inc) s.inc[m] = s.inc[m].filter(x => { const q = inc[x.id]; if (!q) return true; if (q[1] === 'in') { x.u = 1; return true; } if (q[1] === 'zw' && q[2].z) { const t = Object.values(s.tx).flat().find(y => y.id === q[2].z.id); if (t) zPut(s, gKey(t), 'b', { id: x.bid, a: x.amt }); } if (q[1] === 'no' && !isMe(x.nm) && (whoP(q[0].n) || person(q[0].n) || shopIn(x.nm))) putMv(s, { id: x.bid, d: x.d, nm: inName(q[0].n) || q[0].n }, -x.amt, 'p2p'); drop.push(x.bid); return false; });
       const D = new Set(drop.map(i => '#' + i)); s.rules = s.rules.filter(r => !D.has(r.n) && !/^@(transakcja .*wykonana|https$)/.test(r.n)); for (const k of D) s.rules.push({ n: k, c: '-' }); s.rules = s.rules.slice(-4000);
     }, `Ułożone: ${n} ${plur(n, 'operacja', 'operacje', 'operacji')}.${left ? ` Na później: ${left} ${plur(left, 'sklep', 'sklepy', 'sklepów')}.` : ''}`);
   },
@@ -2703,10 +2715,10 @@ const A = {
       for (const o of B.ops) if (o.kind === 'firm' && !o.st) s.firm.ops.push({ id: o.id, t: o.t, d: o.d, amt: o.amt, per: o.per || M.add(o.d.slice(0, 7), -1), nm: o.nm, ...(o.t === 'inv' ? { vat: o.vat, no: o.no, ...(o.split ? {} : { est: 1 }) } : {}) });
       if (B.api) for (const n of new Set(B.files.filter(f => f.per).map(f => f.n))) { if (!s.settings.bapi?.[n]) (s.settings.bapi ||= {})[n] = s.banks[n] || []; const P = [...(s.banks[n] || []), ...B.files.filter(f => f.n === n && f.per).map(f => f.per)].sort((a, b) => a[0] < b[0] ? -1 : 1), M1 = []; for (const p of P) { const l = M1.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else M1.push([...p]); } s.banks[n] = M1; }
       else for (const f of B.files) if (f.per) { const a = s.banks[f.n] ||= []; if (!a.some(q => q[0] <= f.per[0] && q[1] >= f.per[1])) a.push(f.per); }
-      const put = (n, c) => { s.rules = s.rules.filter(q => q.n !== n); s.rules.push({ n, c }); };
+      const put = (n, c, e) => { s.rules = s.rules.filter(q => q.n !== n); s.rules.push({ n, c, ...(e ? { e } : {}) }); };
       if (B.own?.length) { s.todo.mv = (s.todo.mv || []).filter(q => !B.own.includes(q.id)); for (const i of B.own) put('#' + i, '-'); }
       for (const o of B.ops) if (o.st === 'cancel') put('#' + o.id, '-');
-      for (const o of B.ops) if (!o.st) { if (o.kind === 'out' && s.settings.rcLearn && !MVN[o.c] && o.c !== 'gift') put(o.key, o.c === 'skip' ? '-' : o.c === 'poza' ? '' : o.c); if (o.kind === 'ask' && o.c === 'skip' || o.tgt === 'no' || o.inc === 'no') put('#' + o.id, '-'); }
+      for (const o of B.ops) if (!o.st) { if (o.kind === 'out' && s.settings.rcLearn && !MVN[o.c] && o.c !== 'gift') put(o.key, o.c === 'skip' ? '-' : o.c === 'poza' ? '' : o.c); if (o.kind === 'ask' && o.c === 'skip' || o.tgt === 'no' || o.inc === 'no') put('#' + o.id, '-', 1); }
       s.rules = s.rules.slice(-4000);
       const Q = [...(s.todo.bk || []).filter(o => !here.has(o.id)), ...wt.map(({ c, mv, hand, cur, my, who, inc, tgt, ...o }) => o)]; if (Q.length) s.todo.bk = Q.slice(-600); else delete s.todo.bk;
     }, nil ? 'Bank sprawdzony, nie ma nic nowego.' : `Zapisane: ${L.length} ${plur(L.length, 'wydatek', 'wydatki', 'wydatków')}, ${nf2.format(sum(L, bkMy))} zł.${biz ? ` W zakładce Firma: ${biz} ${plur(biz, 'pozycja', 'pozycje', 'pozycji')}.` : ''}${done && B.late ? ` Załatwione: ${done}.` : ''}${wt.length ? ` Na później: ${wt.length}, ${plur(wt.length, 'czeka', 'czekają', 'czeka')} w „Do sprawdzenia”.` : ''}`);
@@ -3057,6 +3069,7 @@ async function recIn(list) {
 const BQ = () => ui.bq ??= LS('fin-bank') || { list: [], need: [] }, bqSet = q => { ui.bq = q; LS('fin-bank', q.list.length || q.need.length ? q : null); };
 let bqC = {}; function bqN() {
   const q = BQ(); if (bqC.q === q && bqC.tx === S.tx && bqC.r === S.rules && bqC.t === S.todo) return bqC.n; const wait = new Set(late().map(o => o.id)), seen = new Set(S.rules.filter(r => r.n[0] === '#').map(r => r.n.slice(1)));
+  for (const a of q.list) try { for (const i of lostIn(Bank.api(a).ops)) seen.delete(i); } catch (e) { /* nieznany układ */ }
   for (const x of allTx()) { if (x.bid) seen.add(x.bid); for (const i of [...(x.rb || []), ...(x.bx || []), ...(x.zs?.b || []).map(z => z[0])]) seen.add(i); }
   bqC = { q, tx: S.tx, r: S.rules, t: S.todo, l: late().filter(o => !seen.has(o.id)).length, n: q.list.reduce((n, a) => n + a.tx.filter(t => !t.own && !seen.has(t.id) && !wait.has(t.id)).length, 0) }; return bqC.n;
 }
@@ -3064,7 +3077,7 @@ const bqDone = keep => { const q = BQ(); bqSet({ ...q, list: q.list.map(a => ({ 
 function takeBank(m) {
   // dni, które znam już z wczytanych plików; na skraju zostawiam 3 dni, bo karta księguje się później
   const known = (a, t) => { const n = Bank.apiName(a); return (S.settings.bapi?.[n] || S.banks[n] || []).some(p => t.d >= p[0] && t.d <= addD(p[1], -3)); };
-  const q = BQ(), by = Object.fromEntries(q.list.map(a => [a.acc, a])); for (const a of m.list || []) { const o = by[a.acc]; if (!a?.acc || !Array.isArray(a.tx)) continue; const n0 = a.tx.length; a.tx = a.tx.filter(t => !known(a, t)); a.kn = n0 - a.tx.length; by[a.acc] = o ? { ...a, from: o.from < a.from ? o.from : a.from, tx: [...new Map([...o.tx, ...a.tx].map(t => [t.id, t])).values()] } : a; }
+  const q = BQ(), by = Object.fromEntries(q.list.map(a => [a.acc, a])); for (const a of m.list || []) { const o = by[a.acc]; if (!a?.acc || !Array.isArray(a.tx)) continue; const n0 = a.tx.length; a.tx = a.tx.filter(t => !t.out && !t.own || !known(a, t)); a.kn = n0 - a.tx.length; by[a.acc] = o ? { ...a, from: o.from < a.from ? o.from : a.from, tx: [...new Map([...o.tx, ...a.tx].map(t => [t.id, t])).values()] } : a; }
   bqSet({ list: Object.values(by), need: Array.isArray(m.need) ? m.need : [] }); const L = BQ().list; if (!L.length) return render();
   if (bqN() === 0 && !ui.dlg || m.go && !ui.dlg) return bkRead([], L); render();
 }
@@ -3108,7 +3121,7 @@ function kopPanel() {
 // identyfikatory trafiają do atrybutów strony, więc z pliku nie biorę takich, które mogłyby z nich wyjść
 const idsOk = o => Object.entries(o).every(([k, v]) => v && typeof v === 'object' ? idsOk(v) : k !== 'id' || !/["'<>&`]/.test(v));
 // plik z poprawkami: lista zmian do obecnych danych, każdą można wyłączyć; nowszych wpisów nie nadpisuje
-const poprOk = q => Array.isArray(q?.poprawki) && q.poprawki.length > 0 && q.poprawki.length < 40 && q.poprawki.every(g => typeof g?.t === 'string' && (g.d && typeof g.d === 'object' || !g.d && Array.isArray(g.b) && g.b.every(b => typeof b?.[0] === 'string' && Array.isArray(b[1])))) && idsOk(q) && (function id(o) { return !o || typeof o !== 'object' || (Array.isArray(o) ? o.every(e => (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || !/["'<>&`]/.test(e[0])) && id(e)) : Object.values(o).every(id)); })(q.poprawki);
+const poprOk = q => Array.isArray(q?.poprawki) && q.poprawki.length > 0 && q.poprawki.length < 40 && q.poprawki.every(g => typeof g?.t === 'string' && (g.d && typeof g.d === 'object' || !g.d && Array.isArray(g.b || g.z) && [...(g.b || []), ...(g.z || [])].every(b => typeof b?.[0] === 'string' && Array.isArray(b[1])))) && idsOk(q) && (function id(o) { return !o || typeof o !== 'object' || (Array.isArray(o) ? o.every(e => (!Array.isArray(e) || e.length !== 2 || typeof e[0] !== 'string' || !/["'<>&`]/.test(e[0])) && id(e)) : Object.values(o).every(id)); })(q.poprawki);
 function poprGo(s, G) {
   let n = 0; const RN = new Map(), map = (a, b) => { if (a !== b) RN.set(a, b); }, ren = o => typeof o === 'string' ? RN.get(o) ?? o : Array.isArray(o) ? o.map(ren) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, ren(v)])) : o, bids = new Map(), F0 = flat(s), nm = x => Insights.fold(x.name || '').trim();
   // to, co już masz pod innym identyfikatorem, nie powstaje drugi raz
@@ -3130,10 +3143,14 @@ function poprGo(s, G) {
   for (const k in f) if (k.startsWith('tx_')) f[k] = f[k].map(x => x.cat && !ids.has(x.cat) ? { ...x, cat: W } : x); f.rules = f.rules.filter(r => !r.c || r.c === '-' || r.c === 'poza' || ids.has(r.c) || S.rules.some(q => q.n === r.n && q.c === r.c));
   Object.assign(s, unflat(clone(f)));
   // pieniądze oddane przez bliskich: tylko te, które jeszcze czekają w rozliczeniach, więc nic nie odejmie się drugi raz
-  for (const g of G) for (const [mi, T] of g.b || []) {
-    const q = (s.todo.mv || []).find(z => z.id === mi && z.a < 0); if (!q) continue; const all = Object.values(s.tx).flat(); let left = R.r2(-q.a);
+  for (const g of G) for (const [zi, T, a] of g.z || []) {
+    const all = Object.values(s.tx).flat(); if (!(a > 0) || all.some(x => (x.zs?.b || []).some(q => q[0] === zi) || (x.rb || []).includes(zi))) continue;
+    for (const [id, bid] of T) { const x = all.find(x => x.id === id) || bid && all.find(x => x.bid === bid); if (!x || (x.zs?.b || []).some(q => Math.abs(q[1] - a) < .005)) continue; if (zPut(s, gKey(x), 'b', { id: zi, a })) { s.inc = Object.fromEntries(Object.entries(s.inc).map(([m, L]) => [m, L.filter(q => q.bid !== zi)])); if (s.todo.mv) s.todo.mv = s.todo.mv.filter(q => q.id !== zi); n++; break; } }
+  }
+  for (const g of G) for (const [mi, T, w] of g.b || []) {
+    const q = (s.todo.mv || []).find(z => z.id === mi && z.a < 0) || w && !Object.values(s.tx).flat().some(x => (x.rb || []).includes(mi)) && { ...w, id: mi }; if (!q) continue; const all = Object.values(s.tx).flat(); let left = R.r2(-q.a);
     for (const [id, bid] of T) { const x = all.find(x => x.id === id) || bid && all.find(x => x.bid === bid); if (!x || (x.rb || []).includes(mi)) continue; const t = Math.min(left, R.r2(x.amt + owed(x))); if (!(t > 0)) continue; repay(x, t); (x.rb ||= []).push(mi); x.who ||= whoMv(q); left = R.r2(left - t); n++; }
-    if (left < -q.a) s.todo.mv = s.todo.mv.filter(z => z !== q);
+    if (left < -q.a) { s.todo.mv = (s.todo.mv || []).filter(z => z !== q); if (w) s.todo.got = [...(s.todo.got || []), [q.d, R.r2(-q.a)]].slice(-300); }
   }
   return n;
 }
