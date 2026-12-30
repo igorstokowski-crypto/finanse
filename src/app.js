@@ -679,7 +679,7 @@ function jarPlan(j) {
 // ---------- kiedy kupić ----------
 // Wkład nie jest z góry ustalony: to wszystko, co uzbierasz do zakupu, minus koszty i poduszka, której nie ruszasz.
 // L.cush: poduszka, L.when: porównywane miesiące, L.real: 0 = wydatki tylko z planu, L.low: o ile % niższe zarobki
-const kCush = L => L.cush ?? 60000, kWhen = L => (L.when?.length ? L.when : [M.add(today(), 3), L.buy, M.add(L.buy, 1)]).filter((m, i, A) => m > today() && A.indexOf(m) === i).sort();
+const kCush = L => L.cush ?? 60000, kWhen = L => (L.when?.length ? L.when : [M.add(today(), 2), M.add(today(), 3), L.buy]).filter((m, i, A) => m > today() && A.indexOf(m) === i).sort();
 // ile więcej wydajesz naprawdę, niż jest w planie: średnia z ostatnich 6 zamkniętych miesięcy
 let kxC = {}; const kExtra = c => {
   if (kxC.c === c) return kxC.v; const ms = Object.keys(S.tx).filter(m => m < today() && txs(m).length).sort().slice(-6), av = ms.length ? sum(ms, m => sum(txs(m).filter(x => !isJar(x.cat)), x => x.amt)) / ms.length : 0;
@@ -687,21 +687,38 @@ let kxC = {}; const kExtra = c => {
 };
 const shiftM = (o, d) => { if (!o) return o; const q = clone(o); for (const t of q.steps || []) if (t.from) t.from = M.add(t.from, d); if (q.to) q.to = M.add(q.to, d); if (q.ov) q.ov = Object.fromEntries(Object.entries(q.ov).map(([m, v]) => [M.add(m, d), v])); return q; };
 const moveBuy = (l, m) => { const d = M.diff(l.buy, m); l.first = M.add(l.first, d); l.over = shiftM(l.over, d); l.buy = m; };
-// m: miesiąc zakupu; bez m: tak, jak jest teraz ustawione
-function buyAt(c, L, m) {
-  const s = clone(S), l = s.loans.find(q => q.id === L.id), price = (+l.amount || 0) + (+l.down || 0), ex = String(L.real) === '0' ? 0 : kExtra(c).x, sim = L.low ? { inc: -L.low } : undefined, cush = kCush(L);
-  if (ex) s.streams.push({ id: '_real', name: '', grp: s.groups.find(g => g.type === 'out')?.id, steps: [{ from: M.add(today(), 1), amt: ex }], to: '', months: [], ov: {} });
-  const res = () => { const q = Engine.compute(s, sim), k = q.loans.find(z => z.L.id === l.id), R12 = q.rows.filter(z => z.m >= l.buy).slice(0, 12); return { m: l.buy, down: +l.down || 0, amount: +l.amount || 0, price, pay: k.pay, int: k.int, last: k.last, bal: q.byM[l.buy]?.bal ?? null, low: R12.length ? Math.min(...R12.map(z => z.bal)) : null }; };
+const kPrice = L => R.r2((+L.amount || 0) + (+L.down || 0)), kRmax = L => +L.rmax || 3500, kMinp = L => +L.minp || 20;
+const kSim = L => L.low ? { inc: -L.low } : undefined, kReal = (s, c, L) => { const ex = String(L.real) === '0' ? 0 : kExtra(c).x; if (ex) s.streams.push({ id: '_real', name: '', grp: s.groups.find(g => g.type === 'out')?.id, steps: [{ from: M.add(today(), 1), amt: ex }], to: '', months: [], ov: {} }); };
+// ile pieniędzy będzie w każdym z kolejnych 36 miesięcy (od następnego po najbliższym, bo sam kredyt trwa kilka tygodni), gdyby mieszkania jeszcze nie było; rata i opłaty z nim związane schodzą osobno
+let kfC = {}; function kFund(c, L) {
+  if (kfC.c === c && kfC.L === L) return kfC.v; const s = clone(S), l = s.loans.find(q => q.id === L.id), j = s.jars.find(q => q.id === L.jar), far = M.add(c.end, 12); l.jar = ''; l.buy = l.first = far; if (s.settings.end > M.add(today(), 40)) s.settings.end = M.add(today(), 40); kReal(s, c, L);
+  const fix = sum(S.streams.filter(x => x.loan === L.id && !x.months?.length), x => +x.steps?.[0]?.amt || 0), q = Engine.compute(s, kSim(L)); kfC = { c, L, v: q.rows.filter(z => z.m >= M.add(today(), 2)).slice(0, 36).map(z => ({ m: z.m, have: z.bal + (j ? Engine.jarFlow(s, j, z.m).bal : 0) - fix })) }; return kfC.v;
+}
+const kRate = (L, n) => Engine.pmt(n, (+(L.rates || []).filter(q => !q.from || q.from <= L.first).at(-1)?.amt || 0) / 1200, +L.term || 1);
+// oferta: czy starczy w danym miesiącu; zwraca wkład, kredyt i ratę
+const kFit = (L, f, price, costs) => { const d0 = f.have - costs - kCush(L), one = kRate(L, 1), d = Math.min(price, Math.floor(Math.max(0, (d0 - price * one) / (1 - one)) / 1000) * 1000), loan = Math.max(0, price - d), pay = kRate(L, loan); return { m: f.m, down: d, loan, pay, ok: d >= price * kMinp(L) / 100 - .5 && pay <= kRmax(L) + .5 && d0 >= 0, why: d < price * kMinp(L) / 100 - .5 ? 'wkład' : pay > kRmax(L) + .5 ? 'rata' : '' }; };
+const kMax = (L, f, costs) => { const D = Math.max(0, f.have - costs - kCush(L) - kRmax(L)), p = Math.min(D / (kMinp(L) / 100), D + kRmax(L) / kRate(L, 1)); return { p: Math.floor(p / 1000) * 1000, by: D / (kMinp(L) / 100) <= D + kRmax(L) / kRate(L, 1) ? 'wkład' : 'rata', d: D }; };
+// m: miesiąc zakupu; bez m: tak, jak jest teraz ustawione; o: cena i koszty konkretnej oferty
+function buyAt(c, L, m, o = {}) {
+  const s = clone(S), l = s.loans.find(q => q.id === L.id); if (o.costs != null) l.costs = o.costs; const price = o.price ?? kPrice(l), sim = kSim(L), cush = kCush(L); kReal(s, c, L);
+  const res = () => { const q = Engine.compute(s, sim), k = q.loans.find(z => z.L.id === l.id), R12 = q.rows.filter(z => z.m >= l.buy).slice(0, 12), jl = s.jars.find(z => z.id === l.jar), rest = jl ? Math.max(0, Engine.jarFlow(s, jl, l.buy).bal) : 0; /* reszta ze skarbonki po zakupie jest wolna */ return { m: l.buy, down: +l.down || 0, amount: +l.amount || 0, price, pay: k.pay, int: k.int, last: k.last, bal: q.byM[l.buy] ? q.byM[l.buy].bal + rest : null, low: R12.length ? Math.min(...R12.map(z => z.bal)) + rest : null }; };
   if (!m) return res(); moveBuy(l, m); const j = S.jars.find(q => q.id === L.jar), jar = l.jar; l.jar = ''; l.amount = price; l.down = 0;
   const q0 = Engine.compute(s, sim).byM[m]; if (!q0) return null; const have = q0.bal + (j ? Engine.jarFlow(s, j, m).bal : 0), k1 = v => Math.floor(v / 1000) * 1000; l.jar = jar; const put = v => { l.down = Math.max(0, Math.min(price, k1(v))); l.amount = R.r2(price - l.down); }; put(have - cush);
   let q = res(); for (let i = 0; i < 8 && q.low != null && q.low < cush && l.down > 0; i++) { put(l.down - (cush - q.low)); q = res(); } return { ...q, short: Math.max(0, cush - (q.low ?? 0)) };
 }
 let kwC = {}; const buyAll = (c, L) => kwC.c === c && kwC.L === L ? kwC.v : (kwC = { c, L, v: { now: buyAt(c, L), opt: kWhen(L).map(m => buyAt(c, L, m)).filter(Boolean) } }).v;
 function whenPanel(c, L, p) {
-  const { opt } = buyAll(c, L), x = kExtra(c), W = kWhen(L);
-  return `<section class="panel"><h2>Kiedy kupić?</h2><p class="mut">Wkład to wszystko, co uzbierasz do tego miesiąca, bez kosztów zakupu i poduszki.</p><div class="kws">${opt.map(q => { const on = q.m === L.buy && Math.abs(q.down - (+L.down || 0)) < 1; return `<div class="kw${on ? ' on' : ''}"><div class="row sp"><b>${cap(mn(q.m))}</b>${on ? '<span class="mut">ustawiony</span>' : act('kwset', 'Ustaw', { 'data-v': L.id, 'data-m': q.m }, 'gh')}</div>${[['Wkład', `${zl(q.down)}, ${Math.round(q.down / (q.price || 1) * 100)}%`], ['Kredyt', zl(q.amount)], ['Rata', zl(q.pay)], ['Zostaje', zl(q.bal)]].map(([t, v]) => `<div class="kzr"><span class="mut">${t}</span><b class="nw">${v}</b></div>`).join('')}${q.short > 0 ? `<p class="bad">Do poduszki zabraknie ${zl(q.short)}.</p>` : ''}</div>`; }).join('')}</div>
-  <div class="form">${F('Poduszka, której nie ruszasz', inp(p + '.cush', { v: nfi.format(kCush(L)) }))}${F('Zarobki', sel(p + '.low', [['', 'jak w planie'], ['20', 'o 20% niższe'], ['40', 'o 40% niższe']], 'Zarobki', L.low ? String(L.low) : ''))}${x.x ? F('Wydatki', sel(p + '.real', [['', `jak dotąd, ${n0(x.av)} zł`], ['0', `tylko z planu, ${n0(x.pl)} zł`]], 'Wydatki', String(L.real) === '0' ? '0' : '')) : ''}</div>
-  ${fold('kwt', 'Zmień terminy', W.map(m => ms(m)).join(', '), () => `<div class="form">${[0, 1, 2].map(i => F(`Termin ${i + 1}`, mf(`kw:${L.id}:${i}`, `Termin ${i + 1}`, 'brak', W[i] || ''))).join('')}</div>`)}</section>`;
+  const { opt } = buyAll(c, L), x = kExtra(c), W = kWhen(L), F0 = kFund(c, L), price = kPrice(L), costs = +L.costs || 0, f1 = F0[0], mx = f1 && kMax(L, f1, costs), first = F0.find(f => kFit(L, f, price, costs).ok);
+  return `<section class="panel"><h2>Gdy trafi się okazja</h2>${mx ? `<p>W ${ml(f1.m)} możesz kupić mieszkanie <b>do ${zl(mx.p)}</b>. <span class="mut">Dalej ogranicza Cię ${mx.by}.</span></p>` : ''}<p>${first ? `Na mieszkanie za ${zl(price)} stać Cię <b>od ${GEN[M.mon(first.m) - 1]} ${M.year(first.m)}</b>.` : `<span class="bad">Na mieszkanie za ${zl(price)} przy tych założeniach nie starczy przez najbliższe 3 lata.</span>`}</p>
+  <div class="form">${F('Cena mieszkania', `<input class="n" inputmode="decimal" autocomplete="off" id="kw-price" data-kwp="${esc(L.id)}" value="${nfi.format(price)}" aria-label="Cena mieszkania">`)}${F('Koszty zakupu i remont', inp(p + '.costs'))}${F('Poduszka, której nie ruszasz', inp(p + '.cush', { v: nfi.format(kCush(L)) }))}${F('Najwyższa rata', inp(p + '.rmax', { v: nfi.format(kRmax(L)) }))}</div>
+  <div class="kws">${opt.map(q => { const on = q.m === L.buy && Math.abs(q.down - (+L.down || 0)) < 1; return `<div class="kw${on ? ' on' : ''}"><div class="row sp"><b>${cap(mn(q.m))}</b>${on ? '<span class="mut">ustawiony</span>' : act('kwset', 'Ustaw', { 'data-v': L.id, 'data-m': q.m }, 'gh')}</div>${[['Wkład', `${zl(q.down)}, ${Math.round(q.down / (q.price || 1) * 100)}%`, q.down < q.price * kMinp(L) / 100 - .5], ['Kredyt', zl(q.amount)], ['Rata', zl(q.pay), q.pay > kRmax(L) + .5], ['Zostaje', zl(q.bal)]].map(([t, v, b]) => `<div class="kzr"><span class="mut">${t}</span><b class="nw${b ? ' bad' : ''}">${v}</b></div>`).join('')}${q.short > 0 ? `<p class="bad">Do poduszki zabraknie ${zl(q.short)}.</p>` : ''}</div>`; }).join('')}</div>
+  ${fold('kwt', 'Terminy i założenia', `${W.map(m => ms(m)).join(', ')}, wkład od ${kMinp(L)}%`, () => `<div class="form">${[0, 1, 2].map(i => F(`Termin ${i + 1}`, mf(`kw:${L.id}:${i}`, `Termin ${i + 1}`, 'brak', W[i] || ''))).join('')}${F('Najmniejszy wkład', sel(p + '.minp', [['10', '10% ceny'], ['', '20% ceny'], ['30', '30% ceny']], 'Najmniejszy wkład', kMinp(L) === 20 ? '' : String(kMinp(L))))}${F('Zarobki', sel(p + '.low', [['', 'jak w planie'], ['20', 'o 20% niższe'], ['40', 'o 40% niższe']], 'Zarobki', L.low ? String(L.low) : ''))}${x.x ? F('Wydatki', sel(p + '.real', [['', `jak dotąd, ${n0(x.av)} zł`], ['0', `tylko z planu, ${n0(x.pl)} zł`]], 'Wydatki', String(L.real) === '0' ? '0' : '')) : ''}</div>`)}</section>
+  ${offPanel(c, L, p, F0)}`;
+}
+// mieszkania, które oglądasz: L.of = [{ id, n, price, costs }]
+function offPanel(c, L, p, F0) {
+  const O = L.of || [], row = o => { const pr = +o.price || 0, k = o.costs == null || o.costs === '' ? +L.costs || 0 : +o.costs, f = pr && F0.find(f => kFit(L, f, pr, k).ok), q = f ? kFit(L, f, pr, k) : pr && F0[0] ? kFit(L, F0[0], pr, k) : null, q0 = `${p}.of.#${o.id}`; return `<div class="rc"><div class="form">${F('Nazwa albo adres', txt(q0 + '.n', 'Nazwa'))}${F('Cena', inp(q0 + '.price'))}${F('Koszty i remont', inp(q0 + '.costs', { t: 'opt', ph: nfi.format(+L.costs || 0) }))}</div>${!pr ? '<p class="mut">Wpisz cenę.</p>' : f ? `<p><b>Stać Cię od ${GEN[M.mon(f.m) - 1]} ${M.year(f.m)}.</b> <span class="mut">Wkład ${zl(q.down)} (${Math.round(q.down / pr * 100)}%), kredyt ${zl(q.loan)}, rata ${zl(q.pay)}.</span></p>` : `<p class="bad">Na razie nie: ${q?.why === 'rata' ? `rata wyszłaby ${zl(q.pay)}` : 'za mały wkład'}.</p>`}<div class="row">${f ? act('kwuse', 'Wstaw do planu', { 'data-v': L.id, 'data-i': o.id, 'data-m': f.m }) : ''}${X(q0, o.n || 'mieszkanie')}</div></div>`; };
+  return `<section class="panel"><div class="head"><h2>Oglądane mieszkania</h2>${act('kwadd', 'Dodaj', { 'data-v': L.id })}</div>${O.length ? O.map(row).join('') : '<p class="mut">Dodaj mieszkanie, które Ci się podoba. Sprawdzę, od kiedy Cię na nie stać i jaka będzie rata.</p>'}</section>`;
 }
 // wkład własny ze skarbonki: ile jest, ile brakuje i co będzie po zakupie
 function wkladPanel(c, l, j, need, p) {
@@ -2762,6 +2779,8 @@ const A = {
   },
   vhide: d => edit(s => { const h = s.settings.hide; s.settings.hide = h.includes(d.v) ? h.filter(k => k !== d.v) : [...h, d.v]; }),
   jar: d => open({ t: 'jar', id: d.v }),
+  kwadd: d => edit(s => { const l = s.loans.find(q => q.id === d.v); (l.of ||= []).push({ id: uid(), n: '', price: null, costs: null }); }),
+  kwuse: d => { const L = S.loans.find(q => q.id === d.v), o = L?.of?.find(q => q.id === d.i); if (!o) return; const k = o.costs == null || o.costs === '' ? +L.costs || 0 : +o.costs, q = buyAt(calc(), L, d.m, { price: +o.price, costs: k }); if (!q) return; edit(s => { const l = s.loans.find(z => z.id === d.v); moveBuy(l, d.m); l.costs = k; l.down = q.down; l.amount = q.amount; }, `W planie: ${o.n || 'mieszkanie'}, ${mn(d.m)}, rata ${zl(q.pay)}.`); },
   kwset: d => { const L = S.loans.find(q => q.id === d.v), q = L && buyAt(calc(), L, d.m); if (!q) return; edit(s => { const l = s.loans.find(z => z.id === d.v); if (!l.when?.length) l.when = kWhen(L); moveBuy(l, d.m); l.down = q.down; l.amount = q.amount; }, `Zakup: ${mn(d.m)}, wkład ${zl(q.down)}, kredyt ${zl(q.amount)}.`); },
   wkred: d => edit(s => { const l = s.loans.find(q => q.id === d.v), v = +d.i; l.amount = R.r2((+l.amount || 0) + v); l.down = Math.max(0, R.r2((+l.down || 0) - v)); }, 'Kredyt większy, wkład mniejszy. Cena mieszkania bez zmian.'),
   jarset: d => edit(s => jarMonSet(s, d.v, +d.i), 'Zapisane. Nowa kwota działa od następnej wpłaty.'),
@@ -3019,6 +3038,7 @@ document.addEventListener('change', e => {
   if (t.tagName === 'SELECT' && t.value.startsWith('new:')) { const n = t.value.slice(4), id = mkBud(n); if (![...t.options].some(o => o.value === id)) t.add(new Option(n, id)); t.value = id; }
   if (d.a === 'who') { const n = t.value.trim(); if (!n) t.value = d.v; else edit(s => s.supplements.forEach(x => { if (x.who === d.v) x.who = n; })); return; }
   if (d.a) return A[d.a](d);
+  if (d.kwp) { const v = num(t.value); t._done = true; if (!(v > 0)) { toast('Wpisz cenę mieszkania.'); return render(); } return edit(s => { const l = s.loans.find(q => q.id === d.kwp); l.down = Math.min(+l.down || 0, v); l.amount = R.r2(v - l.down); }); }
   if (d.jmon) { const v = num(t.value); if (v == null) { toast('Nie rozumiem tej kwoty.'); return render(); } return edit(s => jarMonSet(s, d.jmon, v)); }
   if (d.jm === 'o') { ui.jm.o = t.value; return; }
   if (d.rc) {
