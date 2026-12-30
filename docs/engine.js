@@ -83,7 +83,14 @@ const Engine = (() => {
   // Skarbonka: pieniądze leżą na kontach, ale są odłożone. flow liczy wpłaty i stan miesiąc po miesiącu.
   const jarSpend = (s, j) => { const o = {}; for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === 'jar:' + j.id) o[m] = (o[m] || 0) + x.amt; return o; };
   // skarbonka na wkład własny: w miesiącu zakupu pieniądze z niej idą na wkład i koszty, a wpłaty się kończą
-  const jarLoan = (s, j) => (s.loans || []).find(l => l.jar && l.jar === j.id && l.buy), jarGoal = (s, j) => { const l = jarLoan(s, j); return l ? (+l.down || 0) + (+l.costs || 0) : +j.goal || 0; };
+  const jarLoan = (s, j) => (s.loans || []).find(l => l.jar && l.jar === j.id && l.buy), jarGoal = (s, j) => jarLoan(s, j) ? 0 : +j.goal || 0;
+  const loanPrice = l => +l.price || r2((+l.amount || 0) + (+l.down || 0)), loanCost = l => (+l.costs || 0) + (+l.rem || 0);
+  // wkład to cała skarbonka bez kosztów i remontu, a kredyt to reszta ceny
+  function loanEff(s, L) {
+    const j = L.jar && L.buy && (s.jars || []).find(q => q.id === L.jar); if (!j) return L;
+    const price = loanPrice(L), k = loanCost(L), jb = r2(jarFlow(s, j, L.buy).u[L.buy] || 0), down = Math.max(0, Math.min(price, r2(jb - k)));
+    return { ...L, price, costs: k, jb, down, amount: r2(price - down), auto: 1 };
+  }
   function jarFlow(s, j, to) {
     const out = jarSpend(s, j), log = {}; for (const q of j.log || []) { const m = q.d.slice(0, 7); log[m] = (log[m] || 0) + q.amt; }
     const ms = [...Object.keys(out), ...Object.keys(log), j.steps?.[0]?.from, jarLoan(s, j)?.buy].filter(Boolean).sort(), c = {}, u = {}, L = jarLoan(s, j), goal = jarGoal(s, j);
@@ -91,7 +98,7 @@ const Engine = (() => {
     if (ms.length) for (let m = ms[0]; m <= to; m = M.add(m, 1)) {
       bal += log[m] || 0;
       const v = Math.max(0, rule(j, m)); c[m] = L && m > L.buy ? 0 : j.stop && goal > 0 ? Math.min(v, Math.max(0, goal - bal)) : v;
-      bal += c[m] - (out[m] || 0); if (L && m === L.buy) { u[m] = Math.min(Math.max(0, bal), goal); bal -= u[m]; }
+      bal += c[m] - (out[m] || 0); if (L && m === L.buy) { u[m] = Math.min(Math.max(0, bal), loanPrice(L) + loanCost(L)); bal -= u[m]; }
     }
     return { c, u, bal: r2(bal) };
   }
@@ -131,7 +138,7 @@ const Engine = (() => {
   }
 
   function compute(s, sim) {
-    const S = s.settings, loans = s.loans.map(L => loan(L, sim)), supl = suplMonth(s);
+    const S = s.settings, loans = s.loans.map(L => loan(loanEff(s, L), sim)), supl = suplMonth(s);
     const cut = sim && sim.cut && sim.cutM ? s.contracts.map(c => c.id === sim.cut && (!c.to || c.to >= sim.cutM) ? { ...c, to: M.add(sim.cutM, -1) } : c) : s.contracts;
     const firm = F.make(s.firm, cut);
     const start = S.start || '2026-01', end = S.end && S.end >= start ? S.end : M.add(start, 12);
@@ -199,6 +206,6 @@ const Engine = (() => {
     for (const yy of Object.keys(s.retirement.limits).sort()) if (+yy <= y && s.retirement.limits[yy][k] != null) v = +s.retirement.limits[yy][k];
     return v != null && k === 'ikze' && s.settings.ikzeFirm ? r2(v * 1.5) : v;
   }
-  return { jarFlow, jarLoan, jarGoal, pmt, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
+  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
