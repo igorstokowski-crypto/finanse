@@ -81,7 +81,8 @@ const Engine = (() => {
   const pmt = (d, i, n) => n <= 0 ? d : i ? d * i / (1 - (1 + i) ** -n) : d / n;
 
   // Skarbonka: pieniądze leżą na kontach, ale są odłożone. flow liczy wpłaty i stan miesiąc po miesiącu.
-  const jarSpend = (s, j) => { const o = {}; for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === 'jar:' + j.id) o[m] = (o[m] || 0) + x.amt; return o; };
+  // x.jar przy kategorii: jej zakupy schodzą ze skarbonki od miesiąca x.jf
+  const jarSpend = (s, j) => { const o = {}, C = {}; for (const x of s.streams || []) if (x.jar === j.id) C[x.id] = x.jf || '0'; for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === 'jar:' + j.id || C[x.cat] && m >= C[x.cat]) o[m] = (o[m] || 0) + x.amt; return o; };
   // skarbonka na wkład własny: w miesiącu zakupu pieniądze z niej idą na wkład i koszty, a wpłaty się kończą
   const jarLoan = (s, j) => (s.loans || []).find(l => l.jar && l.jar === j.id && l.buy), jarGoal = (s, j) => jarLoan(s, j) ? 0 : +j.goal || 0;
   const loanPrice = l => +l.price || r2((+l.amount || 0) + (+l.down || 0)), loanCost = l => (+l.costs || 0) + (+l.rem || 0);
@@ -176,6 +177,7 @@ const Engine = (() => {
             const g = it.type === 'in' ? +S.raise : it.type === 'out' ? +S.infl : 0;
             if (g) a *= (1 + g / 100) ** yrs;
           }
+          if (x.jar && m >= (x.jf || '0') && s.jars.some(j => j.id === x.jar)) a = 0;
           if (sim) {
             if (it.type === 'in') {
               a *= 1 + (+sim.inc || 0) / 100;
