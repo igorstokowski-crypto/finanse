@@ -91,7 +91,7 @@ const Bank = (() => {
     // bank podaje te dni o jeden za wcześnie; widać to po datach wpisanych w opisach kart
     if (dz.length && dz.filter(x => x === 1).length > dz.length / 2) ops.forEach(o => { if (plain.has(o.id)) o.d = new Date(Date.parse(o.d) + 864e5).toISOString().slice(0, 10); });
     // saldo z chwili pobrania liczę na koniec poprzedniego dnia: bez dzisiejszych operacji albo z nimi, bo banki podają je różnie
-    const T = Object.fromEntries(ops.map(o => [o.id, o])), cur = String(q.cur || q.tx?.[0]?.c || 'PLN').toUpperCase(), L = (q.tx || []).filter(t => t.a > 0).map(t => ({ id: t.id, d: t.bd || t.d, a: t.out ? -t.a : t.a, n: T[t.id]?.nm, own: T[t.id]?.kind === 'own', b: t.s ?? null })), led = ledger(q.ak || 'a' + (q.acc || name), name + (q.n && !/^konto \d+$/i.test(q.n) && fold(q.n) !== fold(name) ? ', ' + q.n : ''), cur, L, [q.from, q.to]);
+    const T = Object.fromEntries(ops.map(o => [o.id, o])), cur = [q.cur, q.tx?.[0]?.c, 'PLN'].map(c => String(c || '').toUpperCase()).find(c => c && c !== 'XXX'), L = (q.tx || []).filter(t => t.a > 0).map(t => ({ id: t.id, d: t.bd || t.d, a: t.out ? -t.a : t.a, n: T[t.id]?.nm, own: T[t.id]?.kind === 'own', b: t.s ?? null })), led = ledger(q.ak || 'a' + (q.acc || name), name + (q.n && !/^konto \d+$/i.test(q.n) && fold(q.n) !== fold(name) ? ', ' + q.n : ''), cur, L, [L.reduce((d, o) => o.d < d ? o.d : d, q.from), q.to]); // mBank oddaje cały rok, choć proszę o kilka dni
     for (const [d, v] of q.bal || []) { const e = dayP(d, -1), S = f => L.filter(f).reduce((t, o) => t + o.a, 0); if (e >= dayP(q.from, -1)) led.pts[e] = [...new Set([v, v - S(o => o.d >= d), v - S(o => o.d === d)].map(r2))]; }
     return { name, ops, fx: 0, per: [q.from, q.to], led };
   }
