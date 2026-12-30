@@ -64,6 +64,10 @@ const Engine = (() => {
   const receivable = s => sum(s.receivables, x => x.amt);
   const accAmt = (s, a) => a.link === 'receivables' ? receivable(s) : +a.amt || 0;
   const cashNow = s => sum(s.accounts.filter(a => a.now), a => accAmt(s, a));
+  // konto „Wypłata 12”: pieniądze za pracę w grudniu, które dopiero wpłyną; wpisujesz je już po ZUS i podatku
+  const payAcc = a => !a.link && !!a.now && +a.amt > 0 && /^wyp[łl]ata(\s|$)/i.test(a.name || '');
+  const payMon = (s, start) => { const a = s.accounts.find(payAcc); if (!a) return ''; const n = +(String(a.name).match(/(?:^|\s)(0?[1-9]|1[0-2])(?=\s|$)/)?.[1] || 0); if (n) for (const d of [0, -1, 1, -2, 2]) if (M.mon(M.add(start, d)) === n) return M.add(start, d); return start; };
+  const pending = s => sum(s.accounts.filter(a => payAcc(a) || a.link === 'receivables' && a.now), a => accAmt(s, a));
   const cashAll = s => sum(s.accounts, a => accAmt(s, a));
 
   // Wartość „schodkowa”: ostatnia kwota obowiązująca w miesiącu m, chyba że miesiąc ma własny wpis.
@@ -155,7 +159,11 @@ const Engine = (() => {
     const jg = s.groups.find(g => g.type === 'out')?.id || '', held = jarHeld(s, start);
     for (const j of s.jars) { const f = jarFlow(s, j, end); items.push({ id: 'jar:' + j.id, name: 'Skarbonka: ' + j.name, grp: jg, type: 'out', jar: j, flow: f.c, used: f.u, x: { name: j.name, steps: j.steps, link: 'jar', todo: false } }); }
     const n = Math.min(M.diff(start, end) + 1, 900), rows = [], base = S.base || start;
+    // podatki za miesiąc z „Wypłaty” są już w niej odjęte, więc w następnym miesiącu nie odejmuję ich drugi raz
+    const payM = s.streams.some(x => x.link === 'b2b') ? payMon(s, start) : '', payTax = payM ? firm.get(payM).zus + firm.get(payM).tax : 0;
     let bal = down(cashNow(s) - held, S.round), ret = sum(s.retirement.accounts, a => a.amt), min = null;
+    // stan kont wpisany w trakcie miesiąca ma już w sobie to, co do tego dnia wydane: z planu na ten miesiąc schodzi tylko reszta
+    const at = String(S.accD || ''), gone = {}; let used = 0; if (at.slice(0, 7) === start) for (const x of s.tx[start] || []) if (x.d <= at && x.cat) gone[x.cat] = (gone[x.cat] || 0) + (+x.amt || 0);
     const limSum = {};
     // wpłaty z zamkniętych miesięcy nadal liczą się do rocznego limitu
     for (const hm in s.history) if (hm < start) for (const k in s.history[hm].lim || {}) { const q = M.year(hm) + k; limSum[q] = (limSum[q] || 0) + s.history[hm].lim[k]; }
@@ -172,7 +180,7 @@ const Engine = (() => {
         else {
           const x = it.x, own = x.ov && x.ov[m] != null;
           const first = x.loan ? s.loans.find(l => l.id === x.loan)?.first : null;
-          a = rule(x, m, first, x.link === 'supl' ? supl : x.link === 'b2b' ? firm.cash(m) : null);
+          a = rule(x, m, first, x.link === 'supl' ? supl : x.link === 'b2b' ? firm.cash(m) + (payM && m === M.add(payM, 1) ? payTax : 0) : null);
           if (!own && yrs > 0 && x.link !== 'b2b') {
             const g = it.type === 'in' ? +S.raise : it.type === 'out' ? +S.infl : 0;
             if (g) a *= (1 + g / 100) ** yrs;
@@ -186,21 +194,22 @@ const Engine = (() => {
           }
           if (x.lim) { const k = M.year(m) + x.lim; limSum[k] = (limSum[k] || 0) + a; }
         }
-        v[it.id] = a; by[it.type] += a; grp[it.grp] = (grp[it.grp] || 0) + a;
+        v[it.id] = a; by[it.type] += a; grp[it.grp] = (grp[it.grp] || 0) + a; if (!i && it.type !== 'in' && !it.jar && a > 0 && gone[it.id] > 0) used += Math.min(a, gone[it.id]);
       }
       const once = sim && sim.onceM === m ? +sim.once || 0 : 0;
       const interest = S.cashRate > 0 && bal > 0 ? bal * S.cashRate / 1200 : 0;
       const net = by.in + once + interest - by.out - by.ret;
+      if (!i && used) bal = down(cashNow(s) - held + used, S.round);
       const plan = bal + (net < 0 ? up(net, S.round) : down(net, S.round));
       ret = ret * (1 + (+S.retRate || 0) / 1200) + by.ret;
       const act = s.actuals[m];
-      const row = { m, v, grp, in: by.in, out: by.out, ret: by.ret, net, bal: plan, act: act ?? null, diff: act != null ? act - plan : null, retBal: ret };
+      const row = { m, v, grp, in: by.in, out: by.out, ret: by.ret, net, bal: plan, act: act ?? null, diff: act != null ? act - plan : null, retBal: ret, ...(!i && used ? { used } : {}) };
       rows.push(row);
       if (!min || plan < min.bal) min = row;
       bal = S.fromActual && act != null && !sim ? +act : plan;
     }
     const byM = {}; rows.forEach(r => byM[r.m] = r);
-    return { base, firm, rows, byM, items, loans, supl, min, last: rows.at(-1), start, end: rows.at(-1).m, limSum, held, now: cashNow(s) - held, nowEnd: cashNow(s) - jarHeld(s, M.add(start, 1)), oki: sum(s.oki.accounts, a => a.amt), all: cashAll(s), recv: receivable(s), ret: sum(s.retirement.accounts, a => a.amt) };
+    return { base, firm, rows, byM, items, loans, supl, min, last: rows.at(-1), start, end: rows.at(-1).m, limSum, held, now: cashNow(s) - held, nowEnd: cashNow(s) - jarHeld(s, M.add(start, 1)), oki: sum(s.oki.accounts, a => a.amt), pend: pending(s), payM, all: cashAll(s), recv: receivable(s), ret: sum(s.retirement.accounts, a => a.amt) };
   }
 
   function limit(s, y, k) {
@@ -208,6 +217,6 @@ const Engine = (() => {
     for (const yy of Object.keys(s.retirement.limits).sort()) if (+yy <= y && s.retirement.limits[yy][k] != null) v = +s.retirement.limits[yy][k];
     return v != null && k === 'ikze' && s.settings.ikzeFirm ? r2(v * 1.5) : v;
   }
-  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, rule };
+  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

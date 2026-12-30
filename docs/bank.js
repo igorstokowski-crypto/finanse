@@ -79,7 +79,8 @@ const Bank = (() => {
       const who = String(t.who || ''), all = fold([t.k, raw, who].join(' ')); if (own) return { id: t.id, bank: name, d: t.d, amt: t.a, kind: 'own', nm: 'Przelew między swoimi kontami', note: '', key: '@' + R.norm('Przelew między swoimi kontami'), food: false };
       const f = (q.biz ? !isCard : t.out && /\bZUS (DRA|SK[ŁL]ADK)/i.test(raw + ' ' + who)) && firm(t, who, raw, name); if (f) return f;
       const o = kindOf({ id: t.id, name, d: t.d, amt: t.a, out: t.out, desc: desc || t.k || '', type: fold(t.k), other: cash ? '' : who, all, fc, mine: () => false, isCard }), P = title(who).split(' ').filter(Boolean);
-      if (o.nm === 'Przelew na telefon' && P.length > 1) { o.nm = `${P[0]} ${P.at(-1)}`.slice(0, 60); o.key = '@' + R.norm(o.nm); }
+      if (o.nm === 'Przelew na telefon' && P.length > 1) { // „KOWALSKI JAN PIOTR” i „ANNA NOWAK-KOWALSKA WARSZAWA” to Jan Kowalski i Anna Nowak-Kowalska
+        const n = P.length > 2 ? P.findIndex(w => /(sk|ck|dzk)[ia]$|wicz$|czyk$/i.test(w)) : -1; o.nm = (n === 0 ? `${P[1]} ${P[0]}` : n > 0 ? `${P[0]} ${P[n]}` : `${P[0]} ${P.at(-1)}`).slice(0, 60); o.key = '@' + R.norm(o.nm); }
       return { ...o, ...(t.m ? { mcc: t.m } : {}) };
     });
     if (q.biz) {

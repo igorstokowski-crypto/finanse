@@ -15,8 +15,12 @@ const Insights = (() => {
     for (const key in G) {
       const by = {}; for (const x of G[key]) (by[x.d] ||= []).push(x.amt);
       const ds = Object.keys(by).sort(), P = ds.map(d => ({ d, a: med(by[d]) })); if (P.length < 2) continue;
-      const gaps = P.slice(1).map((p, i) => ts(p.d) - ts(P[i].d)), per = PER.find(([, a, b]) => gaps.every(g => g >= a && g <= b)); if (!per) continue;
-      const m = med(P.map(p => p.a)); if (P.some(p => p.a < m * .6 || p.a > m * 1.6)) continue;
+      const gaps = P.slice(1).map((p, i) => ts(p.d) - ts(P[i].d)); let per = PER.find(([, a, b]) => gaps.every(g => g >= a && g <= b));
+      // abonament płacony nieregularnie, raz dwa naraz, raz z przerwą: ta sama kwota i średnio raz na miesiąc
+      if (!per) { const L = G[key], q = med(L.map(x => x.amt)), len = ts(P.at(-1).d) - ts(P[0].d), k = (L.length - 1) / (len / 30.44); if (L.length >= 6 && len >= 150 && k > .8 && k < 1.2 && L.every(x => Math.abs(x.amt / q - 1) <= .03) && gaps.every(g => g <= 75)) per = PER[0]; else continue; }
+      const m = med(P.map(p => p.a)), far = Math.max(...P.map(p => Math.abs(p.a / m - 1))); if (P.some(p => p.a < m * .6 || p.a > m * 1.6)) continue;
+      // dwa podobne zakupy w sklepie to jeszcze nie opłata: albo jest ich więcej, albo kwota jest taka sama; rzadsze niż co miesiąc muszą mieć niemal równą kwotę
+      if (P.length < 3 && far > .02 || per[0] > 1 && far > .12 || per[0] > 2 && per[0] < 12 && P.length < 3) continue;
       const last = P.at(-1), prev = P.at(-2), next = day(ts(last.d) + Math.round(per[0] * 30.44)), x = G[key].at(-1);
       out.push({ key, name: x.name, cat: x.cat, per: per[0], amt: last.a, year: r2(last.a * 12 / per[0]), up: r2(last.a - prev.a), was: prev.a, last: last.d, next, n: P.length, gone: ts(now) - ts(next) > 12 * per[0] + 3 });
     }

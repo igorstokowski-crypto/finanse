@@ -550,7 +550,7 @@ Media Expert:media ?expert|\bterg\b|RTV Euro AGD:rtv ?euro|\beuro ?net (pl|sp|\d
 # hobby i zabawki
 Smyk:\bsmyk\b|LEGO:\blego\b|Toys4Boys|Kopalnia zabawek:zabawk
 # rozrywka
-Cinema City|Multikino|Helios:\bhelios\b|Kinoteka|Kino:\bkino\b|Teatr:\bteatr|\bmuzeum|\bfilharmon|\bopera\b|\bzoo (war|wro|kra|poz)|eBilet:\bebilet|Going:\bgoing ap|Ticketmaster|Bilety24:bilety ?24|Netflix|Spotify|HBO Max:\bhbo|Disney Plus:disney|Steam:steam ?p?o?w?e?r?e?d?|YouTube Premium:youtube|PlayStation:playstation|Zwiedzanie i pamiątki:pamiatk|kopalni\w* (soli|zlota)|\bskansen|\bfan ?store|Fortuna:fortuna onl|\bsts\b|totalizator|\blotto\b
+Cinema City|Multikino|Helios:\bhelios\b|Kinoteka|Kino:\bkino\b|Teatr:\bteatr|\bmuzeum|\bfilharmon|\bopera\b|\bzoo (war|wro|kra|poz)|eBilet:\bebilet|Going:\bgoing ap|Ticketmaster|Bilety24:bilety ?24|Netflix|Spotify|HBO Max:\bhbo|Disney Plus:disney|Steam:steam ?p?o?w?e?r?e?d?|YouTube Premium:youtube|PlayStation:playstation|Zwiedzanie i pamiątki:pamiatk|kopalni\w* (soli|zlota)|\bskansen|\bfan ?store|Fortuna:fortuna (onl|pl\b)|\bsts\b|totalizator|\blotto\b
 # przesyłki
 InPost:\binpost|paczkomat|DPD:\bdpd\b|DHL:\bdhl\b|Poczta Polska:poczta pol|\bup warsz|Orlen Paczka:orlen paczk|Furgonetka|GLS:\bgls pol|UPS:\bups pol|FedEx
 # paliwo
