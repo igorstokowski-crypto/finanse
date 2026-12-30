@@ -1400,12 +1400,27 @@ function lostIn(ops) {
   return new Set(ops.filter(o => (o.kind === 'friend' || o.kind === 'in') && R0.has(o.id) && !sure.has(o.id) && !isMe(o.nm) && incSug(o.nm) !== 'own' && (o.ret || o.kind === 'friend' || shopIn(o.nm) || person(o.nm))).filter(o => { const q = !person(o.nm) && out.find(q => !used.has(q.id) && (q.key === o.key || zNear({ shop: inName(q.nm) }, inName(o.nm))) && Math.abs(q.amt - o.amt) < .005 && q.d <= o.d && dd(q.d, o.d) <= 120); if (q) used.add(q.id); return !q; }).map(o => o.id));
 }
 // ---------- zgodność z bankiem ----------
-// to samo konto z pliku i z połączenia z bankiem bywa zapisane pod dwoma kluczami; poznaję je po wspólnych operacjach i łączę w jedną księgę
+// Księga konta: { n: nazwa, cur, per: okresy, pe i pf: okresy z banku i z plików, pts: salda na koniec dnia, o: [{ id, x: drugi numer, d, a, n, t: własny przelew }] }.
+// To samo konto z pliku i z banku bywa pod dwoma kluczami, a ta sama operacja ma w nich dwa numery; łączę je w jedną księgę.
 const ebId = i => /^eb/.test(i || '');
+const perM = L => { const O = []; for (const p of [...L].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const l = O.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else O.push([...p]); } return O; }, perIn = (L, d) => L.some(p => d >= p[0] && d <= p[1]);
+// które dni zna bank (e = 1), a które pliki; w starszych księgach poznaję to po samych operacjach
+const perOf = (K, e) => { if (K[e ? 'pe' : 'pf']) return K[e ? 'pe' : 'pf']; const L = K.o.filter(o => ebId(o.id) === !!e || o.x && ebId(o.x) === !!e); return L.length ? perM([[L[0].d, L.at(-1).d], ...(L.length === K.o.length ? K.per : [])]) : []; };
+const kontOf = (K, e) => K.o.filter(o => ebId(o.id) === !!e && !o.x);
+const kontGen = n => /^(Przelew (na telefon|bez odbiorcy|wychodz|przychodz)|Płatność w internecie)/.test(n || '');
+const opNear = (a, b) => !!a.n && !!b.n && (zNear({ shop: a.n }, b.n) || zNear({ shop: b.n }, a.n)), opGap = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d)) / 864e5;
+// bank i plik potrafią inaczej nazwać tę samą płatność: wystarczy ogólna nazwa po jednej stronie albo ten sam dzień i kwota z groszami
+const opSame = (a, b) => opNear(a, b) || kontGen(a.n) || kontGen(b.n) || opGap(a, b) === 0 && Math.abs(a.a % 1) > .004;
 function kontPair(A, B) {
-  const free = [...B], P = new Map(), nm = (a, b) => !!a.n && !!b.n && (zNear({ shop: a.n }, b.n) || zNear({ shop: b.n }, a.n));
-  for (const [n, name] of [[0, 1], [1, 1], [3, 1], [0, 0], [1, 0], [3, 0]]) for (const o of A) if (!P.has(o)) { const i = free.findIndex(q => Math.abs(q.a - o.a) < .005 && Math.abs(Date.parse(q.d) - Date.parse(o.d)) <= n * 864e5 && (!name || nm(o, q))); if (i >= 0) P.set(o, free.splice(i, 1)[0]); }
+  const free = [...B], P = new Map();
+  for (const [n, name] of [[0, 1], [1, 1], [3, 1], [0, 0], [1, 0], [3, 0]]) for (const o of A) if (!P.has(o)) { const i = free.findIndex(q => Math.abs(q.a - o.a) < .005 && opGap(o, q) <= n && (!name || opNear(o, q))); if (i >= 0) P.set(o, free.splice(i, 1)[0]); }
   return P;
+}
+// pary plik → bank z dni, które mają oba źródła, i ile ich najwyżej mogło być; na skraju okresu data bywa przesunięta o dzień czy dwa, więc samotnej operacji szukam pary też tuż za nim
+function kontTw(F0, B) {
+  const f = perOf(F0, 0), e = perOf(B, 1), inW = o => perIn(f, o.d) && perIn(e, o.d), A1 = kontOf(F0, 0), B1 = kontOf(B, 1), a = A1.filter(inW), b = B1.filter(inW), P = kontPair(a, b), used = new Set(P.values());
+  const more = (L, M1, put) => { const free = M1.filter(o => !inW(o)); for (const o of L) { const i = free.findIndex(q => Math.abs(q.a - o.a) < .005 && opGap(o, q) <= 3 && (opSame(o, q) || Math.abs(o.a % 1) > .004)); if (i >= 0) put(o, free.splice(i, 1)[0]); } };
+  const m = Math.max(a.length, b.length); more(a.filter(o => !P.has(o)), B1, (o, q) => P.set(o, q)); more(b.filter(o => !used.has(o)), A1, (o, q) => P.set(q, o)); return { P, m };
 }
 // gdy znam operację pod jednym numerem, znam ją też pod drugim: ponowne pobranie nie zrobi z niej nowego wpisu
 const kontAl = seen => { for (const K of Object.values(S.kont || {})) for (const o of K.o) if (o.x) { if (seen.has(o.id)) seen.add(o.x); else if (seen.has(o.x)) seen.add(o.id); } return seen; };
@@ -1415,20 +1430,26 @@ function kontPts(K) {
   const L = Object.keys(K.pts || {}).sort(), bad = L.filter((d, i) => i && i < L.length - 1 && !fit(L[i - 1], d) && !fit(d, L[i + 1]) && fit(L[i - 1], L[i + 1])), P = L.filter(d => !bad.includes(d));
   return { df, P, bad, ok: P.slice(1).flatMap((b, i) => fit(P[i], b) ? [[P[i], b]] : []) };
 }
+// operacja zostaje na liście raz, z oboma numerami; wygrywa pierwsza, bo ma datę księgowania z nowszego pobrania
+const kontUniq = L => {
+  const by = new Map(), one = []; for (const o of L) { const q = by.get(o.id) || o.x && by.get(o.x); if (!q) { one.push(o); by.set(o.id, o); if (o.x) by.set(o.x, o); continue; } const y = [o.id, o.x].find(i => i && i !== q.id && i !== q.x); if (y && !q.x) { q.x = y; by.set(y, q); } if (o.t) q.t = 1; } return one.sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0);
+};
+// w jednej księdze łączę operację z pliku z tą samą z banku; pary przyjmuję tylko wtedy, gdy salda nie zaczną się przez to rozjeżdżać
+function kontSelf(K) {
+  const one = kontUniq(K.o), n = K.o.length - one.length; K.o = one; const { P } = kontTw(K, K); if (!P.size) return n; const left = K.o.filter(o => !P.has(o)), miss = o => { const q = kontPts({ ...K, o }); return q.P.length - 1 - q.ok.length; }; if (miss(left) > miss(K.o)) return n;
+  for (const [f, o] of P) { o.x = f.id; if (f.t) o.t = 1; if (f.n && (!o.n || kontGen(o.n))) o.n = f.n; } K.o = left; return n + P.size;
+}
+const kontBank = K => K.n.split(',')[0] + '|' + (K.cur || '');
 function kontJoin(s, keep = '') {
-  const K = s.kont || {}, nm = q => q.n.split(',')[0] + '|' + (q.cur || ''); let n = 0;
+  const K = s.kont || {}; let n = 0;
   // XXX to u banku „bez waluty”, czyli złotówki; konto bez operacji i sald nic nie wnosi
   for (const i of Object.keys(K)) { if (/^(PLN|XXX)$/.test(K[i].cur || '')) { delete K[i].cur; n++; } if (i !== keep && !K[i].o.length && !Object.keys(K[i].pts || {}).length) { delete K[i]; n++; } }
+  for (const i in K) n += kontSelf(K[i]);
   for (const i of Object.keys(K)) for (const j of Object.keys(K)) {
-    const a = K[i], b = K[j]; if (i === j || i === keep || !a?.o.length || !b?.o.length || nm(a) !== nm(b)) continue;
-    const ids = new Map(); for (const o of b.o) { ids.set(o.id, o); if (o.x) ids.set(o.x, o); } let P = new Map(); const hit = o => ids.get(o.id) || ids.get(o.x), csv = b.o.some(o => !ebId(o.id));
-    if (a.o.some(hit)) { if (!csv && j !== keep && a.o.length > b.o.length) continue; for (const o of a.o) if (hit(o)) P.set(o, hit(o)); }
-    else {
-      if (!csv || !a.o.every(o => ebId(o.id))) continue; const B = b.o.filter(o => !ebId(o.id) && !o.x), lo = [a.o[0].d, B[0]?.d || '9'].sort()[1], hi = [a.o.at(-1).d, B.at(-1)?.d || ''].sort()[0], win = L => L.filter(o => o.d >= lo && o.d <= hi), A1 = win(a.o), B1 = win(B); P = kontPair(A1, B1);
-      if (P.size < 5 || P.size < .7 * Math.max(A1.length, B1.length)) continue;
-    }
-    for (const o of a.o) { const q = P.get(o); if (!q) { b.o.push(o); continue; } if (o.id !== q.id && !q.x) q.x = o.id; if (o.t) q.t = 1; if (ebId(o.id) && /^Przelew (na telefon|bez odbiorcy)/.test(q.n || '') && o.n) q.n = o.n; }
-    b.o.sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0); b.pts = { ...a.pts, ...b.pts }; const M1 = []; for (const p of [...b.per, ...a.per].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const l = M1.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else M1.push([...p]); } b.per = M1; delete K[i]; n++;
+    const a = K[i], b = K[j]; if (i === j || i === keep || !a?.o.length || !b?.o.length || kontBank(a) !== kontBank(b) || j !== keep && a.o.length > b.o.length) continue; // mniejsza trafia do większej
+    // to samo konto: wspólny numer albo prawie wszystkie operacje z tych samych dni w parach
+    const ids = new Set(b.o.flatMap(o => [o.id, o.x])); if (!a.o.some(o => ids.has(o.id) || o.x && ids.has(o.x))) { const T = [kontTw(a, b), kontTw(b, a)], c = T[0].P.size + T[1].P.size, m = T[0].m + T[1].m; if (!(c >= 5 && c >= .7 * m || c > 1 && c === m && T.every(t => [...t.P].every(([p, q]) => opSame(p, q))))) continue; }
+    b.pe = perM([...perOf(a, 1), ...perOf(b, 1)]); b.pf = perM([...perOf(a, 0), ...perOf(b, 0)]); b.per = perM([...a.per, ...b.per]); b.pts = { ...a.pts, ...b.pts }; b.o = kontUniq([...b.o, ...a.o]); if (a.n.length > b.n.length) b.n = a.n; kontSelf(b); delete K[i]; n++;
   }
   for (const i in K) for (const d of kontPts(K[i]).bad) { delete K[i].pts[d]; n++; }
   return n;
@@ -1456,12 +1477,9 @@ function kontTidy() {
 // S.kont[konto] = { n, cur, per: [[od, do]], pts: { dzień: [saldo na koniec dnia] }, o: [{ id, d, a, n, t: własny przelew, x: numer z innego źródła }] }
 function kontPut(s, leds) {
   s.kont ||= {}; const lim = M.add(today(), -24) + '-01'; for (const L of leds) {
-    if (!L?.k || !Array.isArray(L.o) || !L.per) continue; const K = s.kont[L.k] ||= { n: L.n, per: [], pts: {}, o: [] }; K.n = L.n; if (L.cur) K.cur = L.cur;
-    // ta sama operacja z pliku i z połączenia z bankiem ma dwa numery: łączę po dniu i kwocie, jedną z jedną
-    const by = new Map(); for (const o of K.o) { by.set(o.id, o); if (o.x) by.set(o.x, o); } const nw = L.o.filter(o => !by.has(o.id)), ids = new Set(L.o.map(o => o.id)), src = i => /^eb/.test(i), free = K.o.filter(o => !o.x && !ids.has(o.id));
-    for (const near of [0, 1, 3]) for (const o of nw) if (!o.done) { const i = free.findIndex(q => src(q.id) !== src(o.id) && Math.abs(q.a - o.a) < .005 && dd(q.d < o.d ? q.d : o.d, q.d < o.d ? o.d : q.d) <= near); if (i >= 0) { free[i].x = o.id; free.splice(i, 1); o.done = 1; } }
-    for (const o of nw) { if (!o.done) K.o.push({ id: o.id, d: o.d, a: o.a, n: o.n, ...(o.t ? { t: 1 } : {}) }); delete o.done; } K.o = K.o.filter(o => o.d >= lim).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
-    for (const d in L.pts) if (d >= addD(lim, -1)) K.pts[d] = L.pts[d]; const P = [...K.per, L.per].sort((a, b) => a[0] < b[0] ? -1 : 1), M1 = []; for (const p of P) { const l = M1.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else M1.push([...p]); } K.per = M1; kontJoin(s, L.k);
+    if (!L?.k || !Array.isArray(L.o) || !L.per) continue; const K = s.kont[L.k] ||= { n: L.n, per: [], pts: {}, o: [] }, e = L.e || L.o.some(o => ebId(o.id)) ? 1 : 0, pe = perOf(K, 1), pf = perOf(K, 0); K.n = L.n; if (L.cur) K.cur = L.cur;
+    const by = new Map(); for (const o of K.o) { if (o.x) by.set(o.x, null); by.set(o.id, o); } for (const o of L.o) if (by.has(o.id)) { const q = by.get(o.id); if (q) q.d = o.d; } else if (o.d >= lim) K.o.push({ id: o.id, d: o.d, a: o.a, n: o.n, ...(o.t ? { t: 1 } : {}) }); K.o = K.o.filter(o => o.d >= lim).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+    for (const d in L.pts) if (d >= addD(lim, -1)) K.pts[d] = L.pts[d]; K.per = perM([...K.per, L.per]); K.pe = e ? perM([...pe, L.per]) : pe; K.pf = e ? pf : perM([...pf, L.per]); kontJoin(s, L.k);
   }
 }
 const KP1 = { w: 'Wydatki', z: 'Zwroty ze sklepów', o: 'Oddane przez bliskich', p: 'Przychody', f: 'Firma', r: 'Rozliczenia i gotówka', t: 'Między Twoimi kontami', n: 'Zakup i jego pełny zwrot', s: 'Pominięte przez Ciebie', c: 'Czeka na Twoją decyzję' };
@@ -1485,11 +1503,12 @@ let kzC = {}; function kontChk() {
   // doładowanie ZEN: przelew z banku i te same pieniądze, które chwilę wcześniej przyszły z Twojego innego konta
   const near1 = (a, b) => Math.abs(Date.parse(a.d) - Date.parse(b.d)) <= 864e5, top = all.filter(o => /^Doładowanie ZEN/.test(o.n)), tu = new Set(); for (const o of no) if (!pl.has(o) && /^(Przelew|Autopay|PayU|Przelewy24|Tpay)/i.test(o.n)) { const q = top.find(q => !tu.has(q) && Math.abs(q.a + o.a) < .005 && near1(q, o)); if (q) { tu.add(q); pl.set(o, 't'); } }
   for (const o of no) if (!pl.has(o) && (isMe(o.n) || Math.abs(o.a) <= .05)) pl.set(o, 't');
+  // kilka wspólnych dni to za mało, żeby połączyć plik i konto z banku, ale dość, żeby nie pytać o tę samą operację drugi raz
+  const own1 = new Map(A.flatMap(([, K]) => K.o.map(o => [o, K]))), tz = new Set(); for (const o of no) if (!pl.has(o)) { const q = all.find(q => !tz.has(q) && pl.has(q) && Math.abs(q.a - o.a) < .005 && ebId(q.id) !== ebId(o.id) && !q.x && own1.get(q) !== own1.get(o) && kontBank(own1.get(q)) === kontBank(own1.get(o)) && opGap(o, q) <= 3 && opSame(o, q)); if (q) { tz.add(q); pl.set(o, pl.get(q)); } }
   const byId = new Map(all.flatMap(o => [[o.id, o], [o.x, o]])), bad = Object.values(G).filter(g => g.ids.size && !g.fx && [...g.ids].every(i => byId.has(i))).map(g => ({ ...g, b: R.r2(-sum([...new Set([...g.ids].map(i => byId.get(i)))], o => o.a)) })).filter(g => Math.abs(g.a - g.b) > .02);
   const v = {}; for (const [k, K] of A) {
     // okres między pasującymi saldami jest pełny, nawet gdy bank oddał więcej, niż prosiłem
-    const { df, P, ok } = kontPts(K), PER = []; for (const p of [...K.per, ...ok.map(([a, b]) => [addD(a, 1), b])].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const l = PER.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else PER.push([...p]); }
-    const inP = d => PER.some(p => d >= p[0] && d <= p[1]);
+    const { df, P, ok } = kontPts(K), PER = perM([...K.per, ...ok.map(([a, b]) => [addD(a, 1), b])]), inP = d => perIn(PER, d);
     for (const p of PER) for (let m = p[0].slice(0, 7); m <= p[1].slice(0, 7); m = M.add(m, 1)) { const z = (v[m] ||= {}); z[k] ||= { k, n: K.n, cur: K.cur, by: {}, no: [], in: 0, out: 0, c: 0, sal: null, diff: 0, part: '' }; const a = m + '-01', e = addD(M.add(m, 1) + '-01', -1); if (!inP(a)) z[k].part = 'od ' + dg(p[0]); if (m < today() && !inP(e)) z[k].part = 'do ' + dg(p[1]); }
     for (const o of K.o) { const q = (v[o.d.slice(0, 7)] ||= {})[k] ||= { k, n: K.n, cur: K.cur, by: {}, no: [], in: 0, out: 0, c: 0, sal: null, diff: 0, part: 'tylko z części miesiąca' }; q.c++; if (o.a > 0) q.in = R.r2(q.in + o.a); else q.out = R.r2(q.out - o.a); const t = pl.get(o); if (t) q.by[t] = R.r2((q.by[t] || 0) + o.a); else q.no.push({ ...o, k }); }
     for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], x = df(a, b); if (Math.abs(x) >= .005 && !K.per.some(p => addD(a, 1) >= p[0] && b <= p[1])) continue; for (let m = addD(a, 1).slice(0, 7); m <= b.slice(0, 7); m = M.add(m, 1)) { const q = v[m]?.[k]; if (!q) continue; if (Math.abs(x) < .005) q.sal ??= 1; else { q.sal = 0; q.diff = R.r2(q.diff + x); } } }

@@ -93,7 +93,7 @@ const Bank = (() => {
     // saldo z chwili pobrania liczę na koniec poprzedniego dnia: bez dzisiejszych operacji albo z nimi, bo banki podają je różnie
     const T = Object.fromEntries(ops.map(o => [o.id, o])), cur = [q.cur, q.tx?.[0]?.c, 'PLN'].map(c => String(c || '').toUpperCase()).find(c => c && c !== 'XXX'), L = (q.tx || []).filter(t => t.a > 0).map(t => ({ id: t.id, d: t.bd || t.d, a: t.out ? -t.a : t.a, n: T[t.id]?.nm, own: T[t.id]?.kind === 'own', b: t.s ?? null })), led = ledger(q.ak || 'a' + (q.acc || name), name + (q.n && !/^konto \d+$/i.test(q.n) && fold(q.n) !== fold(name) ? ', ' + q.n : ''), cur, L, [L.reduce((d, o) => o.d < d ? o.d : d, q.from), q.to]); // mBank oddaje cały rok, choć proszę o kilka dni
     for (const [d, v] of q.bal || []) { const e = dayP(d, -1), S = f => L.filter(f).reduce((t, o) => t + o.a, 0); if (e >= dayP(q.from, -1)) led.pts[e] = [...new Set([v, v - S(o => o.d >= d), v - S(o => o.d === d)].map(r2))]; }
-    return { name, ops, fx: 0, per: [q.from, q.to], led };
+    led.e = 1; return { name, ops, fx: 0, per: [q.from, q.to], led };
   }
   // konto firmowe: podatki, ZUS i wpływy z faktur
   function firm(t, who, txt, name) {
