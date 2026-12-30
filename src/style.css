@@ -38,6 +38,8 @@ button.pri{background:var(--acc);color:var(--on);font-weight:600}
 button.gh{background:none;color:var(--mut);padding:0 10px}button.gh:hover{color:var(--ink);background:var(--raise)}
 button.ic{width:44px;padding:0;flex:none;display:inline-grid;place-items:center}
 button.ln{background:none;padding:0;min-height:32px;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px;border-radius:4px}
+.row.sp>button.ln{white-space:normal;flex:1 1 0;min-width:0;padding:6px 0}
+.chips>button,.row>button:not(.ln){max-width:100%;overflow:hidden;text-overflow:ellipsis}
 :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 input:not([type=checkbox],[type=range],[type=file]),select{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);padding:0 11px}
 input:hover,select:hover{border-color:var(--mut)}

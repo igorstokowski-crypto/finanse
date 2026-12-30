@@ -1,7 +1,9 @@
 // Wyciągi bankowe CSV: rozpoznanie kolumn, porządkowanie nazw, rodzaj operacji. Wszystko lokalnie, nic nie wychodzi ze strony.
 const Bank = (() => {
   const R = typeof Receipts !== 'undefined' ? Receipts : require('./receipts.js');
-  const fold = t => String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  // te same nazwy wracają tysiące razy, więc wynik zapamiętuję
+  const memo = f => { const M = new Map(); return t => { let v = M.get(t); if (v === undefined) { if (M.size > 8000) M.clear(); M.set(t, v = f(t)); } return v; }; };
+  const fold = memo(t => String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim());
   const decode = buf => { try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch (e) { return new TextDecoder('windows-1250').decode(buf); } };
   const hash = t => { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { a = a * 33 ^ t.charCodeAt(i); b = b * 31 ^ t.charCodeAt(i); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
@@ -37,11 +39,11 @@ const Bank = (() => {
     n = n.replace(/\s+[\p{L}.-]+\s+PL\s+BLIK\b.*$/iu, '').replace(/\s+PL\s+BLIK\b.*$/i, '').replace(/([\p{L}.])\s*\d{4,}$/u, '$1').trim();
     if (/^(kapitalizacja odsetek|odsetki naliczone)/i.test(n)) return 'Odsetki'; if (/^op[łl]aty i prowizje/i.test(n)) return 'Opłaty bankowe'; if (/^\d{3,5} warsz\p{L}*$/iu.test(n)) return 'Punkt w Warszawie'; const w = (n.match(/^([\w-]+(?:\.[\w-]+)*\.(?:pl|com|eu|net|org|co|io|shop))(?=[\s/]|$)/i) || [])[1]; return w ? w.replace(/\.co$/i, '.com').toLowerCase() : n;
   }
-  function shop(raw0) {
+  const shop = memo(raw0 => {
     const raw = tidy(raw0); if (!raw) return raw0 ? NONAME : raw0;
     const f = fold(raw), s = R.shopOf(raw) || KNOWN.find(([r]) => r.test(f))?.[1]; if (s) return s;
     return title(raw.replace(/\/.*$/, '').replace(/^\d{3,}\s+/, '').replace(/\bK\.?\d+\b/gi, '').replace(/\s+/g, ' ').trim()) || raw;
-  }
+  });
   const FOOD = /^(Biedronka|Żabka|Kaufland|Lidl|Auchan|Carrefour|Dino|Netto|Stokrotka|Aldi)$/;
 
   const CASHW = /wyplat\w* (z bankomat|gotow|w bankomat)|\bbankomat|\bplanet cash|\beuronet (atm|bank|polska)/;
@@ -120,7 +122,7 @@ const Bank = (() => {
     // kolejność wierszy poznaję po tym, w którą stronę zgadzają się kolejne salda
     let up = 0, dn = 0; for (let i = 1; i < L.length; i++) if (L[i].b != null && L[i - 1].b != null) { if (Math.abs(L[i].b - L[i].a - L[i - 1].b) < .005) up++; if (Math.abs(L[i - 1].b - L[i - 1].a - L[i].b) < .005) dn++; } const one = q => up > dn * 2 ? [q.at(-1), q[0]] : dn > up * 2 ? [q[0], q.at(-1)] : null;
     for (const x of L) if (x.b != null) (D[x.d] ||= []).push(x); const ds = Object.keys(D).sort(), end = {};
-    for (const d of ds) end[d.slice(0, 7)] = d; for (const m in end) { const q = D[end[m]], e = monE(end[m]); o1 = one(q); put(per && per[1] < e ? per[1] : e, ...(o1 ? [o1[0].b] : [q[0].b, q.at(-1).b])); }
+    for (const d of ds) end[d.slice(0, 7)] = d; for (const m in end) { const q = D[end[m]], e = monE(end[m]), o1 = one(q); put(per && per[1] < e ? per[1] : e, ...(o1 ? [o1[0].b] : [q[0].b, q.at(-1).b])); }
     if (per) { if (op != null) put(dayP(per[0], -1), op); else if (ds.length && L.every(x => x.b != null)) { const q = D[ds[0]], o1 = one(q); put(dayP(per[0], -1), ...(o1 ? [o1[1].b - o1[1].a] : [q[0].b - q[0].a, q.at(-1).b - q.at(-1).a])); } if (cl != null) { delete pts[per[1]]; put(per[1], cl); } }
     return { k, n, ...(cur && cur !== 'PLN' ? { cur } : {}), per, pts, o: L.map(x => ({ id: x.id, d: x.d, a: r2(x.a), n: String(x.n || '').slice(0, 40), ...(x.own ? { t: 1 } : {}) })) };
   }

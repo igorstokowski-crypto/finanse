@@ -3,7 +3,7 @@ const Insights = (() => {
   const SL = typeof Slownik !== 'undefined' ? Slownik : require('./slownik.js');
   const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100, ts = d => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)) / 864e5, day = n => new Date(n * 864e5).toISOString().slice(0, 10);
   const med = a => { const s = [...a].sort((x, y) => x - y), k = s.length >> 1; return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2; };
-  const fold = t => String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const FM = new Map(), fold = t => { let v = FM.get(t); if (v === undefined) { if (FM.size > 12000) FM.clear(); FM.set(t, v = String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()); } return v; };
   const OUT = /^(kaucja|zakupy$)/i; // to nie są produkty
   // [miesiące, najkrótszy i najdłuższy odstęp w dniach]
   const PER = [[1, 24, 37], [2, 54, 68], [3, 82, 100], [6, 170, 195], [12, 345, 385]];
