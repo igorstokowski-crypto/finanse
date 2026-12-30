@@ -353,7 +353,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     const has = new Set(S.jars.map(j => j.name.toLowerCase())), mon = sum(S.jars, j => jarNow(j));
     return `${S.jars.length ? vhero('W skarbonkach', zl(jarSum()), '', [pf('Wolne', zl(c.nowEnd), 'poza nimi', c.nowEnd < 0), pf('Odkładasz', zl(mon), 'w tym miesiącu'), pf('Wydane', zl(sum(txs(today()).filter(jarTx), x => x.amt)), 'w tym miesiącu')]) : '<h1>Skarbonki</h1>'}
     ${S.jars.length ? `${c.nowEnd < 0 ? '<div class="note warn"><span><b>W skarbonkach jest więcej niż na kontach.</b> Wyjmij część albo popraw stan kont w Majątku.</span></div>' : ''}
-    <div class="jars">${S.jars.map((j, i) => { const b = jarBal(j), g = jarG(j), mo = jarNow(j), p = jarPlan(j); return `<section class="panel jar" style="--c:var(--${jc(j)})"><div class="row sp"><h2>${esc(j.name)}</h2>${act('jar', 'Zmień', { 'data-v': j.id, 'aria-label': 'Zmień: ' + j.name }, 'gh')}</div><div><b class="big3 nw${b < 0 ? ' bad' : ''}">${zl(b)}</b>${b < 0 ? '<p class="bad">Wydane więcej, niż było odłożone</p>' : ''}</div>${g ? `<div class="bars">${bar(b >= g ? 'Cel osiągnięty' : 'Cel: ' + zl(g), Math.max(0, Math.round(b / g * 100)) + '%', b / g * 100, `var(--${jc(j)})`)}</div>` : ''}<p class="mut sm">${mo ? n0(mo) + ' zł na miesiąc' : 'Bez stałej wpłaty'}${p.say ? `. ${p.say}` : ''}</p>${p.need ? act('jarset', `Odkładaj ${n0(p.need)} zł, żeby zdążyć`, { 'data-v': j.id, 'data-i': p.need }) : ''}<div class="row">${act('jarmv', 'Dołóż', { 'data-v': j.id })}${Engine.jarLoan(S, j) ? '' : act('tx', 'Wydaj', { 'data-c': jarSp(j.id) })}</div></section>`; }).join('')}</div>` : ''}
+    <div class="jarw">${buyPanel()}<div class="jars">${S.jars.map((j, i) => { const W = buyL().filter(q => !q.ok && q.jar === j.id), b = jarBal(j), g = jarG(j), mo = jarNow(j), p = jarPlan(j); return `<section class="panel jar" style="--c:var(--${jc(j)})"><div class="row sp"><h2>${esc(j.name)}</h2>${act('jar', 'Zmień', { 'data-v': j.id, 'aria-label': 'Zmień: ' + j.name }, 'gh')}</div><div><b class="big3 nw${b < 0 ? ' bad' : ''}">${zl(b)}</b>${b < 0 ? '<p class="bad">Wydane więcej, niż było odłożone</p>' : ''}</div>${g ? `<div class="bars">${bar(b >= g ? 'Cel osiągnięty' : 'Cel: ' + zl(g), Math.max(0, Math.round(b / g * 100)) + '%', b / g * 100, `var(--${jc(j)})`)}</div>` : ''}<p class="mut sm">${mo ? n0(mo) + ' zł na miesiąc' : 'Bez stałej wpłaty'}${p.say ? `. ${p.say}` : ''}</p>${W.length ? `<small class="mut">Do kupienia: ${W.length === 1 ? esc(W[0].n) : `${W.length} ${plur(W.length, 'rzecz', 'rzeczy', 'rzeczy')}`}${sum(W, q => +q.a || 0) ? `, ${zl(sum(W, q => +q.a || 0))}` : ''}</small>` : ''}${p.need ? act('jarset', `Odkładaj ${n0(p.need)} zł, żeby zdążyć`, { 'data-v': j.id, 'data-i': p.need }) : ''}<div class="row">${act('jarmv', 'Dołóż', { 'data-v': j.id })}${Engine.jarLoan(S, j) ? '' : act('tx', 'Wydaj', { 'data-c': jarSp(j.id) })}</div></section>`; }).join('')}</div></div>` : buyPanel()}
     <section class="panel"><h2>${S.jars.length ? 'Dodaj kolejną' : 'Na co chcesz odkładać?'}</h2><div class="row">${act('add', 'Własna nazwa', { 'data-v': 'jar', 'data-g': '' }, 'pri')}${JART.filter(n => !has.has(n.toLowerCase())).map(n => act('add', n, { 'data-v': 'jar', 'data-g': n })).join('')}</div><p class="sm mut">Pieniądze dalej leżą na Twoich kontach, ale nie liczą się jako wolne. Stała wpłata wchodzi sama 1. dnia miesiąca i jest w planie. Wydatek ze skarbonki nie obciąża budżetu.</p></section>`;
   },
 
@@ -673,6 +673,24 @@ const isJar = c => String(c || '').startsWith('jar:'), jc = j => JARC.includes(j
 const jarBal = j => Engine.jarFlow(S, j, today()).bal, jarSum = () => sum(S.jars, jarBal), jarNow = j => Engine.jarFlow(S, j, today()).c[today()] || 0;
 const jarG = j => Engine.jarGoal(S, j), jarBy = j => Engine.jarLoan(S, j)?.buy || j.by;
 const jarSp = id => { const L = S.streams.filter(x => x.jar === id && jarCat(x.id, today())); return L.length === 1 ? L[0].id : 'jar:' + id; };
+// ---------- rzeczy do kupienia, z osobna albo przypięte do skarbonki ----------
+const buyL = () => S.lista.buy || [], buyJars = () => S.jars.filter(j => !Engine.jarLoan(S, j));
+// z której skarbonki pewnie pójdzie: po nazwie albo po kategorii, która z niej schodzi
+const buyJar = n => { const f = Insights.fold(n).trim(), J = buyJars(), m = f.length > 3 && J.find(j => { const q = Insights.fold(j.name).trim(); return q.length > 3 && (q.includes(f) || f.includes(q)); }); if (m) return m.id; const c = kindCat(Slownik.net(n) || Slownik.kind(n), n), x = c && jarCats()[c]; return x && J.some(j => j.id === x.jar) ? x.jar : ''; };
+// pieniądze ze skarbonki starczają na rzeczy po kolei, w takiej kolejności, w jakiej stoją na liście
+function buyPlan() {
+  const left = {}, o = {}; for (const b of buyL()) { const j = !b.ok && +b.a > 0 && b.jar && buyJars().find(q => q.id === b.jar); if (!j) continue; left[j.id] ??= jarBal(j); left[j.id] = R.r2(left[j.id] - b.a); const miss = -left[j.id], mo = jarMon(j), n = miss > .004 && mo > 0 ? Math.ceil(miss / mo) : 0; o[b.id] = miss <= .004 ? { ok: 1 } : { miss, m: n && n <= 36 ? M.add(today(), n) : '' }; }
+  return o;
+}
+const buyM = m => M.diff(today(), m) < 12 ? ml(m).replace(/ \d{4}$/, '') : ml(m);
+function buyPanel() {
+  const L = buyL(), A1 = L.filter(b => !b.ok), D1 = L.filter(b => b.ok), P = buyPlan(), J = Object.fromEntries(S.jars.map(j => [j.id, j])), T = sum(A1, b => +b.a || 0), all = ui.buyAll || A1.length <= 6;
+  const row = b => { const j = J[b.jar], p = P[b.id], s = [j ? `<i class="dot" style="--c:var(--${jc(j)})"></i>${esc(j.name)}` : '', b.ok ? '' : p?.ok ? '<span class="good">uzbierane</span>' : p ? `brakuje ${zl(p.miss)}${p.m ? `, uzbierasz w ${buyM(p.m)}` : ''}` : ''].filter(Boolean).join(' · '); return `<div class="buy${b.ok ? ' ok' : ''}"><span class="sw1"><input type="checkbox" id="buy-${esc(b.id)}" data-a="buyok" data-v="${esc(b.id)}"${b.ok ? ' checked' : ''} aria-label="${esc(b.n)}: kupione"></span><button type="button" data-a="buy" data-v="${esc(b.id)}"><span>${esc(b.n)}${s ? `<small>${s}</small>` : ''}</span><b class="nw">${+b.a ? zl(+b.a) : ''}</b></button></div>`; };
+  return `<section class="panel buys"><div class="head"><h2>Do kupienia</h2>${T ? `<span class="mut">razem ${zl(T)}</span>` : ''}</div>
+    <div class="buyn"><input id="k-want" data-keep="want" data-go="buyadd" autocomplete="off" value="${esc(keep('want'))}" placeholder="Co chcesz kupić?" aria-label="Co chcesz kupić?"><input id="k-wantp" class="n" data-keep="wantp" data-go="buyadd" inputmode="decimal" autocomplete="off" value="${esc(keep('wantp'))}" placeholder="cena" aria-label="Cena, niekoniecznie">${act('buyadd', 'Dodaj')}</div>
+    ${A1.length ? `<div class="buyl">${(all ? A1 : A1.slice(0, 5)).map(row).join('')}</div>${all ? '' : act('buyall', `Pokaż wszystkie: ${A1.length}`, {}, 'gh')}` : '<p class="mut">Wpisz rzecz, którą planujesz kupić. Cena i skarbonka nie są konieczne.</p>'}
+    ${D1.length ? `<div>${act('buydone', `Kupione: ${D1.length}`, { 'aria-expanded': String(!!ui.buyD) }, 'gh')}</div>${ui.buyD ? `<div class="buyl">${D1.map(row).join('')}</div><div>${act('buyclr', 'Usuń kupione', {}, 'gh')}</div>` : ''}` : ''}</section>`;
+}
 const jarMon = j => +j.steps.at(-1)?.amt || 0;
 const okiRate = y => { let v = .85; for (const q of Object.keys(S.oki.rates).sort()) if (+q <= y && S.oki.rates[q] != null) v = +S.oki.rates[q]; return v; };
 // ---------- większe wydatki w przyszłości: jednorazowa pozycja planu ----------
@@ -2370,6 +2388,10 @@ const D = {
     const j = S.jars.find(q => q.id === id), t = ui.jm; if (!j || !t) return ''; const o = S.jars.filter(q => q !== j), out = t.k === 'out';
     return `${dh(esc(j.name) + ': ' + zl(jarBal(j)))}${seg('jarmk', [['in', 'Dołóż'], ['out', 'Wyjmij']], t.k)}${F('Kwota', `<input class="n amt" id="jm-amt" data-jm="amt" inputmode="decimal" autocomplete="off" autofocus placeholder="0" value="${esc(t.amt)}" aria-label="Kwota">`)}${o.length ? F(out ? 'Dokąd' : 'Skąd', `<select id="jm-o" data-jm="o" data-v="${esc(t.o)}" aria-label="${out ? 'Dokąd' : 'Skąd'}">${opt('', 'wolne pieniądze', t.o)}${o.map(q => opt(q.id, `${q.name}, ${n0(jarBal(q))} zł`, t.o)).join('')}</select>`) : ''}<p class="sm mut">Wolne teraz: ${zl(calc().now)}. Zakup ze skarbonki zapisz przez „Wydaj”.</p><div class="row">${act('jarok', out ? 'Wyjmij' : 'Dołóż', {}, 'pri')}</div>`;
   },
+  buy({ id }) {
+    const b = buyL().find(q => q.id === id); if (!b) return ''; const p = `lista.buy.#${id}`, q = buyPlan()[id], j = S.jars.find(z => z.id === b.jar);
+    return `${dh('Do kupienia')}${F('Co', txt(p + '.n', 'Co'))}${F('Cena (niekonieczna)', inp(p + '.a', { v: +b.a ? nfi.format(b.a) : '', l: 'Cena', ph: 'nie wiem' }))}${buyJars().length ? F('Skarbonka (niekonieczna)', sel(p + '.jar', [['', 'żadna'], ...buyJars().map(z => [z.id, z.name])], 'Skarbonka', b.jar || '')) : ''}${b.ok || !q ? '' : `<p>${q.ok ? `W skarbonce ${esc(j.name)} są już na to pieniądze.` : `W skarbonce ${esc(j.name)} brakuje jeszcze ${zl(q.miss)}${q.m ? `. Przy obecnych wpłatach uzbierasz w ${buyM(q.m)}` : ''}.`}</p>`}<div class="row">${act('close', 'Gotowe', {}, 'pri')}${act('buydel', 'Usuń', { 'data-v': id }, 'gh')}</div>`;
+  },
   task({ id }) {
     const t = S.todo.tasks.find(q => q.id === id); if (!t) return ''; const p = `todo.tasks.#${id}`;
     return `${dh('Przypomnienie')}<div class="form">${F('Co', txt(p + '.name', 'Co'))}${F('Powtarzaj', sel(p + '.every', [[0, 'tylko raz'], [1, 'co miesiąc'], [3, 'co kwartał'], [6, 'co pół roku'], [12, 'co rok']], 'Powtarzaj'))}${F(+t.every ? 'Pierwszy raz' : 'Miesiąc', mf(p + '.m', 'Miesiąc'))}${F('Dzień (niekonieczny)', inp(p + '.day', { v: +t.day ? t.day : '', l: 'Dzień' }))}</div><div class="row">${act('close', 'Gotowe', {}, 'pri')}${act('del', 'Usuń', { 'data-p': p }, 'gh')}</div>`;
@@ -2684,6 +2706,16 @@ const A = {
   zo: d => { ui.zo = ui.zo === d.v ? null : d.v; render(); },
   zmore: () => { ui.zn = (ui.zn || 60) + 100; render(); },
   pmore: () => { ui.pn = (ui.pn || 30) + 50; render(); },
+  buy: d => open({ t: 'buy', id: d.v }),
+  buyadd: () => {
+    const n = keep('want').trim().slice(0, 80), a = Math.max(0, num(keep('wantp')) || 0); if (!n) return $('k-want')?.focus();
+    if (buyL().some(b => !b.ok && Insights.fold(b.n) === Insights.fold(n))) return toast('To już jest na liście.');
+    const jar = buyJar(n), j = S.jars.find(q => q.id === jar); drop('want'); drop('wantp'); edit(s => { (s.lista.buy ||= []).push({ id: uid(), n, a: R.r2(a), jar, d: iso() }); }, j ? `Na liście: ${n}, ze skarbonki ${j.name}.` : `Na liście: ${n}.`); $('k-want')?.focus();
+  },
+  buyok: d => { const b = buyL().find(q => q.id === d.v), j = S.jars.find(q => q.id === b?.jar); if (!b) return; edit(s => { const q = s.lista.buy.find(z => z.id === d.v); if (q.ok) delete q.ok; else q.ok = 1; }, b.ok ? 'Wraca na listę.' : !j ? 'Kupione.' : S.streams.some(x => x.jar === j.id) ? `Kupione. Zakup zejdzie ze skarbonki ${j.name}, gdy zapiszesz go w wydatkach.` : `Kupione. W wydatkach wybierz przy tym zakupie skarbonkę ${j.name}.`); },
+  buydel: d => { ui.dlg = null; edit(s => { s.lista.buy = s.lista.buy.filter(q => q.id !== d.v); }, 'Usunięte z listy.'); },
+  buyclr: () => { ui.buyD = false; edit(s => { s.lista.buy = s.lista.buy.filter(q => !q.ok); }, 'Kupione usunięte z listy.'); },
+  buydone: () => { ui.buyD = !ui.buyD; render(); }, buyall: () => { ui.buyAll = true; render(); },
   lsown: d => {
     const n = (d.n || keep('buy')).trim().slice(0, 80); if (!n) return; if (!d.n) drop('buy');
     if (S.lista.own.some(o => !o.ok && Insights.fold(o.n) === Insights.fold(n))) return toast('To już jest na liście.');
@@ -2775,7 +2807,7 @@ const A = {
     ui.dlg = null;
     edit(s => { const a = s.jars.find(q => q.id === id), b = s.jars.find(q => q.id === t.o); a.log.push({ id: uid(), d: iso(), amt: k * v, ...(b ? { o: b.id } : {}) }); if (b) b.log.push({ id: uid(), d: iso(), amt: -k * v, o: a.id }); }, `${k > 0 ? 'Dołożone' : 'Wyjęte'}: ${nf2.format(v)} zł.`);
   },
-  jardel: d => { ui.dlg = null; edit(s => { for (const l of [...s.loans, ...s.streams]) if (l.jar === d.v) l.jar = ''; s.jars = s.jars.filter(q => q.id !== d.v); for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === 'jar:' + d.v) x.cat = ''; s.rules = s.rules.filter(q => q.c !== 'jar:' + d.v); }, 'Skarbonka usunięta. Pieniądze wróciły do wolnych.'); },
+  jardel: d => { ui.dlg = null; edit(s => { for (const l of [...s.loans, ...s.streams, ...(s.lista.buy || [])]) if (l.jar === d.v) l.jar = ''; s.jars = s.jars.filter(q => q.id !== d.v); for (const m in s.tx) for (const x of s.tx[m]) if (x.cat === 'jar:' + d.v) x.cat = ''; s.rules = s.rules.filter(q => q.c !== 'jar:' + d.v); }, 'Skarbonka usunięta. Pieniądze wróciły do wolnych.'); },
   repaid: d => edit(s => { const x = s.tx[d.m].find(q => q.id === d.v); x.back = R.r2(x.full - x.amt); }, 'Oddane.'),
   bkgrp: d => { ui.bk.open = ui.bk.open === d.v ? null : d.v; ui.bk.one = null; render(); },
   bkold: d => { const lim = addD(iso(), -60); for (const o of ui.bk.ops) if (!o.st && o.d < lim) { if (d.v === 'ask' && o.kind === 'ask' && !o.c) o.c = 'skip'; if (d.v === 'fr' && o.kind === 'friend' && !o.ret && !o.tgt) o.tgt = 'no'; } render(); },
