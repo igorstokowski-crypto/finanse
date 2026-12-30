@@ -98,6 +98,8 @@ function edit(fn, msg) {
   put(n); render();
   if (msg) toast(msg, true);
 }
+// porządki samej aplikacji: bez wpisu na liście cofania, a wcześniejsze stany dostają to samo
+function quiet(fn) { const on = z => { const c = clone(z); fn(c); return c; }; past = past.slice(-20).map(on); next = next.slice(-20).map(on); put(on(S)); render(); }
 function undo(a, b) { if (!a.length) return; b.push(S); put(a.pop()); render(); }
 const calc = () => C ||= Engine.compute(S);
 
@@ -1583,7 +1585,9 @@ function twinFix() {
 }
 // wpis na minus z samym kuponem wraca do zakupu, z którego się odkleił
 const minusFix = () => { if (!S?.settings?.start || ui.dlg) return 0; const L = allTx().filter(x => x.amt < 0 && x.rid && x.it?.length && !x.zs && !x.full && x.it.every(l => l.a < 0)), G = L.map(x => [x, zParts(S, x.rid).filter(q => q !== x && q.amt >= -x.amt - .004).sort((a, b) => b.amt - a.amt)[0]]).filter(q => q[1]); if (G.length) edit(s => { for (const [x, y] of G) { const m = x.d.slice(0, 7), q = s.tx[m].find(z => z.id === y.id); if (!q || q.zs || q.full) continue; q.amt = R.r2(q.amt + x.amt); q.it.push(...x.it); s.tx[m] = s.tx[m].filter(z => z.id !== x.id); } }, `Kupony wróciły do swoich zakupów: ${G.length}.`); return G.length; };
-const tidyUp = () => { minusFix(); jarFix(); jarCatFix(); orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
+// po poprawkach w słowniku rodzaje z zakupów internetowych liczę raz od nowa; kategorie i kwoty zostają
+const KV = 1, kindUp = () => { if (!S?.settings?.start || ui.dlg || S.settings.kv === KV) return 0; let n = 0; const L = new Set(); quiet(s => { for (const m in s.tx) for (const x of s.tx[m]) if (isWeb(x) || isMail(x)) for (const l of x.it || []) { const k = l.a > 0 && !l.rest && !ownOf(l.n, x.shop) && Slownik.net(l.n); if (k && k !== l.k) { l.k = k; L.add(x.id + l.n); } } s.settings.kv = KV; }); n = L.size; return n; };
+const tidyUp = () => { kindUp(); minusFix(); jarFix(); jarCatFix(); orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
@@ -3150,6 +3154,8 @@ function takeRec(list, key = uid()) {
 // produkty na wagę zapisane kiedyś bez nazwy: ten sam paragon pobrany ponownie potrafi ją uzupełnić
 function rcNames(back) {
   let k = 0; const s = clone(S);
+  // paragon zapisany samą sumą, bo sklep nie oddał wtedy listy: teraz dostaje produkty; różnica to kupon
+  for (const m in s.tx) for (const x of s.tx[m]) { const L = back[x.xid]; if (!L || x.it?.length !== 1 || x.it[0].n !== 'Zakupy' || L.length === 1 && L[0].n === 'Zakupy') continue; const v = R.r2(sum(L, l => l.a) - x.it[0].a); if (v < -.004 || v > x.it[0].a) continue; x.it = [...L.map(l => ({ n: l.n, a: l.a, q: l.q || 1, k: Slownik.kind(l.n) || l.k || 'inne' })), ...(v > .004 ? [{ n: 'Kupon albo bon', a: -v, q: 1, k: 'inne' }] : [])]; delete x.u; k++; }
   for (const m in s.tx) for (const x of s.tx[m]) for (const l of back[x.xid] && x.it || []) if (Slownik.nameless(l.n)) { const c = back[x.xid].filter(z => Math.abs(z.a - l.a) < .005 && !Slownik.nameless(z.n)); if (c.length === 1) { l.n = c[0].n; l.q = c[0].q; k++; } }
   if (k) put(s); return k;
 }
@@ -3175,7 +3181,7 @@ async function recIn(list) {
   }
   LS('fin-rc-log', { at: iso(), by: log });
   { const D = rcDups(); if (D.size) { old += D.size; ui.rc = ui.rc.filter(q => !D.has(q)); } } ui.rcAll = false;
-  const n = ui.rc.length - n0, nz = ui.rz.length - z0, t = [n ? `Nowe paragony: ${n}.` : nz ? '' : 'Nie ma nowych paragonów.', nz ? `Zwroty: ${nz}.` : '', old ? `Pominięte, bo już są: ${old}.` : '', named ? `Uzupełnione nazwy produktów na wagę: ${named}.` : '', bad ? `Nieodczytane: ${bad}.` : '', nofx ? `Bez kursu waluty: ${nofx}. Pobierz je jeszcze raz, gdy będzie internet.` : '', got.$err ? RCERR[got.$err.code] || 'AI nie odpowiedziało, kategorie są domyślne.' : ''].filter(Boolean).join(' ');
+  const n = ui.rc.length - n0, nz = ui.rz.length - z0, t = [n ? `Nowe paragony: ${n}.` : nz ? '' : 'Nie ma nowych paragonów.', nz ? `Zwroty: ${nz}.` : '', old ? `Pominięte, bo już są: ${old}.` : '', named ? `Uzupełnione produkty na starszych paragonach: ${named}.` : '', bad ? `Nieodczytane: ${bad}.` : '', nofx ? `Bez kursu waluty: ${nofx}. Pobierz je jeszcze raz, gdy będzie internet.` : '', got.$err ? RCERR[got.$err.code] || 'AI nie odpowiedziało, kategorie są domyślne.' : ''].filter(Boolean).join(' ');
   if (n || nz) open({ t: 'rc' }); else render(); toast(t);
 }
 // ---------- operacje pobrane z banku ----------

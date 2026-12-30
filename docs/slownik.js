@@ -34,7 +34,7 @@ cukierki: cuk (?!diam|drob|wan)|cukierk|halls|skitt|mentos|tic tac|drops|werther
 pralinki: pralin|toffifee|kuleczki
 baton: baton|protein bar|dzik protein bar|bakalland bp|bat |bato |antybaton|activ prot|activlab sweet|twix|snickers|bounty|milky way|mega grzes|wafel meg grz|klc high pro bat|high pro bat|twist musli|kulki dakt|sba baton
 wafelki: wafel|[0-9]+ pak wafel|princess|prince polo|knoppers
-ciasto i ciastka: papita|herbatnik|biszk|delisana|ciast|cias |babka|panettone|la gran|colomba|rurka|drozdz|mini pacz|rogal|wisnia ciast|panc
+ciasto i ciastka: sernik na|papita|herbatnik|biszk|delisana|ciast|cias |babka|panettone|la gran|colomba|rurka|drozdz|mini pacz|rogal|wisnia ciast|panc
 kanapka mleczna: kan mlecz|kanapka mlecz
 mus: mus |muscap|high protein mus|riso ?prot
 pudding: pudding|pud |yopro pud|yo ?pr ?o? ?pud|valio pud
@@ -70,7 +70,7 @@ napój proteinowy: m milc|muller ?milch (?:\\w+ )*pro|nap prot|napoj prot|high p
 skyr pitny: jog\\w* pit\\w* sky|skyr (?:poj )?pit|skyr limo|skyr\\w* (?:\\w+ )*3[36]0 
 skyr: skyr|jog\\w* (?!pit)(?:\\w+ )?skyr
 serek wiejski: serek wie|se wiejs|ser wiejs
-serek: serek|danio|almette|ekolukta|president serek|ser sniad
+serek: serek|twoj smak|danio|almette|ekolukta|president serek|ser sniad
 jogurt pitny: jog\\w* pit|gratka
 jogurt: jog |jogurt|yog|kri ?kri|yopro|activia|alpro prot|laciaty prot
 kefir: kefir
@@ -133,7 +133,7 @@ tuńczyk: tun |tuncz|stek z tun
 łosoś: losos
 śledź: sledz|filet ala mat|lisner filet
 dorsz: dorsz
-inne ryby: ryb|pstrag|makrel|kapitansk|surimi|krewet|ab komand
+inne ryby: ryb|halib|super fish|miruna|morszczuk|mintaj|sopelki wedz|pstrag|makrel|kapitansk|surimi|krewet|ab komand
 kabanosy: kaban|kab |tarcz kab
 parówki: parow|paro |tarcz par
 boczek: boczek|boczk
@@ -142,7 +142,7 @@ kiełbasa: kiel z|kiel zyw|kielb|kielbas|morliny kiel|kiel [a-z]* ?kur|frankfurt
 wątróbka: watrob
 mięso mielone: miel|mielon|m miel|m mielon|mieso miel|mieso kot|mie kot|kebab|nazar
 wędlina drobiowa: szy\\w* (?:\\w+ )*(?:z ?)?(?:drob|kur|ind|fil)|szy\\w* \\w*zind|szynk\\w* (?:\\w+ )*indyk|fil\\w* (?:\\w+ )*(?:wedz|piecz|gotow|parz)|filet duda|file pie|kurc got|kurcz got|piers pie|krakus fil|std filet z ?ind|pole drob|poledw\\w* drob|filet gotow
-szynka i wędliny: szy|krajanka|mortadel|poled\\w* sopoc|pastrami|vitello|krakowsk|kaszubsk|twoj smak|carpacc|schab ?z ?wedz|hiszp|schab szy|sznycel z szyn
+szynka i wędliny: szy|krajanka|mortadel|poled\\w* sopoc|pastrami|vitello|krakowsk|kaszubsk|carpacc|schab ?z ?wedz|hiszp|schab szy|sznycel z szyn
 wołowina: wolow|wol |stek|mostek|zebro|antrykot|rostbef|udziec
 indyk: indyk|(?:fil|mie|poled|sznyc|piers)\\w* (?!(?:\\w+ )*(?:piecz|gotow|wedz|parz))(?:\\w+ )*z?ind
 kurczak: kurcz|kur |skrzyd|cw |cwiart|fil z piersi|filet z piersi|(?:fil|poled|sznyc|medal|rolad|piers)\\w* (?!(?:\\w+ )*(?:piecz|gotow|wedz|parz))(?:\\w+ )*z?kur
@@ -391,6 +391,10 @@ wielozbożowy: wielozi*|wielozb*
   const tech = n => { const s = String(n || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return TECH.test(s) && !NOTECH.test(s) && !food(n); };
   // zakupy z internetu: długie nazwy ofert. Wygrywa pierwszy dział, którego słowo pasuje; bez trafienia pusto
   const NET = [
+    ['sport i auto', /do samochod|samochodu|\bbiezni[aei]\b/],
+    ['ubrania i dodatki', /rekawy kompres/],
+    ['słodycze i przekąski', /krakers|taralli|precel|frulove|vegelove|corn cake|kalendarz adw/],
+    ['gotowe jedzenie', /kurczak w sosie|fasolka w sosie/],
     ['dom i ogród', /stolik|ochronne|peltor|\bfiltr|wklad filtr|wloknin|odkamieniacz|sadzonk|ziemia |obornik|nasiona traw|\btraw[ay]|trawnik|maczka baz|malarsk|siatka scier|nasadek|nasadki|szpachl|grunt|dulux|farba|impregnat|retusz|paneli mebli|do gotowania|krzemionk|worki do odk|dywan|nawiewnik/],
     ['zwierzęta', /\b(psa|psy|psow|psie|pies|kota|koty|kotow|cats?|dog)\b|orijen|vet ?expert|vetfood|animonda|rocco|4vets|renalvet|hepatiale|dentidog|orozyme|hippovet|nefroloxan|porus one|over zoo|gryzak|holista|karma /],
     ['jedzenie', /\bbaton|protein bar|czekolad|musli|ciastk|\bkaw[ay] ziar|kawa |cukierk|zelki/],
@@ -406,7 +410,7 @@ wielozbożowy: wielozi*|wielozb*
     ['jedzenie', /yerba|miod|oliw[ay] |makaron|spaghetti|ciast|platki ows|kasza|kaszk|nasiona chia|orzech|\bsok\b|\bmaka |skrobia|cukier|ksylitol|erytrytol|pesto|krakers|ptasie|mleczko|\bocet|kurczak|fasol|komosa|ryz |siemie|len miel|kwasek|sol himal|soda ocz|frulove|vegelove|napoj|daktyl|kakao|panettone|pnettone|precelk|brownie|proteinow|rokitnik|kiszon|herbat|przypraw/],
     ['dom i ogród', /plytka|stelaz|siamp|zawor|\bmop|vileda|teleskop|bateria kuch|\bkran\b|prysznic|dafi|dzban|haczyk|gladz|mdf|tasma|szczotka|moskitier|recznik|kubek|patelni|garnek|butelka|kosz na|pojemnik|worki|workow|wentylator|poduszk|do spania|na oczy|na sen|sruby|sedes|welna stal|aerator|marker|pisak|lampa|lampk|wieszak|suszarka na|mocowania|ikea|zaslon|firan|posciel|koldr|narzedz|wiertar|epsom/]
   ];
-  const net = n => { const s = flat(String(n || '')); if (tech(n) && !NET[0][1].test(s)) return 'elektronika'; const f = NET.find(([, re]) => re.test(s)); return f ? f[0] === 'jedzenie' ? ((k => /nasiona|\bchia|\blen |skrobia|\bmaka |yerba|fasol|miod|\bdania?\b/.test(s) ? 'suche i przyprawy' : k && !/^(inne|chemia|zwierz|zdrow|dom|ubran)/.test(k) ? k : 'suche i przyprawy')(kindOf(n))) : f[0] : food(n) ? kindOf(n) : ''; };
+  const net = n => { const s = flat(String(n || '')); if (/^kaucja/.test(s)) return ''; if (tech(n) && !NET.find(q => q[0] === 'dom i ogród')[1].test(s) && !NET[0][1].test(s)) return 'elektronika'; const f = NET.find(([, re]) => re.test(s)); return f ? f[0] === 'jedzenie' ? ((k => /nasiona|\bchia|\blen |skrobia|\bmaka |yerba|fasol|miod|\bdania?\b/.test(s) ? 'suche i przyprawy' : k && !/^(inne|chemia|zwierz|zdrow|dom|ubran)/.test(k) ? k : 'suche i przyprawy')(kindOf(n))) : f[0] : food(n) ? kindOf(n) : ''; };
   // Kaufland dopisuje wagę do nazwy („Banany kg 0,910 KG”), a czasem zostaje z niej sama waga
   const nameless = n => /^Na wagę[:,]/.test(n);
   function line(l) {
@@ -443,11 +447,13 @@ papier m|ręcznik m|płyn m|tabletki p|kapsułki p|torba f|folia f|elektrolity p
   const gen = t => { const h = (HEAD[t] ?? t).split(' '); if (HEAD[t] !== undefined) return HEAD[t] ? [h.slice(0, -1).join(' '), h.at(-1)] : ['', 'm']; const x = NN.find(q => q[1] === h[0]); return [t, x?.[2] || (/a$/.test(h[0]) ? 'f' : /[yi]$/.test(h[0]) ? 'p' : /[oe]$/.test(h[0]) ? 'n' : 'm')]; };
   const bend = (a, g) => g === 'm' || !/[yi]$/.test(a) ? a : g === 'f' ? /[kg]i$/.test(a) ? a.slice(0, -1) + 'a' : /i$/.test(a) ? a + 'a' : a.slice(0, -1) + 'a' : /i$/.test(a) ? a + 'e' : a.slice(0, -1) + 'e';
   const nmemo = new Map();
+  // zlepki, z których sam skrót nie wystarcza: gotowa nazwa → poprawna
+  const POL = new Map(`Ciastka sernikowe na zimno truskawkowe=Sernik na zimno truskawkowy|Serek twój smak w plastrach=Serek Twój Smak w plastrach|Jaja ściółkowe mięso=Jaja ściółkowe|Jaja ściółk=Jaja ściółkowe|Stek z tuńczy=Stek z tuńczyka|Pierogi z kurczaka=Pierogi z kurczakiem|Żurawinowy=Żurawina suszona|Brzoskwiniowy=Brzoskwinie w puszce|Waniliowy bourb=Wanilia bourbon|Pomarańczowy=Pomarańcza|Kwaśny cytrynowy=Kwas cytrynowy|Proszek do pieczony=Proszek do pieczenia|Arg rib eye stek=Stek rib eye argentyński|Wołowina argent rostbef=Rostbef argentyński|Stek z rostbef bez kości=Stek z rostbefu bez kości|Kurczak skrzydła z kurczaka=Skrzydła z kurczaka|Napój energetyczny Kwag jabłkowy zero=Napój energetyczny kwaśne jabłko zero|Napój energetyczny jabłkowy=Napój energetyczny kwaśne jabłko|Napój energetyczny na mięso=Napój energetyczny|Napój move magnez z witaminami=Napój izotoniczny magnez z witaminami|Napój izotoniczny move magnez=Napój izotoniczny magnez|Napój izo wieloowocowy=Napój izotoniczny wieloowocowy|Napój zero=Napój gazowany zero|Napój mojito=Napój gazowany mojito|Rogal days max oreo=Rogal max oreo|Ser cebula=Chipsy ser-cebula|Grillowy papryka=Chipsy grillowana papryka|Oven baked cebula=Chipsy oven baked cebula|Chipsy oven baked z kurczaka tym=Chipsy oven baked kurczak-tymianek|Chipsy green oni=Chipsy zielona cebulka|Chrupki przysnacki prażynkikurczak=Prażynki kurczak|Big activ zielona mięso=Herbata zielona|Herbata rooibos pomidor cynamon=Herbata rooibos pomarańcza-cynamon|Herbata zielona owoce cytrynowa=Herbata zielona cytrynowa|Herbata dobrostan piękno=Herbata Dobrostan Piękno|Herbarium rumianek=Herbata rumianek|Herbata zielnik melisa=Herbata melisa|Zestaw herbata=Zestaw herbat|Herbata lipa grejpfrut-malina torebek=Herbata lipa-grejpfrut-malina|Baton burak porzeczkowy=Baton burak-porzeczka|Baton biały słony orzechowy=Baton białkowy słony orzech|Baton proteinowy nugat=Baton proteinowy karmel-nugat|Kiełki rzodkiewk=Kiełki rzodkiewki|Kiełki koniczy=Kiełki koniczyny|Kiełki słoneczni=Kiełki słonecznika|Kiełki słonecznik=Kiełki słonecznika|Pomidor malino=Pomidor malinowy|Pomidor mięso czerwony=Pomidor mięsisty czerwony|Papryka słodzona wędzona=Papryka słodka wędzona|Sernikowe na zimno truskawki=Sernik na zimno truskawkowy|Mozzarella buf=Mozzarella di bufala|Mozzarella chedda=Mozzarella z cheddarem|Wędlina polędw sopocka=Polędwica sopocka|Wędlina schab z wędzarni=Schab z wędzarni|Schab szynka naturalny=Schab i szynka|Skrzydełka Kubuś=Skrzydełka z kurczaka|Paszteciki mięso=Paszteciki z mięsem|Cedrob kabanosy z mieszanka jeleń=Kabanosy z jeleniem|Danie gotowe wysokobiałkowe grill z kurczaka=Kurczak z grilla z warzywami i purée|Filet sos ryż=Filet w sosie z ryżem|Ryba w sosie hawajskim ryż=Ryba w sosie hawajskim z ryżem|Warzywa na patelnię mrożone krojone=Warzywa na patelnię mrożone|Burger wołowy z warzywa=Burger wołowy z warzywami|Makaron warzywa vege=Makaron warzywny|Ser wysokobiałkowy wiórki=Ser wysokobiałkowy w wiórkach|Serek wie=Serek|Lody różany wafel=Lody rożek waflowy|Lody różany czekoladowe=Lody rożek czekoladowy|Lody doub bill=Lody Double|Mancuso lody kakaowe zero=Lody kakaowe zero|Ciastka granat colomba classica=Colomba klasyczna|Ciastka ciasteczkowe owies=Ciastka śniadaniowe owsiane|Cukierki oblaty słodkie=Oblaty słodkie|Lizak chupa chudy milky=Lizak Chupa Chups mleczny|Żelki nimm śmiejżelki miekusie=Śmiejżelki nimm2|Żelki śmiejż=Śmiejżelki|Cukierki masło orzechowe=Cukierki orzechowe|Czekolada agrest w czekoladzie=Agrest w czekoladzie|Czekolada z chrupki ryż=Czekolada z chrupkami ryżowymi|Krem italia pistacjowy=Krem pistacjowy|Mus Kubuś bab jabłko-brzoskwinia=Mus Kubuś jabłko-brzoskwinia|Mus riso proteinowy waniliowy=Riso proteinowe waniliowe|Mus riso proteinowy czekoladowy=Riso proteinowe czekoladowe|Pudding pan cot mango-marakuja=Panna cotta mango-marakuja|Wafle czkeolada=Wafle czekoladowe|Wafle cebula=Wafle cebulowe|Wafle zielona cebulka=Wafle z zieloną cebulką|Wafle soczewica=Wafle z soczewicy|Wafle ryż kukurydziane curry=Wafle ryżowo-kukurydziane curry|Wafle ryż z solą=Wafle ryżowe z solą|Wafle pomidor bazylia=Wafle pomidor-bazylia|Octim ocet jabłkowy eko=Ocet jabłkowy eko|Ocet POcet jabłkowy 6%=Ocet jabłkowy 6%|Ryż parboiled plo=Ryż parboiled|Koncentrat pomidorowy culineo=Koncentrat pomidorowy|Sos warzywa śródziemnomorski=Sos z warzywami śródziemnomorski|Sos sojowy mniej=Sos sojowy mniej soli|Płatki owsianka morelowe=Owsianka morelowa|Dżem truskawk=Dżem truskawkowy|Grejpfruty grapef czerwone=Grejpfrut czerwony|Anansy w plastrach=Ananas w plastrach|Sałata mieszanka młodych liści gvf=Mieszanka młodych liści|Kuchado ziemniaki=Ziemniaki|Dijo tortilla pomidor=Tortilla pomidorowa|Power caps=Kapsułki do prania|Bev płyn do płuk sens=Płyn do płukania|Płyn do prania płukania=Płyn do prania|Caffeine kapsułki=Kofeina w kapsułkach|Triggy tabletki elektrolity=Elektrolity w tabletkach|Patyczki higieniczne beauty=Patyczki higieniczne|TorbaZakupowaPapier=Torba papierowa|Kaucja butelkaPET=Kaucja butelka PET|Chleb polbag pełnoziarnisty=Chleb pełnoziarnisty|Sopelki wedzone=Sopelki wędzone|Super fish miruna nowozel filet=Filet z miruny|Pizza pepper=Pizza pepperoni|Pizza chori=Pizza chorizo|Pizza pinsa mini=Pinsa mini|Ziemniaki słodkie bataty=Bataty|Szynka pierś z kurczaka=Szynka z piersi kurczaka|Parówki pierś z kurczaka=Parówki z piersi kurczaka|Parówki ber kids=Parówki Berlinki Kids|Lbbq sznycel grillowy=Sznycel grillowy|Krokiety pieczone ser=Krokiety pieczone z serem|Nuggetsy ciecierzyca groszek=Nuggetsy z ciecierzycy i groszku|Kiełbasa zywiecka=Kiełbasa żywiecka|Jogurt owoce wiśniowy=Jogurt wiśniowy|Daktyle krem mas=Daktyle krem masło orzechowe|Bułki burger mpano=Bułki do burgerów|Kisiel malinowy miód=Kisiel malina-miód|Biała krówka=Wafelek biała krówka|Babka marmur=Babka marmurkowa|Sweet yummy baton=Baton sweet yummy|Gratka jogurt pitny truskawka-banan=Jogurt pitny truskawka-banan|Kapitańskie paluszki rybne=Paluszki rybne|Coco jogurt=Jogurt kokosowy|Deser tapiok black sugar=Tapioka black sugar|Deser tapioka mango=Tapioka mango`.split('|').map(x => x.split('=')));
   function nice(n) {
     n = String(n || ''); let out = nmemo.get(n); if (out) return out; const o = read(n), t = o.t, [own, rest0] = strip(n);
     const size = o.r ? o.j === 'szt' ? o.r + ' szt.' : o.r >= 1000 ? String(o.r / 1000).replace('.', ',') + (o.j === 'g' ? ' kg' : ' l') : `${o.r} ${o.j}` : '', done = (a, b = o.m) => { out = { n: a, b, z: size }; nmemo.set(n, out); return out; };
     if (!n || nameless(n) || /^(kaucja|zakupy)$/i.test(n)) return done(n, '');
-    if (t === 'opakowanie') return done(n.replace(/T-?shirt/i, 'T-shirt').replace(/\s*\d+ ?(szt\.?|j)$/i, '').replace(/^./, c => c.toUpperCase()), '');
+    if (POL.has(n)) return done(POL.get(n), ''); if (t === 'opakowanie') return done(n.replace(/T-?shirt/i, 'T-shirt').replace(/\s*\d+ ?(szt\.?|j)$/i, '').replace(/^./, c => c.toUpperCase()), '');
     const brand = BRANDS.find(([, r]) => r.test(split(rest0)));
     let ws = cut(rest0.replace(/^\d+\//, '').replace(/(\d)\s*(KG|G|ML|L)(?=[A-ZĄĆĘŁŃÓŚŹŻ][a-zżź])/g, '$1 ').replace(/mlekświez/i, 'Mleko Świeże ').replace(/m\.?mleka?\b/i, 'mleko').replace(/^Indykw/, 'Indyk w ').replace(/P\/P(?=łuk)/, ' płyn do p').replace(/\bD\/(?=\p{L})/giu, ' do ').replace(/nD\/nacz/i, 'n do naczyń ').replace(/muscapp/i, 'Mus Capp').replace(/0 ?%? ?cukru/i, ' bez cukru ').replace(/ketchuppik/i, 'Ketchup Pik ').replace(/spag(?=asi)/i, 'Spag ').replace(/wo[łl]nwyb/i, '').replace(/b\/lakt\w*/gi, ' bez laktozy ').replace(/b\/c/gi, ' bez cukru ').replace(/^#/, '').replace(/&/g, ' ')).replace(/\d+(?:[.,]\d+)?\s*%/g, ' ').replace(/\d+(?:[.,]\d+)?/g, ' ').split(/[^\p{L}’']+/u).filter(Boolean).map(w => [flat(w).replace(/[^a-z]/g, ''), w]);
     if (brand && t !== 'cola') { const s = ' ' + ws.map(w => w[0]).join(' ') + ' ', m = brand[1].exec(s); if (m) { let p = 1; ws = ws.filter(([f]) => { const a = p; p += f.length + 1; return !(a < m.index + m[0].trimEnd().length && a + f.length > m.index); }); } }
@@ -492,7 +498,7 @@ papier m|ręcznik m|płyn m|tabletki p|kapsułki p|torba f|folia f|elektrolity p
     if (parts.length && !g && hw && /^[A-Z]/.test(txt) === false) txt = txt.replace(/^(\S+ )([A-ZĄĆĘŁŃÓŚŹŻ])(?=[a-ząćęłńóśźż])/, (m, a, b) => /^(wino|kasza dla|sałata|napój energ|piwo|lody|zupa)/.test(t) ? m : a + b.toLowerCase());
     txt = [txt.replace(/\s+/g, ' ').trim(), ...pct, ...[...tail].sort((a, b) => (a === 'zero') - (b === 'zero') || (a === 'w saszetce') - (b === 'w saszetce'))].filter(Boolean).join(' ');
     if (t === 'cola' && ws.some(([f]) => /^(lemon)/.test(f))) txt = txt.replace(/( zero)?$/, ' cytrynowa$1'); if (!txt) txt = t || n;
-    return done(txt[0].toUpperCase() + txt.slice(1), t === 'cola' ? '' : o.m);
+    txt = (txt[0].toUpperCase() + txt.slice(1)).replace(/ vac$/, '').replace(/^Napój proteinowy wysokobiałkowy /, 'Napój proteinowy '); return done(POL.get(txt) || txt, t === 'cola' ? '' : o.m);
   }
   const deposit = n => /^(kaucja|puszka zwrot|butelka (pet|plast|zwrot|szkl.*zwr))/i.test(String(n || '').trim());
 
