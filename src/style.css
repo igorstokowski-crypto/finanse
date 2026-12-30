@@ -449,3 +449,4 @@ body main p.plo.mut{display:block;margin:4px 0 0;font-size:calc(14px*var(--fs,1)
 main .popr,dialog .popr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;white-space:normal}.popr small{display:block}
 main button.li.kz{background:none;border-radius:0;padding:12px 0;width:100%;font-weight:400;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;text-align:left}.kz small{display:block}.kz .warn{color:var(--warn,#8a5a00);background:none;padding:0}
 .kzr{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.kz b{font-weight:600}
+.kws{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.kw{background:var(--raise);border-radius:14px;padding:12px 14px}.kw.on{outline:2px solid var(--acc)}.kw .gh{min-height:36px}.kw .kzr{padding:3px 0}
