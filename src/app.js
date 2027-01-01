@@ -427,7 +427,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
       <div class="segb" aria-hidden="true">${P.filter(q => q[1] > 0).map(([, v, col]) => `<i style="--w:${(v / tot * 100).toFixed(2)};--c:${col}"></i>`).join('')}</div><div class="segl">${P.map(([n, v, col]) => `<div><i style="--c:${col}"></i><span>${n}</span><b class="nw">${zl(v)}</b></div>`).join('')}</div>${c.pend > .5 ? `<p class="mut">Na kontach poza skarbonkami masz teraz <b class="nw">${zl(c.nowEnd - c.pend)}</b>. Reszta wolnych pieniędzy, <span class="nw">${zl(c.pend)}</span>, jeszcze nie wpłynęła${payName() ? `: ${esc(payName())}${c.recv > .5 ? ' i do odebrania' : ''}` : ''}.</p>` : ''}</section>`;
     const row = (p, a, i, sub, amt, more, cls) => ed ? `<div class="li ${cls}">${txt(p + '.name')}${amt}${more}${UP(p, i)}${X(p, a.name)}</div>` : `<div class="li acv">${mono({ shop: a.name })}<span>${esc(a.name)}${sub ? `<small class="mut">${sub}</small>` : ''}</span>${amt}</div>`;
     const accs = `<section class="panel"><div class="head"><h2>Konta</h2>${act('add', 'Dodaj konto', { 'data-v': 'account' }, 'gh')}</div>${ed ? '<p class="mut">Przełącznik: czy konto liczy się do wolnych pieniędzy. W kwotę możesz wpisać działanie, np. 72000+500.</p>' : ''}
-      <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : Engine.payAcc(a) ? 'jeszcze nie wpłynęło' : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
+      <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : Engine.payAcc(a) ? 'jeszcze nie wpłynęło' + (payDays(calc().payM) ? ': ' + esc(payDays(calc().payM)) : '') : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
     const rets = `<section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' }, 'gh')}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return row(p, a, i, '', inp(p + '.amt', { l: 'Kwota ' + a.name }), '', 'acc3'); }).join('')}</div></section>`;
     const lok = depPanel();
     const zRow = () => { const z = zSumUp(receipts()), M1 = zMan(), W1 = z.W.filter(g => !zRec(g.k)); return `<div class="ib"><span><b>Zwroty: ${zl(sum(M1, r => +r.amt || 0))}</b><small>${M1.length} ${plur(M1.length, 'wpis', 'wpisy', 'wpisów')}${W1.length ? `, z zakupów jeszcze ${W1.length} na ${zl(sum(W1, g => g.z.w))} poza majątkiem` : ''}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>`; };
@@ -2253,13 +2253,9 @@ function fvHint(k) {
   const g = k.mode === 'godz' && !(Firm.rate(k, L.at(-1).m) > 0) ? Firm.guess(L.map(x => x.net)) : null, u = k.mode === 'godz' ? 'h' : 'dni', a = avgH(k);
   return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u})` : x.x ? ' (poza stawką, nie liczę do średniej)' : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
 }
-// pieniądze przychodzą w innym miesiącu, niż zakłada umowa: podpowiadam, a zmieniasz Ty
-const LAGT = ['w tym samym miesiącu', 'miesiąc później', 'dwa miesiące później'];
-function lagHint(k) {
-  const L = S.firm.ops.filter(o => o.t === 'inv' && o.per && o.d && Firm.same(o.nm, k.name)).sort((a, b) => a.d < b.d ? -1 : 1).slice(-6).map(o => M.diff(o.per, o.d.slice(0, 7))).sort((a, b) => a - b); if (!L.length) return '';
-  const v = Math.max(0, Math.min(2, L[L.length >> 1])); if (v === (+k.lag || 0) || L.filter(x => x === v).length * 2 <= L.length) return '';
-  return `<div class="note"><span>Z faktur wynika, że pieniądze przychodzą <b>${LAGT[v]}</b>, a w umowie jest: ${LAGT[+k.lag || 0]}.</span>${act('setlag', 'Popraw', { 'data-v': k.id, 'data-r': v })}</div>`;
-}
+// kiedy przyjdą pieniądze za miesiąc m: tyle dni po jego końcu, ile wpisano w umowie
+const payDay = (k, m) => k.pd == null || k.pd === '' ? '' : addD(lastOf(m), Math.max(0, Math.min(120, Math.round(+k.pd) || 0)));
+const payDays = m => S.contracts.filter(k => payDay(k, m) && Firm.revenue(k, m) > 0).map(k => [payDay(k, m), k.name]).sort().map(([d, n]) => `${n} ok. ${dg(d)}`).join(', ');
 const rate0 = k => !(k.steps || []).some(q => +q.amt > 0), DEFN = /^Umowa \d+$/;
 // miesiące w wierszach, umowy w kolumnach: wpisana liczba to cały miesiąc, puste pole liczy się ze zwykłych godzin
 function hoursPanel() {
@@ -2331,12 +2327,13 @@ const D = {
     const k = S.contracts.find(q => q.id === id); if (!k) return ''; const p = `contracts.#${id}`, u = { mies: 'Kwota netto na miesiąc', godz: 'Stawka netto za godzinę', dzien: 'Stawka netto za dzień' }[k.mode], nx = M.add(today(), 1);
     const one = k.steps?.length === 1, open_ = !!ui.fold.kx;
     return `${dh(esc(k.name))}<div class="form">${F('Nazwa', `<input id="i-${esc(p)}.name" data-b="${esc(p)}.name" data-t="text" autocomplete="off" value="${DEFN.test(k.name) ? '' : esc(k.name)}" placeholder="Dla kogo pracujesz" aria-label="Nazwa">`)}${F('Rozliczenie', sel(p + '.mode', [['godz', 'za godziny'], ['dzien', 'za dni'], ['mies', 'stała kwota miesięcznie']], 'Rozliczenie'))}</div>
-    <section class="f"><h3>${u}</h3>${one ? inp(`${p}.steps.0.amt`, { l: u, ph: k.mode === 'godz' ? 'np. 90' : '', ...(+k.steps[0].amt ? {} : { v: '' }) }) : steps(p, k)}</section>${fvHint(k)}${lagHint(k)}
+    <section class="f"><h3>${u}</h3>${one ? inp(`${p}.steps.0.amt`, { l: u, ph: k.mode === 'godz' ? 'np. 90' : '', ...(+k.steps[0].amt ? {} : { v: '' }) }) : steps(p, k)}</section>${fvHint(k)}
     <div class="form">${F('Pracujesz od', mf(p + '.from', 'Początek umowy'))}${S.firm.form === 'ryczalt' ? F('Stawka ryczałtu', sel(p + '.ry', [[17, '17%'], [15, '15%'], [14, '14%'], [12.5, '12,5%'], [12, '12%'], [10, '10%'], [8.5, '8,5%'], [5.5, '5,5%'], [3, '3%']], 'Stawka ryczałtu')) : ''}</div>
+    <div class="form">${F('Zapłata: ile dni po końcu miesiąca', inp(p + '.pd', { t: 'opt', l: 'Zapłata: ile dni po końcu miesiąca', ph: 'np. 14' }))}</div>${payDay(k, M.add(today(), -1)) ? `<p class="mut">Pieniądze za ${mn(M.add(today(), -1)).toLowerCase()}: ok. ${dg(payDay(k, M.add(today(), -1)))}.</p>` : ''}
     ${k.mode === 'mies' ? '' : '<p class="mut">Godziny za każdy miesiąc wpiszesz potem w tabeli w zakładce Firma.</p>'}
     <div>${act('fold', `${open_ ? '▴' : '▾'} Więcej ustawień`, { 'data-v': 'kx', 'aria-expanded': String(open_) }, 'gh')}</div>${open_ ? `${one ? `<div>${act('addstep', 'Stawka się zmieni', { 'data-p': p + '.steps' })}</div>` : ''}
     ${k.mode === 'mies' ? '' : `<div class="form">${F(k.mode === 'godz' ? 'Zwykle godzin w miesiącu' : 'Zwykle dni w miesiącu', inp(p + '.hours', { t: 'opt', ph: 'z kalendarza' }))}${F(k.mode === 'godz' ? 'Najmniej godzin' : 'Najmniej dni', inp(p + '.hmin', { t: 'opt', ph: 'nie wiem' }))}${F('Dni wolnych w roku', inp(p + '.off'))}</div><p class="sm mut">To tylko szacunek dla miesięcy bez wpisanych godzin. Puste pole: liczę dni robocze z kalendarza${k.mode === 'godz' ? ' po 8 godzin' : ''}. W ${ml(nx)} jest ich ${Firm.workdays(nx)}.</p>`}
-    <div class="form">${F('Ostatni miesiąc', mf(p + '.to', 'Koniec umowy', 'bez końca'))}${F('Płatność', sel(p + '.lag', [[0, 'w tym samym miesiącu'], [1, 'miesiąc później'], [2, 'dwa miesiące później']], 'Płatność'))}${F('VAT', sel(p + '.vat', [[23, '23%'], [8, '8%'], [0, 'bez VAT']], 'VAT'))}</div>
+    <div class="form">${F('Ostatni miesiąc', mf(p + '.to', 'Koniec umowy', 'bez końca'))}${calc().payM ? '' : F('W planie licz', sel(p + '.lag', [[0, 'w miesiącu pracy'], [1, 'miesiąc później'], [2, 'dwa miesiące później']], 'W planie licz'))}${F('VAT', sel(p + '.vat', [[23, '23%'], [8, '8%'], [0, 'bez VAT']], 'VAT'))}</div>
     <label class="sw">${sw(p + '.ex', 'Były pracodawca')}To były pracodawca i ta sama praca co na etacie</label>` : ''}
     <div class="row">${act('close', 'Gotowe', {}, 'pri')}${act('del', 'Usuń umowę', { 'data-p': p }, 'gh')}</div>`;
   },
@@ -2767,7 +2764,6 @@ const A = {
     edit(s => s.contracts.push({ id, name: d.v, mode: 'godz', steps: [{ from: '', amt: 0 }], hours: null, off: 0, from: L.map(o => o.per).sort()[0], to: '', lag, vat: 23, ry, ex: false })); open({ t: 'contract', id });
   },
   setrate: d => edit(s => { const k = s.contracts.find(q => q.id === d.v), i = k.steps.findLastIndex(q => !q.from || q.from <= today()); if (i < 0) k.steps.unshift({ from: '', amt: +d.r }); else k.steps[i].amt = +d.r; }, 'Stawka ustawiona.'),
-  setlag: d => edit(s => { s.contracts.find(q => q.id === d.v).lag = +d.r; }, 'Termin płatności poprawiony.'),
   sethours: d => edit(s => { s.contracts.find(q => q.id === d.v).hours = +d.h; }, 'Zapisane.'),
   hb: () => { ui.hb = !ui.hb; render(); }, hn: () => { ui.hn = !ui.hn; render(); },
   hrs: d => { ui.hrs = null; open({ t: 'hrs', id: d.v, m: d.m }); },

@@ -221,7 +221,7 @@ const Engine = (() => {
         else {
           const x = it.x, own = x.ov && x.ov[m] != null;
           const first = x.loan ? s.loans.find(l => l.id === x.loan)?.first : null;
-          a = rule(x, m, first, x.link === 'supl' ? supl : x.link === 'b2b' ? firm.cash(m) + (payM && m === M.add(payM, 1) ? payTax : 0) : null);
+          a = rule(x, m, first, x.link === 'supl' ? supl : x.link === 'b2b' ? firm.cash(m, !!payM) + (payM && m === M.add(payM, 1) ? payTax : 0) : null);
           if (!own && yrs > 0 && x.link !== 'b2b') {
             const g = it.type === 'in' ? +S.raise : it.type === 'out' ? +S.infl : 0;
             if (g) a *= (1 + g / 100) ** yrs;

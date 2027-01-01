@@ -130,7 +130,8 @@ const Firm = (() => {
     }
     const get = m => year(yr(m))[m];
     // pieniądze na koncie: faktury z opóźnieniem płatności, ZUS i podatek za poprzedni miesiąc
-    const cash = m => { const p = get(add(m, -1)); return r2(contracts.reduce((t, c) => t + revenue(c, add(m, -(+c.lag || 0))), 0) - p.zus - p.tax - get(m).costs); };
+    // z kontem „Wypłata…” pieniądze za pracę liczą się w miesiącu pracy, więc opóźnienie policzyłoby je drugi raz
+    const cash = (m, acc) => { const p = get(add(m, -1)); return r2(contracts.reduce((t, c) => t + revenue(c, add(m, acc ? 0 : -(+c.lag || 0))), 0) - p.zus - p.tax - get(m).costs); };
     return { get, cash, st };
   }
   // ---------- rozliczenie z wyciągów ----------

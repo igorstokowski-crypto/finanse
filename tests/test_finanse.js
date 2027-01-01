@@ -397,6 +397,15 @@ test('Plan: konto „Wypłata grudzień 2026” wskazuje właściwy miesiąc', (
   assert.equal(mon('Wypłata 2026-12', '2027-01'), '2026-12');
 });
 
+test('Firma: wypłata z konta „Wypłata…” nie liczy się drugi raz, a termin to dni po końcu miesiąca', () => {
+  const mk = (lag, acc) => { const s = Engine.normalize(null); s.settings.start = '2027-01'; s.settings.end = '2027-12'; s.accounts = acc ? [{ id: 'w', name: 'Wypłata grudzień 2026', amt: 5000, now: true }] : []; s.groups = [{ id: 'g', name: 'Przychody', type: 'in' }]; s.streams = []; s.streams.push({ id: 'b2b', grp: 'g', name: 'Praca', link: 'b2b', steps: [{ from: '', amt: 0 }] }); s.contracts = [{ id: 'k', name: 'Firma Testowa', mode: 'mies', steps: [{ from: '', amt: 6000 }, { from: '2027-01', amt: 9000 }], from: '2026-12', to: '', lag, vat: 23, ry: 12 }]; return Engine.compute(s).rows.slice(0, 3).map(r => r.in); };
+  assert.ok(mk(0, true)[0] > 0);
+  assert.deepEqual(mk(1, true), mk(0, true));
+  const env = { addD: (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), lastOf: m => m + '-31' }, { payDay } = pick(['payDay'], env);
+  assert.equal(payDay({ pd: 20 }, '2026-12'), '2027-01-20'); assert.equal(payDay({ pd: 7 }, '2026-12'), '2027-01-07'); assert.equal(payDay({}, '2026-12'), '');
+  assert.ok(!APP.includes('setlag'));
+});
+
 test('IKZE: limit firmowy nie jest mnożony drugi raz', () => {
   const s = Engine.normalize(null); s.settings.ikzeFirm = true;
   s.retirement.limits = { 2026: { ikze: 11304 } }; assert.equal(Engine.limit(s, 2026, 'ikze'), 16956);
