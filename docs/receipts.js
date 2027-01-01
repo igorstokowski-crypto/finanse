@@ -46,7 +46,7 @@ const Receipts = (() => {
     let i = L.findIndex(x => /^(Cena PLN|\d{4}-\d\d-\d\d)$/i.test(x)); if (i < 0) return null;
     const lines = []; let name = '', kind = '', total = null, fresh = false;
     for (i++; i < L.length; i++) {
-      const x = L[i], q = x.match(/^(.*?)\s?(-?\d+[.,]\d\d)(?: ([A-G]))?$/);
+      const x = L[i], q = x.match(/^(.*?)\s?(-?(?:\d{1,3}(?: \d{3})+|\d+)[.,]\d\d)(?: ([A-G]))?$/);
       if (/^(suma|do zapłaty|razem)\b/i.test(x)) { if (q) total = num(q[2]); break; }
       if (/^(PTU|Kwota) [A-G]\b/.test(x)) continue;
       if (!q) { kind = SECT.find(([r]) => r.test(x))?.[1] || kind; name = x; fresh = true; continue; }

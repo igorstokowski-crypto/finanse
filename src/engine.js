@@ -98,7 +98,7 @@ const Engine = (() => {
   }
   function jarFlow(s, j, to) {
     const out = jarSpend(s, j), log = {}; for (const q of j.log || []) { const m = q.d.slice(0, 7); log[m] = (log[m] || 0) + q.amt; }
-    const ms = [...Object.keys(out), ...Object.keys(log), j.steps?.[0]?.from || (j.steps?.some(st => !st.from && +st.amt > 0) ? s.settings?.start : ''), jarLoan(s, j)?.buy].filter(Boolean).sort(), c = {}, u = {}, L = jarLoan(s, j), goal = jarGoal(s, j);
+    const ms = [...Object.keys(out), ...Object.keys(log), ...Object.keys(j.ov || {}), ...(j.steps || []).map(st => st.from || (+st.amt > 0 ? s.settings?.start : '')), jarLoan(s, j)?.buy].filter(Boolean).sort(), c = {}, u = {}, L = jarLoan(s, j), goal = jarGoal(s, j);
     let bal = +j.amt || 0;
     if (ms.length) for (let m = ms[0]; m <= to; m = M.add(m, 1)) {
       bal += log[m] || 0;
@@ -175,7 +175,7 @@ const Engine = (() => {
         if (it.loan) {
           const L = it.loan.L, r = it.loan.by[m];
           a = it.part === 'rata' ? r?.pay || 0 : it.part === 'over' ? r?.over || 0
-            : m === L.buy ? (+L.down || 0) + (+L.costs || 0) - (items.find(q => q.jar && q.jar.id === L.jar)?.used[m] || 0) : 0;
+            : m === L.buy ? (+L.down || 0) + (L.auto ? +L.costs || 0 : loanCost(L)) - (items.find(q => q.jar && q.jar.id === L.jar)?.used[m] || 0) : 0;
         } else if (it.jar) a = it.flow[m] || 0;
         else {
           const x = it.x, own = x.ov && x.ov[m] != null;

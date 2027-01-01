@@ -189,6 +189,122 @@ test('cloud.js czyści fin-bank i fin-ai przy wylogowaniu i zachowuje own[id] pr
   assert.ok(cloud.includes("'fin-bank'") && cloud.includes("'fin-ai'"), 'Brak czyszczenia fin-bank/fin-ai przy wylogowaniu');
   assert.ok(cloud.includes("e?.code === 'permission-denied'") && cloud.includes('setTimeout(redo, 5000, id)'), 'Błąd sieci w write() powinien planować redo');
   assert.ok(cloud.includes("if (problem) { problem = ''; banner(); }"), 'sent() powinno ukrywać baner po udanym zapisie');
+  assert.ok(cloud.includes('data()?.b?.toUint8Array()'), 'kop.get powinno bezpiecznie sprawdzać pole b');
+  assert.ok(cloud.includes('if (own[id]?.n === n) vals[id] = prevV'), 'write() powinno cofać vals[id] przy błędzie zapisu');
   const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
   assert.ok(!app.includes("h.name === 'From'"), 'Nagłówek From w app.js powinien być porównywany bez wrażliwości na wielkość liter');
+});
+
+test('Engine: jarFlow z pustym pierwszym krokiem i ov oraz koszt remontu kredytu bez/ze skarbonką', () => {
+  const s1 = Engine.normalize({
+    settings: { start: '2026-01', end: '2026-06', round: 0 },
+    jars: [{ id: 'j1', name: 'Remont', amt: 100, steps: [{ from: '', amt: 0 }, { from: '2026-04', amt: 500 }], ov: { '2026-02': 200 } }]
+  });
+  const f = Engine.jarFlow(s1, s1.jars[0], '2026-06');
+  assert.equal(f.c['2026-02'], 200);
+  assert.equal(f.c['2026-04'], 500);
+  assert.equal(f.bal, 1800);
+
+  // Kredyt BEZ skarbonki: buy powinno zawierać down + costs + rem
+  const s2 = Engine.normalize({
+    settings: { start: '2026-01', end: '2026-03', round: 0 },
+    accounts: [{ id: 'a1', name: 'Konto', amt: 200000, now: true }],
+    groups: [{ id: 'g1', name: 'Dom', type: 'out' }],
+    loans: [{ id: 'l1', name: 'Hipoteka', grp: 'g1', amount: 400000, down: 50000, costs: 10000, rem: 25000, buy: '2026-02', first: '2026-03', term: 120, rates: [{ from: '', amt: 6 }] }]
+  });
+  const c2 = Engine.compute(s2);
+  assert.equal(c2.byM['2026-02'].v['l1:buy'], 85000);
+
+  // Kredyt ZE skarbonką: rem nie powinno być policzone podwójnie
+  const s3 = Engine.normalize({
+    settings: { start: '2026-01', end: '2026-03', round: 0 },
+    accounts: [{ id: 'a1', name: 'Konto', amt: 200000, now: true }],
+    groups: [{ id: 'g1', name: 'Dom', type: 'out' }],
+    jars: [{ id: 'j1', name: 'Wkład', amt: 50000, steps: [] }],
+    loans: [{ id: 'l1', name: 'Hipoteka', grp: 'g1', jar: 'j1', price: 500000, costs: 10000, rem: 25000, buy: '2026-02', first: '2026-03', term: 120, rates: [{ from: '', amt: 6 }] }]
+  });
+  const c3 = Engine.compute(s3);
+  assert.equal(c3.byM['2026-02'].v['l1:buy'], 0);
+});
+
+test('Firm.book liczy zdrowotną według formy opodatkowania (liniowy/skala vs ryczałt)', () => {
+  const ops = [{ t: 'inv', nm: 'Klient', per: '2026-03', d: '2026-03-31', amt: 24600, vat: 4600 }];
+  const lin = Firm.book({ form: 'liniowy', start: '2026-01', ulga: true, costs: 0, ops }, [], [], '2026-04-01');
+  const ska = Firm.book({ form: 'skala', start: '2026-01', ulga: true, costs: 0, ops }, [], [], '2026-04-01');
+  const ryc = Firm.book({ form: 'ryczalt', start: '2026-01', ulga: true, costs: 0, ops }, [], [], '2026-04-01');
+  // 20 000 netto -> liniowy 4.9% = 980, skala 9% = 1800, ryczałt h1 = 498.35
+  assert.equal(lin.months[0].it.find(x => x.t === 'zus').amt, 980);
+  assert.equal(ska.months[0].it.find(x => x.t === 'zus').amt, 1800);
+  assert.equal(ryc.months[0].it.find(x => x.t === 'zus').amt, 498.35);
+});
+
+test('Receipts.text parsuje pozycje >= 1000 zł ze spacją tysięczną', () => {
+  const lidl = 'Lidl\n2026-12-01\nRower miejski 1 050,00 A\nSuma PLN 1 050,00\n';
+  const r = Receipts.text(lidl);
+  assert.ok(r);
+  assert.equal(r.lines[0].n, 'Rower miejski');
+  assert.equal(r.lines[0].a, 1050);
+  assert.equal(r.total, 1050);
+});
+
+test('Bank.read nie zaczytuje kolejnego wiersza z etykietą jako salda, ale czyta mBankowe saldo z następnego wiersza', () => {
+  const csvWithNextLabel = [
+    'Saldo poczatkowe;',
+    'Numer rachunku;12 2490 0005 0000 4000 1234 5678',
+    'Data operacji;Opis operacji;Kwota;Waluta',
+    '2026-12-01;Zakup Biedronka;-50,00;PLN'
+  ].join('\n');
+  const r1 = Bank.read(csvWithNextLabel);
+  assert.deepEqual(r1.led.pts, {});
+
+  const csvMbankNextRow = [
+    '#Saldo poczatkowe',
+    '1 234,56 PLN',
+    'Data operacji;Opis operacji;Kwota;Waluta',
+    '2026-12-01;Zakup Lidl;-20,00;PLN'
+  ].join('\n');
+  const r2 = Bank.read(csvMbankNextRow);
+  assert.deepEqual(r2.led.pts['2026-11-30'], [1234.56]);
+});
+
+test('Ai i Mail obsługują kwoty z przecinkiem i redakcję PII z twardą spacją (NBSP)', () => {
+  const exp = Ai.added([{ amt: '1 050,50', my: '525,25', who: 'Jan', d: '2026-12-01', n: 'Rower', c: 'sport' }], { today: '2026-12-31', cats: [{ id: 'sport', name: 'Sport' }] });
+  assert.equal(exp.length, 1);
+  assert.equal(exp[0].amt, 1050.5);
+  assert.equal(exp[0].my, 525.25);
+
+  const ctr = Ai.signed({ name: 'Acme', mode: 'godz', rate: '150,50', days: '14', vat: '23', hours: '160' });
+  assert.equal(ctr.rate, 150.5);
+  assert.equal(ctr.hours, 160);
+
+  const hrs = Ai.worked([{ d: '2026-12-02', h: '7,5' }], '2026-12');
+  assert.deepEqual(hrs, [{ d: '2026-12-02', h: 7.5 }]);
+
+  const pill = Ai.pill({ firm: 'X', name: 'Magnez', pack: '120', dose: '2', price: '49,90' });
+  assert.equal(pill.price, 49.9);
+
+  const zw = Mail.gave({ typ: 'zwrot', shop: 'Allegro', a: '1 234,56', done: true });
+  assert.equal(zw.a, 1234.56);
+
+  const red = Mail.redact('Konto: PL\u00a012\u00a03456\u00a07890\u00a01234\u00a05678\u00a09012\u00a03456, tel. (+48)\u00a0600\u00a0123\u00a0456, stacj. tel. 22 123 45 67');
+  assert.ok(!red.includes('3456'));
+  assert.ok(!red.includes('600'));
+  assert.ok(!red.includes('123 45 67'));
+
+  assert.equal(Slownik.place('Stara Pączkarnia')?.k, 'słodycze i przekąski');
+});
+
+test('app.js: kluczowe zabezpieczenia synchronizacji, XSS i logiki są na miejscu', () => {
+  const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  assert.ok(app.includes('catch (e) { base[k] = was; fails[k] = 1;'), 'flush() powinno przywracać base[k] przy błędzie');
+  assert.ok(app.includes('return Number.isFinite(r) ? r : NaN;'), 'num() powinno odrzucać Infinity przy dzieleniu przez 0');
+  assert.ok(app.includes('if (i < 0) return;'), 'A.del powinno ignorować brak elementu zamiast splice(-1, 1)');
+  assert.ok(app.includes('const doneIds = new Set(B.ops.map(o => o.id)); bqDone('), 'A.bksave powinno zachowywać nieprzetworzone operacje w fin-bank');
+  assert.ok(app.includes('const b = pay || mailBank(s, q, took);'), 'A.rcsave powinno ponownie użyć znalezionego pay');
+  assert.ok(app.includes("if (!(v > 0)) return toast('Wpisz kwotę.')"), 'A.txsave powinno blokować ujemne kwoty');
+  assert.ok(app.includes('if (old?.zw || old?.zf || old?.zs)'), 'A.txsave powinno przeliczać zamrożony zwrot (zf)');
+  assert.ok(app.includes('/^(allegro|amazon|al|gm):/'), 'isWeb powinno obejmować zakupy Allegro z Gmaila');
+  assert.ok(app.includes("const c = esc(q.cur || 'zł')"), 'D.kont powinno escapować walutę');
+  assert.ok(app.includes("esc(oz.name)"), 'D.spl powinno escapować nazwę kategorii');
+  assert.ok(app.includes('esc(fxT(g.fx))') && app.includes('esc(fxSay(cur.fx))'), 'ZV.paragony powinno escapować walutę');
 });

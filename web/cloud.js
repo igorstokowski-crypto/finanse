@@ -94,7 +94,7 @@
     kop = {
       list: async () => (await col.doc('zkop').get({ source: 'server' })).data()?.d || {},
       put: (id, m, b, old) => { const t = fs.batch(); t.set(col.doc('zkop_' + id), { b: F.Blob.fromUint8Array(b) }); const d = { [id]: m }; old.forEach(k => { d[k] = F.FieldValue.delete(); t.delete(col.doc('zkop_' + k)); }); t.set(col.doc('zkop'), { d }, { merge: true }); return t.commit(); },
-      get: async id => (await col.doc('zkop_' + id).get()).data()?.b.toUint8Array()
+      get: async id => (await col.doc('zkop_' + id).get()).data()?.b?.toUint8Array()
     };
     keep = k => k ? sent(col.doc('klucz').set({ v: k })) : sent(col.doc('klucz').delete());
     return {
@@ -108,15 +108,15 @@
       const n = Math.max(o?.n || 0, hist[id]?.[dev] || 0) + 1, L = [...(o?.log || []), ...(p && !again ? [[n, p]] : [])], had = hist[id]?.[dev] || 0;
       own[id] = { n, log: L.filter((q, i) => i >= L.length - 60 || !isTx(id) && q[0] > had), ...(o?.z || !isTx(id) && !Object.keys(hist[id] || {}).length ? { z: 1 } : {}) }; const kept = save();
       if (!isTx(id) && there[id] && kept) { vals[id] = v; (un[id] ||= new Set()).add(n); return fly[id] ? Promise.resolve() : sent(push(id)); }
-      hist[id] = { ...hist[id], [dev]: n }; vals[id] = v; let job;
-      if (!isTx(id)) job = ref.set({ v: JSON.stringify(v), h: hist[id] });
+      const prevV = vals[id], nextH = { ...hist[id], [dev]: n }; vals[id] = v; let job, was, now;
+      if (!isTx(id)) job = ref.set({ v: JSON.stringify(v), h: nextH });
       else {
-        const was = known[id] || {}, e = {}, now = {}, ch = []; let k0 = Date.now() * 100;
+        was = known[id] || {}; const e = {}, ch = []; now = {}; let k0 = Date.now() * 100;
         for (const t of v) { const j = JSON.stringify(t); now[t.id] = j; order[t.id] ??= k0++; if (was[t.id] !== j) { e[t.id] = { n: order[t.id], j }; ch.push(t.id); } }
         for (const k in was) if (!(k in now)) { e[k] = F.FieldValue.delete(); ch.push(k); }
         known[id] = now; job = ref.set({ e, h: { [dev]: n } }, { mergeFields: [...ch.map(k => new F.FieldPath('e', k)), new F.FieldPath('h', dev)] });
       }
-      fly[id] = (fly[id] || 0) + 1; job.then(() => { fly[id]--; setTimeout(redo, 500, id); }, e => { fly[id]--; if (e?.code === 'permission-denied') { if (own[id]) { own[id].log = own[id].log.filter(q => q[0] !== n); if (!own[id].log.length || own[id].n === n) delete own[id]; save(); } } else setTimeout(redo, 5000, id); });
+      fly[id] = (fly[id] || 0) + 1; job.then(() => { fly[id]--; hist[id] = { ...hist[id], [dev]: Math.max(hist[id]?.[dev] || 0, n) }; setTimeout(redo, 500, id); }, e => { fly[id]--; if (own[id]?.n === n) vals[id] = prevV; if (isTx(id)) for (const k in { ...was, ...now }) if (known[id]?.[k] === now[k]) { if (k in was) known[id][k] = was[k]; else delete known[id][k]; } if (e?.code === 'permission-denied') { if (own[id]) { own[id].log = own[id].log.filter(q => q[0] !== n); if (!own[id].log.length || own[id].n === n) delete own[id]; save(); } } else setTimeout(redo, 5000, id); });
       return sent(job);
     }
   }

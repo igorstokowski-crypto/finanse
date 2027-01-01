@@ -154,7 +154,7 @@ const Bank = (() => {
       const o = kindOf({ id: hash(key + '|' + n), name, d: x.d, amt: Math.abs(x.amt), out, desc, type, other, all, fc, mine }); ops.push(o);
       led.push({ id: o.id, d: day(x.g(c.bd)) || x.d, a: x.amt, n: o.nm, own: o.kind === 'own', b: c.bal >= 0 ? money(x.g(c.bal)) : null });
     }
-    const sal = w => { const i = rows.findIndex(q => fold(q[0] || '').startsWith('saldo ' + w)); return i < 0 ? null : money(rows[i].slice(1).find(v => /\d/.test(v)) || (rows[i + 1] || []).find(v => /\d/.test(v)) || ''); }, sk = rows.map(q => [q.findIndex(v => fold(v) === 'saldo koncowe'), q]).find(q => q[0] >= 0), cur = ops.find(o => o.cur)?.cur || '';
+    const sal = w => { const i = rows.findIndex(q => fold(q[0] || '').startsWith('saldo ' + w)); if (i < 0) return null; const same = rows[i].slice(1).find(v => /\d/.test(v)); if (same) return money(same); const nxt = (rows[i + 1]?.[0] || '').trim(); return /^[\d\s,.\-−]+(?:\s*[A-Z]{3})?$/.test(nxt) ? money(nxt) : null; }, sk = rows.map(q => [q.findIndex(v => fold(v) === 'saldo koncowe'), q]).find(q => q[0] >= 0), cur = ops.find(o => o.cur)?.cur || '';
     const bds = led.map(x => x.d).sort(), per2 = [per[0] < bds[0] ? per[0] : bds[0], per[1] > bds.at(-1) ? per[1] : bds.at(-1)];
     return { name, ops, fx, per, led: ledger(accNo ? hash(accNo + cur) : name + cur, name, cur, led, per2, sal('poczatkowe'), sk ? money(sk[1].slice(sk[0] + 1).find(v => /\d/.test(v)) || '') : sal('koncowe')) };
   }
@@ -168,7 +168,7 @@ const Bank = (() => {
     const per = (rows.slice(0, hi).map(r => r.join(' ')).join('\n').match(/^Date: (.+?) to (.+)$/m) || []).slice(1).map(dayEn), seen = {}, ops = [], led = [], accN = (rows.slice(0, hi).map(r => r.join(' ')).join('\n').match(/\b\d{26}\b/) || [''])[0]; let lc = '';
     for (const r of rows.slice(hi + 1)) {
       const d = dayEn(r[c.d] || ''), a = money(r[c.a] || ''); if (!d || !a) continue;
-      const t = fold(r[c.t]), raw = r[c.n] || '', f = fold(raw), out = a < 0, cur = (r[c.cur] || 'PLN').toUpperCase(), fc = cur !== 'PLN' ? cur : '', key = ['ZEN', cur, d, a, f, r[c.b] || ''].join('|'), n = seen[key] = (seen[key] || 0) + 1;
+      const t = fold(r[c.t]), raw = r[c.n] || '', f = fold(raw), out = a < 0, cur = (r[c.cur] || 'PLN').toUpperCase(), fc = /^[A-Z]{3}$/.test(cur) && cur !== 'PLN' ? cur : '', key = ['ZEN', cur, d, a, f, r[c.b] || ''].join('|'), n = seen[key] = (seen[key] || 0) + 1;
       const o = { id: hash(key + '|' + n), bank: 'ZEN', d, amt: Math.abs(a), note: '', ...(fc ? { cur: fc } : {}) }, done = (kind, nm, y) => ops.push({ ...o, kind, nm: nm.slice(0, 60), key: '@' + R.norm(nm), food: FOOD.test(nm), ...y });
       const li = led.push({ id: o.id, d, a, n: '', b: money(r[c.b] || '') }) - 1; lc ||= cur;
       if (/^card/.test(t) && /^revolut/i.test(raw)) done('own', 'Doładowanie Revolut');

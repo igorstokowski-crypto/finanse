@@ -121,7 +121,7 @@ const Firm = (() => {
   function book(f, contracts, cover, now) {
     const ops = f.ops || [], inv = ops.filter(o => o.t === 'inv'), st = stages(f, contracts), who = [...new Set(inv.map(o => o.nm))], net = o => r2(o.amt - o.vat);
     const paid = (t, m) => { const L = ops.filter(o => o.t === t && o.per === m); return L.length ? r2(L.reduce((s, o) => s + o.amt, 0)) : null; };
-    const health = m => { const r = rates(f, yr(m)), c = inv.filter(o => o.per <= m && yr(o.per) === yr(m)).reduce((s, o) => s + net(o), 0); return c <= 60000 ? r.h1 : c <= 300000 ? r.h2 : r.h3; };
+    const health = m => { const y = yr(m), r = rates(f, y); if (f.form === 'ryczalt') { const c = inv.filter(o => o.per <= m && yr(o.per) === y).reduce((s, o) => s + net(o), 0); return c <= 60000 ? r.h1 : c <= 300000 ? r.h2 : r.h3; } const hmin = r2(.09 * (mo(m) > 1 ? r : y - 1 >= 2026 ? rates(f, y - 1) : r).min), d = inv.filter(o => o.per === m).reduce((s, o) => s + net(o), 0) - (+f.costs || 0) - social(f, st, m); return r2(Math.max(hmin, d * (f.form === 'liniowy' ? .049 : .09))); };
     const tax = (m, R) => { const L = inv.filter(o => o.per === m), s = L.reduce((t, o) => t + net(o), 0), d = social(f, st, m) + health(m) / 2; return s ? Math.round(L.reduce((t, o) => t + Math.max(0, net(o) - d * net(o) / s) * R[o.nm] / 100, 0)) : 0; };
     const ms = [...new Set(inv.map(o => o.per))].sort(), known = ms.filter(m => (paid('pit', m) || 0) > 0);
     // stawki, przy których wyliczony ryczałt zgadza się z tym, co zapłacono
