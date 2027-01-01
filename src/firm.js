@@ -123,7 +123,7 @@ const Firm = (() => {
     const paid = (t, m) => { const L = ops.filter(o => o.t === t && o.per === m); return L.length ? r2(L.reduce((s, o) => s + o.amt, 0)) : null; };
     const health = m => { const r = rates(f, yr(m)), c = inv.filter(o => o.per <= m && yr(o.per) === yr(m)).reduce((s, o) => s + net(o), 0); return c <= 60000 ? r.h1 : c <= 300000 ? r.h2 : r.h3; };
     const tax = (m, R) => { const L = inv.filter(o => o.per === m), s = L.reduce((t, o) => t + net(o), 0), d = social(f, st, m) + health(m) / 2; return s ? Math.round(L.reduce((t, o) => t + Math.max(0, net(o) - d * net(o) / s) * R[o.nm] / 100, 0)) : 0; };
-    const ms = [...new Set(inv.map(o => o.per))].sort(), known = ms.filter(m => paid('pit', m) != null);
+    const ms = [...new Set(inv.map(o => o.per))].sort(), known = ms.filter(m => (paid('pit', m) || 0) > 0);
     // stawki, przy których wyliczony ryczałt zgadza się z tym, co zapłacono
     let fit = null;
     if (f.form === 'ryczalt' && known.length && who.length < 4) { let best = Infinity; const go = (i, R) => { if (i < who.length) return RY.forEach(q => go(i + 1, { ...R, [who[i]]: q })); const e = known.map(m => Math.abs(tax(m, R) / paid('pit', m) - 1)), t = e.reduce((a, b) => a + b, 0); if (Math.max(...e) < .025 && t < best) { best = t; fit = R; } }; go(0, {}); if (fit) for (const n of who) if (!inv.some(o => o.nm === n && known.includes(o.per))) delete fit[n]; }

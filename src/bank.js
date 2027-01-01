@@ -137,7 +137,7 @@ const Bank = (() => {
       d: col(H, /^data (transakcji|operacji)/, /^(date|time|started)/, /^data/), amt: col(H, /kwota w walucie rachunku/, /^(kwota|amount)$/, /kwota operacji/, /kwota|amount/), cur: col(H, /waluta rachunku/, /^(waluta|currency)/, /waluta|currency/),
       desc: col(H, /szczegoly/, /^tytul/, /description|details|opis/), type: col(H, /^opis operacji/, /^(type|typ|rodzaj)/), from: col(H, /nazwa nadawcy/), to: col(H, /nazwa odbiorcy/), who: col(H, /nadawca odbiorca/, /kontrahent|merchant|counterparty/), acc: col(H, /numer rachunku nadawcy/), acc2: col(H, /numer rachunku odbiorcy/), bd: col(H, /ksiegowania/), bal: col(H, /saldo po operacji/, /^balance$/, /^saldo/)
     };
-    const m = /mbank/i.test(head), name = m ? 'mBank' : /24[89]0|2490/.test((head.match(/\d{26}/) || [''])[0].slice(2, 6)) || c.from >= 0 && c.to >= 0 ? 'Alior' : /zen/i.test(head) ? 'ZEN' : 'Bank';
+    const m = /mbank/i.test(head), name = m ? 'mBank' : /24[89]0/.test(((head.match(/(?:\d ?){26}/) || [''])[0].replace(/ /g, '')).slice(2, 6)) || c.from >= 0 && c.to >= 0 ? 'Alior' : /zen/i.test(head) ? 'ZEN' : 'Bank';
     const body = rows.slice(hi + 1).map(r => ({ r, d: day(r[c.d] || ''), amt: money(r[c.amt] || ''), g: i => i >= 0 ? r[i] || '' : '' })).filter(x => x.d && x.amt);
     if (!body.length) return { name, ops: [], fx: 0 };
     const hp = (head.match(/\b(\d\d[-.]\d\d[-.]\d{4}|\d{4}-\d\d-\d\d)\s*[-;–\s]\s*(\d\d[-.]\d\d[-.]\d{4}|\d{4}-\d\d-\d\d)\b/) || []).slice(1).map(day), ds = body.map(x => x.d).sort(), per = hp.length === 2 && hp[0] <= ds[0] && hp[1] >= ds.at(-1) ? hp : [ds[0], ds.at(-1)];
@@ -154,7 +154,7 @@ const Bank = (() => {
       const o = kindOf({ id: hash(key + '|' + n), name, d: x.d, amt: Math.abs(x.amt), out, desc, type, other, all, fc, mine }); ops.push(o);
       led.push({ id: o.id, d: day(x.g(c.bd)) || x.d, a: x.amt, n: o.nm, own: o.kind === 'own', b: c.bal >= 0 ? money(x.g(c.bal)) : null });
     }
-    const sal = w => { const i = rows.findIndex(q => fold(q[0] || '').startsWith('saldo ' + w)); return i < 0 ? null : money(rows[i].slice(1).find(v => /\d/.test(v)) || (rows[i + 1] || []).find(v => /\d/.test(v)) || '') || 0; }, sk = rows.map(q => [q.findIndex(v => fold(v) === 'saldo koncowe'), q]).find(q => q[0] >= 0), cur = ops.find(o => o.cur)?.cur || '';
+    const sal = w => { const i = rows.findIndex(q => fold(q[0] || '').startsWith('saldo ' + w)); return i < 0 ? null : money(rows[i].slice(1).find(v => /\d/.test(v)) || (rows[i + 1] || []).find(v => /\d/.test(v)) || ''); }, sk = rows.map(q => [q.findIndex(v => fold(v) === 'saldo koncowe'), q]).find(q => q[0] >= 0), cur = ops.find(o => o.cur)?.cur || '';
     const bds = led.map(x => x.d).sort(), per2 = [per[0] < bds[0] ? per[0] : bds[0], per[1] > bds.at(-1) ? per[1] : bds.at(-1)];
     return { name, ops, fx, per, led: ledger(accNo ? hash(accNo + cur) : name + cur, name, cur, led, per2, sal('poczatkowe'), sk ? money(sk[1].slice(sk[0] + 1).find(v => /\d/.test(v)) || '') : sal('koncowe')) };
   }
@@ -234,7 +234,7 @@ const Bank = (() => {
       const how = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), nl = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true), name = td.decode(new Uint8Array(buf, p + 46, nl));
       if (/\.(csv|sta|txt|mt940|940)$/i.test(name) && full < 8e6 && (how === 0 || how === 8)) {
         const s = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), raw = new Blob([buf.slice(s, s + size)]);
-        out.push({ name: name.split('/').pop(), arrayBuffer: () => how ? new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() : raw.arrayBuffer() });
+        out.push({ name: name.split(/[\\/]/).pop(), arrayBuffer: () => how ? new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() : raw.arrayBuffer() });
       }
       p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
     }

@@ -8,7 +8,7 @@ const Receipts = (() => {
   const shopOf = t => SHOPS.find(([r]) => r.test(t))?.[1] || '';
 
   // nazwa bez litery stawki VAT na końcu: „FrytSteFrAviko750g   C”, „JOGURT 360g-C”
-  const tidy = (n, vat) => String(n).replace(/\s+/g, ' ').trim().replace(vat ? new RegExp(`(\\s|-)${String(vat).replace(/\W/g, '')}$`) : /$^/, '').trim();
+  const tidy = (n, vat) => { const v = String(vat || '').replace(/\W/g, ''); return String(n).replace(/\s+/g, ' ').trim().replace(v ? new RegExp(`(\\s|-)${v}$`) : /$^/, '').trim(); };
   const plain = h => String(h).replace(/<\/div>/g, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 
   // E-paragon w układzie Ministerstwa Finansów (tak zapisuje go Biedronka): kwoty w groszach, rabat stoi po pozycji.
@@ -56,7 +56,7 @@ const Receipts = (() => {
       const nm = multi || !n ? name : n; if (!nm) return null;
       lines.push({ n: /^butelka|^puszka/i.test(nm) ? 'Kaucja ' + nm : nm, a, q: multi ? parseFloat(n.replace(',', '.')) || 1 : 1, k: kind || undefined }); fresh = false;
     }
-    if (shop === 'Lidl') { const m = t.match(/Suma PLN\s+(\d+[.,]\d\d)/); total = m ? num(m[1]) : null; }
+    if (shop === 'Lidl') { const m = t.match(/Suma PLN\s+(\d[\d ]*[.,]\d\d)/); total = m ? num(m[1]) : null; }
     // jeśli suma się nie zgadza, układ jest inny niż znany i lepiej oddać paragon Claude
     if (!lines.length || total == null || Math.abs(lines.reduce((s, l) => s + l.a, 0) - total) >= .01) return null;
     const iso = t.match(/\b(20\d\d-\d\d-\d\d)\b/), pl = t.match(/\b(\d\d)\.(\d\d)\.(?:20)?(\d\d)\b/);
@@ -144,8 +144,9 @@ ${JSON.stringify(names.map((n, i) => [i, n]))}`;
 
   function clean(j, today) {
     if (!j || typeof j !== 'object') return null;
-    const lines = (Array.isArray(j.lines) ? j.lines : []).map(l => ({ n: String(l?.n || '').slice(0, 80), a: r2(+l?.a), q: +l?.q > 0 ? +l.q : 1, c: String(l?.c ?? ''), k: KINDS.includes(l?.k) ? l.k : 'inne' })).filter(l => l.n && Number.isFinite(l.a) && l.a).slice(0, 150);
-    const s = r2(lines.reduce((t, l) => t + l.a, 0)), total = Number.isFinite(+j.total) && +j.total > 0 ? r2(+j.total) : s;
+    const num = x => typeof x === 'string' ? +x.replace(/\s/g, '').replace(',', '.') : +x;
+    const lines = (Array.isArray(j.lines) ? j.lines : []).map(l => ({ n: String(l?.n || '').slice(0, 80), a: r2(num(l?.a)), q: num(l?.q) > 0 ? num(l?.q) : 1, c: String(l?.c ?? ''), k: KINDS.includes(l?.k) ? l.k : 'inne' })).filter(l => l.n && Number.isFinite(l.a) && l.a).slice(0, 150);
+    const s = r2(lines.reduce((t, l) => t + l.a, 0)), jt = num(j.total), total = Number.isFinite(jt) && jt > 0 ? r2(jt) : s;
     if (!total) return null;
     const date = /^\d{4}-\d\d-\d\d$/.test(j.date) && j.date <= today && j.date > '2015' ? j.date : '';
     return { shop: String(j.shop || '').slice(0, 40), date, total, lines, ...(/^(?!PLN)[A-Z]{3}$/.test(j.cur || '') ? { cur: j.cur } : {}) };

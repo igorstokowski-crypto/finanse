@@ -89,7 +89,7 @@
       const e = x.e || {}; known[id] = {}; for (const k in e) { known[id][k] = e[k].j; order[k] = e[k].n; }
       vals[id] = Object.keys(e).sort((a, b) => e[a].n - e[b].n || (a < b ? -1 : 1)).map(k => JSON.parse(e[k].j)); return heal(id, x, d.metadata.hasPendingWrites);
     };
-    const sent = p => { let done = false; p.then(() => { done = true; problem = ''; }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
+    const sent = p => { p.then(() => { if (problem) { problem = ''; banner(); } }, e => { problem = e.code === 'permission-denied' ? 'To konto nie ma dostępu do zapisu. Sprawdź reguły w Firebase.' : 'Zapis w chmurze się nie udał.'; banner(); }); return Promise.race([p, new Promise(r => setTimeout(r, navigator.onLine ? 4000 : 50))]); };
     pic = { set: async (id, s) => { let bad = null; await Promise.race([col.doc('zdj_' + id).set({ v: s }).catch(e => { bad = e; }), new Promise(r => setTimeout(r, navigator.onLine ? 15000 : 50))]); if (bad) throw bad; }, get: async id => (await col.doc('zdj_' + id).get()).data()?.v, del: id => col.doc('zdj_' + id).delete().catch(() => { }) };
     kop = {
       list: async () => (await col.doc('zkop').get({ source: 'server' })).data()?.d || {},
@@ -116,7 +116,7 @@
         for (const k in was) if (!(k in now)) { e[k] = F.FieldValue.delete(); ch.push(k); }
         known[id] = now; job = ref.set({ e, h: { [dev]: n } }, { mergeFields: [...ch.map(k => new F.FieldPath('e', k)), new F.FieldPath('h', dev)] });
       }
-      fly[id] = (fly[id] || 0) + 1; job.then(() => { fly[id]--; setTimeout(redo, 500, id); }, () => { fly[id]--; if (own[id]) { own[id].log = own[id].log.filter(q => q[0] !== n); if (own[id].n === n) delete own[id]; save(); } });
+      fly[id] = (fly[id] || 0) + 1; job.then(() => { fly[id]--; setTimeout(redo, 500, id); }, e => { fly[id]--; if (e?.code === 'permission-denied') { if (own[id]) { own[id].log = own[id].log.filter(q => q[0] !== n); if (!own[id].log.length || own[id].n === n) delete own[id]; save(); } } else setTimeout(redo, 5000, id); });
       return sent(job);
     }
   }
@@ -235,7 +235,7 @@
       if (v.startsWith('lk-')) return LOCK.act(v.slice(3));
       if (v === 'in') return CFG.clientId ? goGoogle() : signIn();
       if (v === 'install') { prompt?.prompt(); prompt = null; }
-      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; ['fin-rc', 'fin-rec', 'fin-rc-log', 'fin-own'].forEach(k => localStorage.removeItem(k)); await auth.signOut(); LOCK.clear(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
+      if (v === 'out') { if (!navigator.onLine) return banner('Wyloguj się, gdy będzie internet, żeby nie zgubić zmian.'), setTimeout(() => banner(), 5000); await fs.waitForPendingWrites(); out = true; ['fin-rc', 'fin-rec', 'fin-rc-log', 'fin-own', 'fin-bank', 'fin-ai', 'fin-state', 'fin-mail-state'].forEach(k => localStorage.removeItem(k)); await auth.signOut(); LOCK.clear(); await fs.terminate(); await fs.clearPersistence().catch(() => { }); location.reload(); }
     }
   };
   window.claude = { use: async n => n === 'db' ? dbReady : n === 'downloads' ? { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4); } } : null };

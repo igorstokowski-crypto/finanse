@@ -98,7 +98,7 @@ const Engine = (() => {
   }
   function jarFlow(s, j, to) {
     const out = jarSpend(s, j), log = {}; for (const q of j.log || []) { const m = q.d.slice(0, 7); log[m] = (log[m] || 0) + q.amt; }
-    const ms = [...Object.keys(out), ...Object.keys(log), j.steps?.[0]?.from, jarLoan(s, j)?.buy].filter(Boolean).sort(), c = {}, u = {}, L = jarLoan(s, j), goal = jarGoal(s, j);
+    const ms = [...Object.keys(out), ...Object.keys(log), j.steps?.[0]?.from || (j.steps?.some(st => !st.from && +st.amt > 0) ? s.settings?.start : ''), jarLoan(s, j)?.buy].filter(Boolean).sort(), c = {}, u = {}, L = jarLoan(s, j), goal = jarGoal(s, j);
     let bal = +j.amt || 0;
     if (ms.length) for (let m = ms[0]; m <= to; m = M.add(m, 1)) {
       bal += log[m] || 0;
@@ -197,9 +197,9 @@ const Engine = (() => {
         v[it.id] = a; by[it.type] += a; grp[it.grp] = (grp[it.grp] || 0) + a; if (!i && it.type !== 'in' && !it.jar && a > 0 && gone[it.id] > 0) used += Math.min(a, gone[it.id]);
       }
       const once = sim && sim.onceM === m ? +sim.once || 0 : 0;
+      if (!i && used) bal = down(cashNow(s) - held + used, S.round);
       const interest = S.cashRate > 0 && bal > 0 ? bal * S.cashRate / 1200 : 0;
       const net = by.in + once + interest - by.out - by.ret;
-      if (!i && used) bal = down(cashNow(s) - held + used, S.round);
       const plan = bal + (net < 0 ? up(net, S.round) : down(net, S.round));
       ret = ret * (1 + (+S.retRate || 0) / 1200) + by.ret;
       const act = s.actuals[m];
