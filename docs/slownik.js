@@ -412,7 +412,7 @@ wielozbożowy: wielozi*|wielozb*
   ];
   const net = n => { const s = flat(String(n || '')); if (/^kaucja/.test(s)) return ''; if (tech(n) && !NET.find(q => q[0] === 'dom i ogród')[1].test(s) && !NET[0][1].test(s)) return 'elektronika'; const f = NET.find(([, re]) => re.test(s)); return f ? f[0] === 'jedzenie' ? ((k => /nasiona|\bchia|\blen |skrobia|\bmaka |yerba|fasol|miod|\bdania?\b/.test(s) ? 'suche i przyprawy' : k && !/^(inne|chemia|zwierz|zdrow|dom|ubran)/.test(k) ? k : 'suche i przyprawy')(kindOf(n))) : f[0] : food(n) ? kindOf(n) : ''; };
   // Kaufland dopisuje wagę do nazwy („Banany kg 0,910 KG”), a czasem zostaje z niej sama waga
-  const nameless = n => /^Na wagę[:,]/.test(n);
+  const nameless = n => /^Na wagę[:,]|^\s*\d{1,3}(?:[.,\s]\d{3})?\s*(?:kg|g|ml|l|szt)\s*$/i.test(n);
   function line(l) {
     const n = String(l?.n || ''), a = n.match(/^(.*?)\s*(\d{1,2}[.,]\d{3}) ?kg$/i), b = !a && n.match(/^(.+?)\s+(\d{1,2}) ?[*x×] ?\d+[.,]\d\d$/); if (!a && !b) return l;
     if (b) return { ...l, n: b[1], q: +b[2] };

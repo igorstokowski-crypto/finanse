@@ -56,9 +56,24 @@
     // albo inne urządzenie nadpisało go starszą wersją, nakładam swoje zmiany jeszcze raz.
     let dev = localStorage.getItem('fin-dev'); if (!dev) localStorage.setItem('fin-dev', dev = 'u' + [...crypto.getRandomValues(new Uint8Array(6))].map(x => x.toString(16).padStart(2, '0')).join(''));
     let own = {}; try { const o = JSON.parse(localStorage.getItem('fin-own') || '{}'); if (o.uid === user.uid) own = o.log || {}; } catch (e) { }
-    const there = {}, un = {}, put = () => localStorage.setItem('fin-own', JSON.stringify({ uid: user.uid, log: own }));
-    // gdy brakuje miejsca, najpierw wyrzucam z pamięci zmiany, które chmura już ma
-    const save = () => { try { put(); return true; } catch (e) { for (const id in own) { const have = hist[id]?.[dev] || 0; own[id].log = own[id].log.filter(q => q[0] > have); if (!own[id].log.length) delete own[id]; } try { put(); return true; } catch (x) { try { localStorage.removeItem('fin-own'); } catch (y) { } return false; } } };
+    const there = {}, un = {}, put = (log = own) => localStorage.setItem('fin-own', JSON.stringify({ uid: user.uid, log }));
+    // gdy brakuje miejsca, najpierw wyrzucam z pamięci zmiany, które chmura już ma, oraz zastąpione pełne nadpisania
+    const trimLog = L => { let s = -1; for (let i = 0; i < L.length; i++) if (L[i]?.[1] && 's' in L[i][1]) s = i; return s > 0 ? L.slice(s) : L; };
+    const save = () => {
+      try { put(); return true; } catch (e) {
+        for (const id in own) { const have = hist[id]?.[dev] || 0; own[id].log = trimLog(own[id].log.filter(q => q[0] > have)); if (!own[id].log.length) delete own[id]; }
+        try { put(); return true; } catch (x) {
+          // na urządzeniu zostaje tylko tyle, ile się zmieści; w pamięci mam komplet, a wynik „nie” każe wysłać całą sekcję od razu
+          const lite = JSON.parse(JSON.stringify(own));
+          for (let guard = 0; guard < 120; guard++) {
+            const big = Object.keys(lite).filter(id => lite[id].log.length > 1).sort((a, b) => lite[b].log.length - lite[a].log.length)[0]; if (!big) break;
+            lite[big].log = lite[big].log.slice(-Math.max(1, Math.floor(lite[big].log.length / 2)));
+            try { put(lite); return false; } catch (z) { }
+          }
+          try { localStorage.removeItem('fin-own'); } catch (y) { } return false;
+        }
+      }
+    };
     const heal = (id, x, pending) => {
       const o = own[id], have = x.h?.[dev] || 0; if (!o) return vals[id];
       if (have >= o.n) { if (isTx(id) && !pending) { delete own[id]; save(); } return vals[id]; }
@@ -105,7 +120,7 @@
     function write(id, v, b, again) {
       if (vals[id] === undefined && b !== undefined) vals[id] = b; // sekcji nie ma jeszcze w chmurze: punktem wyjścia są ustawienia domyślne
       const ref = col.doc(id), p = Engine.diff(vals[id], v), o = own[id]; if (!p && !again) return Promise.resolve();
-      const n = Math.max(o?.n || 0, hist[id]?.[dev] || 0) + 1, L = [...(o?.log || []), ...(p && !again ? [[n, p]] : [])], had = hist[id]?.[dev] || 0;
+      const n = Math.max(o?.n || 0, hist[id]?.[dev] || 0) + 1, prevL = p && !again && 's' in p ? [] : o?.log || [], L = trimLog([...prevL, ...(p && !again ? [[n, p]] : [])]), had = hist[id]?.[dev] || 0;
       own[id] = { n, log: L.filter((q, i) => i >= L.length - 60 || !isTx(id) && q[0] > had), ...(o?.z || !isTx(id) && !Object.keys(hist[id] || {}).length ? { z: 1 } : {}) }; const kept = save();
       if (!isTx(id) && there[id] && kept) { vals[id] = v; (un[id] ||= new Set()).add(n); return fly[id] ? Promise.resolve() : sent(push(id)); }
       const prevV = vals[id], nextH = { ...hist[id], [dev]: n }; vals[id] = v; let job, was, now;

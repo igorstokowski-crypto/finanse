@@ -49,13 +49,42 @@ const Engine = (() => {
     const at = new Map(p.r.map((x, i) => [x, i])); let last = -1; return L.map(x => [at.has(x.id) ? last = at.get(x.id) : last + .5, x]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
   }
 
+  const ruleId = n => 'r:' + String(n).replace(/["'<>&`]/g, '_');
+  function normRules(L) {
+    if (!Array.isArray(L)) return [];
+    const by = new Map();
+    for (const r of L) if (isO(r) && typeof r.n === 'string' && r.n) by.set(r.n, r);
+    const used = new Set(), out = [];
+    for (const [n, r] of by) {
+      let id = typeof r.id === 'string' && r.id && !/["'<>&`]/.test(r.id) ? r.id : ruleId(n), k = 2;
+      while (used.has(id)) id = ruleId(n) + '_' + k++;
+      used.add(id); out.push(r.id === id ? r : { ...r, id });
+    }
+    return out;
+  }
+  function normVal(d, v) {
+    if (Array.isArray(d)) return Array.isArray(v) ? v.filter(x => x != null) : [];
+    if (!isO(d)) return v == null ? d : v;
+    if (!isO(v)) return structuredClone(d);
+    const o = { ...v };
+    for (const k of Object.keys(d)) if (d[k] !== null) o[k] = o[k] == null ? structuredClone(d[k]) : normVal(d[k], o[k]);
+    return o;
+  }
   function normalize(raw) {
     const s = {};
-    for (const k of KEYS) {
-      const d = DEFAULTS[k], v = raw && raw[k];
-      s[k] = v == null ? structuredClone(d)
-        : Array.isArray(d) ? (Array.isArray(v) ? v : []) : { ...structuredClone(d), ...v };
-    }
+    for (const k of KEYS) s[k] = raw?.[k] == null ? structuredClone(DEFAULTS[k]) : normVal(DEFAULTS[k], raw[k]);
+    for (const k of ['accounts', 'receivables', 'groups', 'streams', 'loans', 'supplements', 'goals', 'scenarios', 'contracts', 'subs', 'gwar', 'jars']) s[k] = s[k].filter(isO);
+    s.retirement.accounts = s.retirement.accounts.filter(isO); s.oki.accounts = s.oki.accounts.filter(isO);
+    s.todo.tasks = s.todo.tasks.filter(isO); s.lista.own = s.lista.own.filter(isO); s.lista.buy = s.lista.buy.filter(isO);
+    for (const map of [s.tx, s.inc]) for (const m of Object.keys(map)) { if (!Array.isArray(map[m])) delete map[m]; else map[m] = map[m].filter(isO); }
+    for (const m of Object.keys(s.todo.done)) { if (!Array.isArray(s.todo.done[m])) delete s.todo.done[m]; else s.todo.done[m] = s.todo.done[m].filter(x => typeof x === 'string'); }
+    if (Array.isArray(s.todo.bk)) s.todo.bk = s.todo.bk.filter(isO); else if ('bk' in s.todo) delete s.todo.bk;
+    if (Array.isArray(s.todo.mv)) s.todo.mv = s.todo.mv.filter(isO); else if ('mv' in s.todo) delete s.todo.mv;
+    for (const k of Object.keys(s.banks)) if (!Array.isArray(s.banks[k])) delete s.banks[k];
+    for (const k of Object.keys(s.kont)) { const K = s.kont[k]; if (!isO(K)) delete s.kont[k]; else { K.n = String(K.n || 'Bank'); K.o = Array.isArray(K.o) ? K.o.filter(isO) : []; K.pts = isO(K.pts) ? K.pts : {}; K.per = Array.isArray(K.per) ? K.per : []; } }
+    for (const k of Object.keys(s.prod)) if (!k || !isO(s.prod[k]) || /^\d+(?: \d+)* (?:kg|g|ml|l|szt)$/i.test(k)) delete s.prod[k];
+    if (Array.isArray(s.firm.ops)) { const seen = new Set(); s.firm.ops = s.firm.ops.filter(o => isO(o) && o.id != null && !seen.has(o.id) && seen.add(o.id)); }
+    s.rules = normRules(s.rules);
     return s;
   }
 
@@ -64,9 +93,21 @@ const Engine = (() => {
   const receivable = s => sum(s.receivables, x => x.amt);
   const accAmt = (s, a) => a.link === 'receivables' ? receivable(s) : +a.amt || 0;
   const cashNow = s => sum(s.accounts.filter(a => a.now), a => accAmt(s, a));
-  // konto „Wypłata 12”: pieniądze za pracę w grudniu, które dopiero wpłyną; wpisujesz je już po ZUS i podatku
+  // konto „Wypłata 12” lub „Wypłata grudzień 2026”: pieniądze za pracę w grudniu, które dopiero wpłyną; wpisujesz je już po ZUS i podatku
   const payAcc = a => !a.link && !!a.now && +a.amt > 0 && /^wyp[łl]ata(\s|$)/i.test(a.name || '');
-  const payMon = (s, start) => { const a = s.accounts.find(payAcc); if (!a) return ''; const n = +(String(a.name).match(/(?:^|\s)(0?[1-9]|1[0-2])(?=\s|$)/)?.[1] || 0); if (n) for (const d of [0, -1, 1, -2, 2]) if (M.mon(M.add(start, d)) === n) return M.add(start, d); return start; };
+  const PMON = [[/^stycz|^sty$/, 1], [/^lut/, 2], [/^marz|^marc|^mar$/, 3], [/^kwie|^kwi$/, 4], [/^maj/, 5], [/^czerw|^cze$/, 6], [/^lip/, 7], [/^sierp|^sie$/, 8], [/^wrzes|^wrz$/, 9], [/^pazdz|^paz$/, 10], [/^listop|^lis$/, 11], [/^grud|^gru$/, 12]];
+  function payMon(s, start) {
+    const a = s.accounts.find(payAcc); if (!a) return '';
+    const raw = String(a.name || ''), f = raw.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    let ym = raw.match(/\b(20\d\d)[-/._](0?[1-9]|1[0-2])\b/); if (ym) return `${ym[1]}-${String(ym[2]).padStart(2, '0')}`;
+    ym = raw.match(/\b(0?[1-9]|1[0-2])[-/._](20\d\d)\b/); if (ym) return `${ym[2]}-${String(ym[1]).padStart(2, '0')}`;
+    const ws = f.replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/), yr = ws.find(w => /^20\d\d$/.test(w));
+    let n = 0; for (const w of ws) { const hit = PMON.find(([re]) => re.test(w)); if (hit) { n = hit[1]; break; } }
+    if (!n) n = +(raw.match(/(?:^|\s)(0?[1-9]|1[0-2])(?=\s|$)/)?.[1] || 0);
+    if (n && yr) return `${yr}-${String(n).padStart(2, '0')}`;
+    if (n) for (const d of [0, -1, 1, -2, 2]) if (M.mon(M.add(start, d)) === n) return M.add(start, d);
+    return start;
+  }
   const pending = s => sum(s.accounts.filter(a => payAcc(a) || a.link === 'receivables' && a.now), a => accAmt(s, a));
   const cashAll = s => sum(s.accounts, a => accAmt(s, a));
 
@@ -156,7 +197,7 @@ const Engine = (() => {
       items.push({ id: l.L.id + ':over', name: 'Nadpłata: ' + l.L.name, grp: g, type: t, loan: l, part: 'over', x: l.L.over, edit: true });
       items.push({ id: l.L.id + ':buy', name: 'Wkład i koszty', grp: g, type: t, loan: l, part: 'buy' });
     }
-    const jg = s.groups.find(g => g.type === 'out')?.id || '', held = jarHeld(s, start);
+    const jg = s.groups.find(g => g.type === 'out')?.id || '', held = r2(jarHeld(s, start));
     for (const j of s.jars) { const f = jarFlow(s, j, end); items.push({ id: 'jar:' + j.id, name: 'Skarbonka: ' + j.name, grp: jg, type: 'out', jar: j, flow: f.c, used: f.u, x: { name: j.name, steps: j.steps, link: 'jar', todo: false } }); }
     const n = Math.min(M.diff(start, end) + 1, 900), rows = [], base = S.base || start;
     // podatki za miesiąc z „Wypłaty” są już w niej odjęte, więc w następnym miesiącu nie odejmuję ich drugi raz
@@ -209,14 +250,16 @@ const Engine = (() => {
       bal = S.fromActual && act != null && !sim ? +act : plan;
     }
     const byM = {}; rows.forEach(r => byM[r.m] = r);
-    return { base, firm, rows, byM, items, loans, supl, min, last: rows.at(-1), start, end: rows.at(-1).m, limSum, held, now: cashNow(s) - held, nowEnd: cashNow(s) - jarHeld(s, M.add(start, 1)), oki: sum(s.oki.accounts, a => a.amt), pend: pending(s), payM, all: cashAll(s), recv: receivable(s), ret: sum(s.retirement.accounts, a => a.amt) };
+    return { base, firm, rows, byM, items, loans, supl, min, last: rows.at(-1), start, end: rows.at(-1).m, limSum, held, now: r2(cashNow(s) - held), nowEnd: r2(cashNow(s) - jarHeld(s, M.add(start, 1))), oki: r2(sum(s.oki.accounts, a => a.amt)), pend: r2(pending(s)), payM, all: r2(cashAll(s)), recv: r2(receivable(s)), ret: r2(sum(s.retirement.accounts, a => a.amt)) };
   }
 
+  const IKZE_FIRM = { 2024: 14083.2, 2025: 15611.4, 2026: 16956, 2027: 18059.4 };
   function limit(s, y, k) {
-    let v = null;
-    for (const yy of Object.keys(s.retirement.limits).sort()) if (+yy <= y && s.retirement.limits[yy][k] != null) v = +s.retirement.limits[yy][k];
-    return v != null && k === 'ikze' && s.settings.ikzeFirm ? r2(v * 1.5) : v;
+    let v = null, ly = 0;
+    for (const yy of Object.keys(s.retirement.limits).sort()) if (+yy <= y && s.retirement.limits[yy][k] != null) { v = +s.retirement.limits[yy][k]; ly = +yy; }
+    if (v != null && k === 'ikze' && s.settings.ikzeFirm) return IKZE_FIRM[ly] && Math.abs(v - IKZE_FIRM[ly]) < .05 ? v : r2(v * 1.5);
+    return v;
   }
-  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, rule };
+  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, normRules, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;

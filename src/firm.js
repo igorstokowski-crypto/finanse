@@ -47,8 +47,26 @@ const Firm = (() => {
   }
   const rate = (c, m) => { let v = 0; for (const s of c.steps || []) if (!s.from || s.from <= m) v = +s.amt || 0; return v; };
   // prawdziwe faktury zastępują szacunek; przy liczeniu ostrożnym miesiące bez wpisanych godzin biorą najmniejszą liczbę
-  const same = (a, b) => String(a).toLowerCase().trim() === String(b).toLowerCase().trim();
-  const prep = (f, K) => K.map(c => { const act = {}; for (const o of f.ops || []) if (o.t === 'inv' && same(o.nm, c.name)) act[o.per] = r2((act[o.per] || 0) + o.amt - o.vat); return { ...c, act, ...(f.safe && +c.hmin && c.mode !== 'mies' ? { hours: +c.hmin } : {}) }; });
+  const fold = t => String(t ?? '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const CORP = /^(sp|z|o|oo|sa|s|a|sc|sk|ska|spolka|ltd|inc|llc|gmbh|plc|bv|nv)$/;
+  function same(a, b) {
+    const fa = fold(a), fb = fold(b); if (!fa || !fb) return false; if (fa === fb) return true;
+    const wa = fa.split(' ').filter(w => !CORP.test(w)), wb = fb.split(' ').filter(w => !CORP.test(w));
+    if (!wa.length || !wb.length) return false;
+    const [s, l] = wa.length <= wb.length ? [wa, wb] : [wb, wa], sj = s.join(' ');
+    if (sj.length >= 4 && s.every(w => l.includes(w))) return true;
+    if (s.length === 1 && sj.length >= 2 && l.length >= sj.length) {
+      const ini = l.map(w => w[0]).join('');
+      if (ini === sj || sj.length >= 3 && ini.startsWith(sj)) return true;
+    }
+    return false;
+  }
+  const pickC = (K, nm) => K.find(c => fold(c.name) === fold(nm)) || K.filter(c => same(c.name, nm)).sort((a, b) => fold(b.name).length - fold(a.name).length)[0] || null;
+  const prep = (f, K) => {
+    const by = new Map(K.map(c => [c, {}]));
+    for (const o of f.ops || []) if (o.t === 'inv') { const c = pickC(K, o.nm); if (c) { const act = by.get(c); act[o.per] = r2((act[o.per] || 0) + o.amt - o.vat); } }
+    return K.map(c => ({ ...c, act: by.get(c), ...(f.safe && +c.hmin && c.mode !== 'mies' ? { hours: +c.hmin } : {}) }));
+  };
   // z ilu godzin wyszły dotychczasowe faktury
   const past = (f, c) => { const a = prep(f, [c])[0].act; return Object.keys(a).sort().map(m => { const h = rate(c, m) ? r2(a[m] / rate(c, m)) : null, x = h > (c.mode === 'godz' ? 320 : 31); return { m, net: a[m], h: x ? null : h, x }; }); }; // x: za dużo jak na godziny, np. premia albo projekt
   // stawka, przez którą dzielą się wszystkie faktury (pełne godziny)
@@ -127,11 +145,12 @@ const Firm = (() => {
     // stawki, przy których wyliczony ryczałt zgadza się z tym, co zapłacono
     let fit = null;
     if (f.form === 'ryczalt' && known.length && who.length < 4) { let best = Infinity; const go = (i, R) => { if (i < who.length) return RY.forEach(q => go(i + 1, { ...R, [who[i]]: q })); const e = known.map(m => Math.abs(tax(m, R) / paid('pit', m) - 1)), t = e.reduce((a, b) => a + b, 0); if (Math.max(...e) < .025 && t < best) { best = t; fit = R; } }; go(0, {}); if (fit) for (const n of who) if (!inv.some(o => o.nm === n && known.includes(o.per))) delete fit[n]; }
-    const rate = {}, src = {}; for (const n of who) { const c = contracts.find(k => same(k.name, n)), own = f.prate?.[n]; rate[n] = +(own || c?.ry || fit?.[n] || 12); src[n] = own ? 'own' : c ? 'umowa' : fit?.[n] ? 'fit' : ''; }
+    const rate = {}, src = {}; for (const n of who) { const c = pickC(contracts, n), own = f.prate?.[n]; rate[n] = +(own || c?.ry || fit?.[n] || 12); src[n] = own ? 'own' : c ? 'umowa' : fit?.[n] ? 'fit' : ''; }
     const cov = (cover || []).slice().sort((a, b) => a[0] < b[0] ? -1 : 1), from = cov[0]?.[0] || '', inCov = d => cov.some(p => p[0] <= d && d <= p[1]);
+    const preCov = (n, d) => !!from && (d <= from || d.slice(0, 7) === from.slice(0, 7) && from > n + '-10');
     const months = ms.map(m => {
       const n = add(m, 1), L = inv.filter(o => o.per === m), it = [['zus', 20, r2(social(f, st, m) + health(m))], ['pit', 20, f.form === 'ryczalt' ? tax(m, rate) : null], ['vat', 25, r2(L.reduce((s, o) => s + o.vat, 0))]].map(([t, day, est]) => {
-        const p = paid(t, m), d = due(n, day); return { t, d, amt: p ?? est, st: p != null ? 'paid' : d <= from || est == null || !est ? 'none' : inCov(d) ? 'miss' : d < now ? 'late' : 'open' };
+        const p = paid(t, m), d = due(n, day); return { t, d, amt: p ?? est, st: p != null ? 'paid' : preCov(n, d) || est == null || !est ? 'none' : inCov(d) ? 'miss' : d < now ? 'late' : 'open' };
       });
       return { m, inv: L, net: r2(L.reduce((s, o) => s + net(o), 0)), vat: r2(L.reduce((s, o) => s + o.vat, 0)), it, left: r2(it.reduce((s, x) => s + (/miss|late|open/.test(x.st) ? x.amt : 0), 0)) };
     });

@@ -320,3 +320,156 @@ test('Nowe UI fintech: domyślny automatyczny motyw dzień/noc, palety i wygład
   assert.ok(css.includes('body[data-skin=jasny]') && css.includes('body[data-skin=noc]') && css.includes('prefers-color-scheme:dark'), 'Brak reguł dzień/noc w style.css');
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'Niezamknięty nawias klamrowy w style.css');
 });
+
+// ---------- wyciągi CSV i przypadki brzegowe (dane zmyślone) ----------
+const APP = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8').replace(/\r\n/g, '\n');
+// wycina z app.js gotowe funkcje i uruchamia je bez przeglądarki
+const pick = (names, env = {}) => {
+  const src = names.map(n => {
+    const c = APP.match(new RegExp('^const ' + n + ' = .*$', 'm')); if (c) return c[0];
+    const f = APP.match(new RegExp('^function ' + n + '\\([\\s\\S]*?\\n\\}$', 'm')); assert.ok(f, 'Brak funkcji ' + n + ' w app.js'); return f[0];
+  }).join('\n'), keys = Object.keys(env);
+  return new Function(...keys, src + '\nreturn { ' + names.join(', ') + ' };')(...keys.map(k => env[k]));
+};
+const sum = (L, f) => L.reduce((a, x) => a + (+f(x) || 0), 0);
+
+test('CSV: eksport z aplikacji nie jest wyciągiem z banku', () => {
+  const wyd = '\ufeff"Data";"Pozycja";"Kwota";"Sklep";"Notatka"\r\n2026-12-01;"Jedzenie";12,5;"Sklep A";""\r\n2026-12-02;"Dom";40;"Sklep B";""';
+  assert.equal(Bank.read(wyd), null);
+  const { ownCsv } = pick(['ownCsv'], { Insights });
+  assert.ok(ownCsv(wyd));
+  assert.ok(ownCsv('\ufeff"Miesiąc";"Wypłata";"Saldo";"Faktyczne saldo"\r\n2026-12;1;2;3'));
+  assert.ok(!ownCsv('Data operacji;Opis operacji;Kwota\n2026-12-01;X;-1,00'));
+});
+
+test('CSV: VeloBank, dni z jedną cyfrą i różne zapisy kwot', () => {
+  const r = Bank.read(['VeloBank;;;', 'Data operacji;Opis operacji;Kwota;Waluta', '1.12.2026;Sklep Testowy;-1.234,56;PLN', '2.12.2026;Kwiaciarnia;(12,30);PLN', '3.12.2026;Apteka;45,00-;PLN', '9.12.2026;Zwrot;10,00;PLN'].join('\n'));
+  assert.equal(r.name, 'VeloBank');
+  assert.deepEqual(r.ops.map(o => [o.d, o.amt]), [['2026-12-01', 1234.56], ['2026-12-02', 12.3], ['2026-12-03', 45], ['2026-12-09', 10]]);
+  assert.deepEqual(r.led.o.map(o => o.a), [-1234.56, -12.3, -45, 10]);
+});
+
+test('CSV: daty amerykańskie MM/DD tylko wtedy, gdy plik to potwierdza', () => {
+  const mk = L => Bank.read(['Date,Type,Description,Amount,Currency', ...L.map(d => `${d},Card,Sklep,-5.00,PLN`)].join('\n')).ops.map(o => o.d);
+  assert.deepEqual(mk(['12/03/2026', '12/25/2026']), ['2026-12-03', '2026-12-25']);
+  assert.deepEqual(mk(['03/12/2026', '25/12/2026']), ['2026-12-03', '2026-12-25']);
+});
+
+test('CSV: niezamknięty cudzysłów nie połyka kolejnych wierszy', () => {
+  const r = Bank.read(['Data operacji;Opis operacji;Kwota;Waluta', '2026-12-01;"Sklep Alfa;-10,00;PLN', '2026-12-02;Sklep Beta;-20,00;PLN', '2026-12-03;Sklep Gamma;-30,00;PLN'].join('\n'));
+  assert.deepEqual(r.ops.map(o => o.amt), [10, 20, 30]);
+});
+
+test('CSV: osobne kolumny Obciążenia i Uznania dają dobry znak', () => {
+  const r = Bank.read(['Data operacji;Opis;Obciążenia;Uznania;Saldo', '2026-12-01;Sklep Alfa;-50,00;;950,00', '2026-12-02;Wpłata;;200,00;1150,00'].join('\n'));
+  assert.deepEqual(r.led.o.map(o => o.a), [-50, 200]);
+});
+
+test('CSV: PKO z dodatkowymi kolumnami bez nagłówka czyta sklep z lokalizacji', () => {
+  const r = Bank.read(['"Data operacji","Data waluty","Typ transakcji","Kwota","Waluta","Saldo po transakcji","Opis transakcji","","",""', '"2026-12-05","2026-12-04","Płatność kartą","-23.40","PLN","+976.60","Tytuł: 000123 456","Lokalizacja: Adres: PIEKARNIA TESTOWA Miasto: POZNAŃ Kraj: POLSKA","Data i czas operacji: 2026-12-04","Oryginalna kwota operacji: 23.40"', '"2026-12-06","2026-12-06","Przelew z rachunku","-100.00","PLN","+876.60","Rachunek odbiorcy: 00 0000","Nazwa odbiorcy: FIRMA PRZYKŁAD","Tytuł: FAKTURA",""'].join('\n'));
+  assert.equal(r.name, 'PKO BP');
+  assert.deepEqual(r.ops.map(o => o.amt), [23.4, 100]);
+  assert.match(r.ops[0].nm, /piekarnia/i);
+  assert.match(r.ops[1].nm + r.ops[1].note, /przyk/i);
+});
+
+test('CSV: Alior Business podaje prawdziwy sklep i dzień zakupu', () => {
+  const r = Bank.read(['Alior Business;;;;;', 'Data transakcji;Data księgowania;Nazwa nadawcy;Nazwa odbiorcy;Szczegóły transakcji;Kwota operacji;Waluta operacji', '03-12-2026;03-12-2026;;;"OBCIĄŻENIE; www.sklep-testowy.pl; na kwotę 12.00PLN z dnia 2026-12-01";-12,00;PLN'].join('\n'));
+  assert.equal(r.name, 'Alior Business');
+  assert.equal(r.ops[0].d, '2026-12-01');
+  assert.equal(r.ops[0].kind, 'out');
+  assert.match(r.ops[0].nm, /sklep/i);
+});
+
+test('CSV: waluta konta z większości wierszy, a UTF-16 i Windows-1250 czytają się tak samo', () => {
+  const t = ['Data operacji;Opis operacji;Kwota;Waluta', '2026-12-01;Żabka;-1,00;EUR', '2026-12-02;Żabka;-2,00;EUR', '2026-12-03;Żabka;-3,00;EUR'].join('\r\n');
+  assert.equal(Bank.read(t).led.cur, 'EUR');
+  assert.equal(Bank.decode(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(t, 'utf16le')])), t);
+  assert.equal(Bank.decode(Buffer.from([0xaf, 0x61])), 'Ża');
+  assert.equal(Bank.decode(new TextEncoder().encode('Żabka')), 'Żabka');
+});
+
+test('Plan: konto „Wypłata grudzień 2026” wskazuje właściwy miesiąc', () => {
+  const mon = (name, start) => { const s = Engine.normalize(null); s.settings.start = start; s.settings.end = '2030-12'; s.accounts = [{ id: 'w', name, amt: 5000, now: true }]; if (!s.streams.some(x => x.link === 'b2b')) s.streams.push({ id: 'b2b', name: 'Praca', dir: 1, link: 'b2b', steps: [] }); return Engine.compute(s).payM; };
+  assert.equal(mon('Wypłata grudzień 2026', '2027-01'), '2026-12');
+  assert.equal(mon('Wypłata grudnia', '2027-01'), '2026-12');
+  assert.equal(mon('Wypłata 12', '2027-01'), '2026-12');
+  assert.equal(mon('Wypłata 2026-12', '2027-01'), '2026-12');
+});
+
+test('IKZE: limit firmowy nie jest mnożony drugi raz', () => {
+  const s = Engine.normalize(null); s.settings.ikzeFirm = true;
+  s.retirement.limits = { 2026: { ikze: 11304 } }; assert.equal(Engine.limit(s, 2026, 'ikze'), 16956);
+  s.retirement.limits = { 2026: { ikze: 16956 } }; assert.equal(Engine.limit(s, 2026, 'ikze'), 16956);
+  assert.ok(APP.includes('[[2026, 11304], [2027, 12039.6]]') && APP.includes('s.settings.ikzeFirm = true;'));
+});
+
+test('Firmy: skrót i pełna nazwa z przelewu to ten sam klient', () => {
+  assert.ok(Firm.same('ABC', 'Alfa Beta Consulting Sp. z o.o.'));
+  assert.ok(Firm.same('Nowapol', 'NOWAPOL POLSKA SPÓŁKA Z OGRANICZONĄ ODPOWIEDZIALNOŚCIĄ'));
+  assert.ok(!Firm.same('Nowapol', 'Staropol sp. z o.o.'));
+  assert.ok(!Firm.same('', 'Nowapol'));
+});
+
+test('Reguły dostają stałe id, a uszkodzone wpisy nie wywracają odczytu', () => {
+  const a = Engine.normRules([{ n: 'mleko', c: 'x' }, null, { n: 'mleko', c: 'y' }, { n: 'chleb', c: 'z' }]);
+  assert.deepEqual(a.map(r => [r.n, r.c]), [['mleko', 'y'], ['chleb', 'z']]);
+  assert.deepEqual(a.map(r => r.id), Engine.normRules(a).map(r => r.id));
+  assert.deepEqual(Engine.normRules({}), []);
+  const s = Engine.normalize({ tx: { '2026-12': [null, { id: 'a', d: '2026-12-01', amt: 5, cat: '' }] }, accounts: null, rules: null });
+  assert.equal(s.tx['2026-12'].length, 1); assert.ok(Array.isArray(s.accounts));
+  const { normal } = pick(['normal'], { Engine, Slownik });
+  const n = normal({ tx: { '2026-12': [{ id: 'a', d: '2026-12-01', amt: 5, cat: '', it: 'zepsute' }, { id: 'b', d: '2026-12-01', amt: 5, cat: '', it: [null, { n: 'Mleko', a: 5 }] }] } }).tx['2026-12'];
+  assert.equal(n[0].it, undefined); assert.equal(n[1].it.length, 1);
+});
+
+test('Eksport CSV: formuły są zabezpieczone, a kwoty ujemne zostają liczbami', () => {
+  const { csvq } = pick(['csvq']);
+  for (const t of ['=1+1', ' =1+1', '\t@x', '+cmd', '-cmd', '＝1']) assert.ok(csvq(t).startsWith('"\''), t);
+  assert.equal(csvq('-12,50'), '"-12,50"'); assert.equal(csvq('a"b'), '"a""b"');
+});
+
+test('Zwroty: kolejne wpisy zmniejszają kwotę, na którą czekasz, i nie liczą się podwójnie', () => {
+  const E = pick(['gross', 'zAuto', 'zParts', 'zMove', 'zDrop', 'zPut', 'zApply', 'dropTx'], { R: Receipts, sum, zPick: () => [] });
+  const mk = () => ({ tx: { '2026-12': [{ id: 'p', d: '2026-12-01', amt: 200, cat: 'c', shop: 'Sklep' }] }, receivables: [{ id: 'r', name: 'Sklep: buty', amt: 100, kind: 'Zwroty', k: 'p' }], supplements: [] });
+  let s = mk(), z = () => s.tx['2026-12'][0].zs;
+  E.zPut(s, 'p', 'w', 100); E.zPut(s, 'p', 'b', { id: 'b1', a: 40 });
+  assert.equal(z().w, 60); assert.equal(s.receivables[0].amt, 60); assert.equal(s.tx['2026-12'][0].amt, 100);
+  E.zPut(s, 'p', 'm', { a: 40 }); assert.equal(z().w, 60, 'mail o tym samym zwrocie nie zmniejsza drugi raz');
+  E.zPut(s, 'p', 'o', { a: 0, w: 0 }); assert.equal(z().w, 60, 'brak kwoty ze sklepu niczego nie kasuje');
+  E.zPut(s, 'p', 'b', { id: 'b2', a: 60 }); assert.equal(z().w, undefined); assert.equal(s.receivables.length, 0); assert.equal(s.tx['2026-12'][0].amt, 100);
+  // ostatni wpis usunięty: własna należność zostaje, założona przez aplikację znika
+  s = mk(); s.receivables.push({ id: 'q', name: 'Moja notatka', amt: 5, kind: 'Zwroty', k: 'p' }); E.zPut(s, 'p', 'w', 100);
+  E.dropTx(s, '2026-12', x => x.id === 'p');
+  assert.deepEqual(s.receivables, [{ id: 'q', name: 'Moja notatka', amt: 5, kind: 'Zwroty' }]);
+  // usunięta jedna część zakupu: zwrot przechodzi na drugą
+  s = mk(); s.tx['2026-12'] = [{ id: 'a', rid: 'p', d: '2026-12-01', amt: 50, cat: 'c', shop: 'Sklep' }, { id: 'b', rid: 'p', d: '2026-12-01', amt: 150, cat: 'd', shop: 'Sklep' }];
+  E.zPut(s, 'p', 'b', { id: 'b1', a: 30 }); E.dropTx(s, '2026-12', x => x.id === 'a');
+  assert.equal(s.tx['2026-12'].length, 1); assert.equal(s.tx['2026-12'][0].amt, 120); assert.equal(s.tx['2026-12'][0].zw, 30);
+});
+
+test('Zamykanie miesiąca: przyszły zablokowany, trwający wymaga potwierdzenia', () => {
+  const mk = d => pick(['closeEarly'], { today: () => d.slice(0, 7), iso: () => d, lastOf: m => m + '-31' }).closeEarly;
+  assert.equal(mk('2027-01-01')('2027-02'), 2); assert.equal(mk('2027-01-01')('2027-01'), 1);
+  assert.equal(mk('2027-01-31')('2027-01'), 0); assert.equal(mk('2027-02-01')('2027-01'), 0);
+});
+
+test('app.js: wyciąg zapisuje salda dopiero przy zapisie, a konta z banku można usunąć', () => {
+  assert.ok(APP.includes('kontAl(seen, nk.kont);') && APP.includes('zenTops(nk.kont)'));
+  assert.ok(APP.includes('if (B.led?.length) kontPut(s, B.led);'));
+  assert.ok(APP.includes('!s.kont[L.k] && !L.o.length) continue;'), 'puste konto nie powinno powstawać');
+  assert.ok(APP.includes('  konty() {') && APP.includes('  kontdel: d => {'));
+  assert.ok(APP.includes('nextState.rules = Engine.normRules(nextState.rules)'));
+});
+
+test('cloud.js: pełna pamięć urządzenia nie kasuje niewysłanych zmian', () => {
+  const c = fs.readFileSync(path.join(ROOT, 'web/cloud.js'), 'utf8').replace(/\r\n/g, '\n'), a = c.indexOf('const there = {}'), b = c.indexOf('const heal = ');
+  assert.ok(a > 0 && b > a);
+  const own = { rules: { n: 40, log: Array.from({ length: 40 }, (_, i) => [i + 1, { o: { ['k' + i]: { x: 'y'.repeat(50) } } }]) } };
+  const store = {}, localStorage = { setItem: (k, v) => { if (v.length > 1500) throw Error('QuotaExceededError'); store[k] = v; }, removeItem: k => delete store[k] };
+  const { save, trimLog } = new Function('own', 'hist', 'dev', 'user', 'localStorage', c.slice(a, b) + 'return { save, trimLog };')(own, {}, 'u1', { uid: 'x' }, localStorage);
+  assert.equal(save(), false, 'niepełny zapis nie może udawać pełnego');
+  assert.equal(own.rules.log.length, 40, 'w pamięci zostaje komplet');
+  const kept = JSON.parse(store['fin-own']).log.rules.log; assert.ok(kept.length > 0 && kept.length < 40); assert.equal(kept.at(-1)[0], 40);
+  assert.deepEqual(trimLog([[1, { o: {} }], [2, { s: [] }], [3, { o: {} }]]).map(q => q[0]), [2, 3]);
+});
