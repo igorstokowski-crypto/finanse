@@ -144,39 +144,59 @@ function ticks(a, b) {
   const r = []; for (let v = Math.floor(a / s) * s; v < b + s; v += s) r.push(v); return r;
 }
 const short = v => Math.abs(v) >= 1e6 ? nfi.format(v / 1e6) + ' mln' : Math.abs(v) >= 1000 ? nfi.format(v / 1000) + ' tys.' : nfi.format(v);
+// wygładzona krzywa monotoniczna: nie wystrzeliwuje ponad prawdziwe kwoty w punktach
+function curve(pts) {
+  const m = pts.length; if (!m) return '';
+  if (m === 1) return `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  if (m === 2) return `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}L${pts[1][0].toFixed(1)} ${pts[1][1].toFixed(1)}`;
+  const d = [], t = new Array(m);
+  for (let i = 0; i < m - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / ((pts[i + 1][0] - pts[i][0]) || 1));
+  t[0] = d[0]; t[m - 1] = d[m - 2];
+  for (let i = 1; i < m - 1; i++) t[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  for (let i = 0; i < m - 1; i++) if (d[i]) { const a = t[i] / d[i], b = t[i + 1] / d[i], h = Math.hypot(a, b); if (h > 3) { t[i] = 3 / h * a * d[i]; t[i + 1] = 3 / h * b * d[i]; } }
+  let s = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < m - 1; i++) { const dx = (pts[i + 1][0] - pts[i][0]) / 3; s += `C${(pts[i][0] + dx).toFixed(1)} ${(pts[i][1] + t[i] * dx).toFixed(1)},${(pts[i + 1][0] - dx).toFixed(1)} ${(pts[i + 1][1] - t[i + 1] * dx).toFixed(1)},${pts[i + 1][0].toFixed(1)} ${pts[i + 1][1].toFixed(1)}`; }
+  return s;
+}
 function draw(id) {
   const el = $('ch-' + id), o = charts[id]; if (!el || !o) return;
   const W = el.clientWidth, H = el.clientHeight, L = 66, R = 14, T = 26, B = 28, n = o.xs.length; if (!W || !n) return;
   const all = o.series.flatMap(s => s.v).filter(v => v != null), tk = ticks(Math.min(0, ...all), Math.max(1, ...all));
-  const lo = tk[0], hi = tk.at(-1), x = i => L + (n > 1 ? i / (n - 1) : .5) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B);
-  let g = tk.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="${v ? .6 : 1.4}"/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`).join('');
+  const lo = tk[0], hi = tk.at(-1), x = i => L + (n > 1 ? i / (n - 1) : .5) * (W - L - R), y = v => T + (hi - v) / (hi - lo) * (H - T - B), y0 = Math.min(H - B, Math.max(T, y(0))).toFixed(1);
+  let defs = '', g = tk.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="${v ? 1 : 1.5}"${v ? ' stroke-dasharray="3 4"' : ''}/><text x="${L - 10}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`).join('');
   const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor((W - L) / 74))));
   if (n > 30) {
     const jan = o.xs.map((m, i) => M.mon(m) === 1 ? i : -1).filter(i => i >= 0), e = Math.ceil(jan.length / Math.max(2, Math.floor((W - L) / 60)));
     jan.forEach((i, k) => { if (k % e === 0 && x(i) < W - 26) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${M.year(o.xs[i])}</text>`; });
   } else o.xs.forEach((m, i) => { if (i % every === 0 && x(i) < W - 18) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${MS[M.mon(m) - 1]} ${String(M.year(m)).slice(2)}</text>`; });
-  for (const s of o.series) {
-    if (s.dots) { s.v.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${s.c}" stroke="var(--panel)" stroke-width="2"/>`; }); continue; }
-    let d = '', on = false, a = -1, z = -1;
-    s.v.forEach((v, i) => { if (v == null) { on = false; return; } if (a < 0) a = i; z = i; d += `${on ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; on = true; });
-    if (s.area && d) g += `<path d="${d}L${x(z)} ${y(0)}L${x(a)} ${y(0)}Z" fill="${s.c}" opacity=".13"/>`;
-    g += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2.2" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="5 5"' : ''}/>`;
-  }
+  o.series.forEach((s, si) => {
+    if (s.dots) { s.v.forEach((v, i) => { if (v != null) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${s.c}" stroke="var(--panel)" stroke-width="2"/>`; }); return; }
+    if (s.area) defs += `<linearGradient id="cg-${id}-${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${s.c}" stop-opacity=".28"/><stop offset="100%" stop-color="${s.c}" stop-opacity="0"/></linearGradient>`;
+    const runs = []; let cur = [];
+    s.v.forEach((v, i) => { if (v == null) { if (cur.length) { runs.push(cur); cur = []; } } else cur.push([x(i), y(v)]); });
+    if (cur.length) runs.push(cur);
+    for (const pts of runs) {
+      const p = curve(pts);
+      if (s.area && pts.length > 1) g += `<path d="${p}L${pts.at(-1)[0].toFixed(1)} ${y0}L${pts[0][0].toFixed(1)} ${y0}Z" fill="url(#cg-${id}-${si})"/>`;
+      g += `<path d="${p}" fill="none" stroke="${s.c}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"${s.dash ? ' stroke-dasharray="5 5"' : ''}/>`;
+    }
+  });
   for (const k of o.marks || []) {
     const px = x(k.i), py = y(k.v), end = px > W - 150, w = k.below;
-    g += `<circle cx="${px}" cy="${py}" r="5" fill="${k.c || 'var(--acc)'}" stroke="var(--panel)" stroke-width="2"/><text class="k" x="${px + (end ? -8 : px < L + 70 ? 4 : 0)}" y="${w ? Math.min(py + 22, H - B - 5) : Math.max(py - 11, 13)}" text-anchor="${end ? 'end' : px < L + 70 ? 'start' : 'middle'}" paint-order="stroke" stroke="var(--panel)" stroke-width="4">${esc(k.t)}</text>`;
+    g += `<circle cx="${px}" cy="${py}" r="5" fill="${k.c || 'var(--acc)'}" stroke="var(--panel)" stroke-width="2.2"/><text class="k" x="${px + (end ? -8 : px < L + 70 ? 4 : 0)}" y="${w ? Math.min(py + 22, H - B - 5) : Math.max(py - 11, 13)}" text-anchor="${end ? 'end' : px < L + 70 ? 'start' : 'middle'}" paint-order="stroke" stroke="var(--panel)" stroke-width="4">${esc(k.t)}</text>`;
   }
-  el.innerHTML = `<svg>${g}<line class="cx" y1="${T}" y2="${H - B}" stroke="var(--ink)" stroke-width="1" visibility="hidden"/></svg>`;
-  const cx = el.querySelector('.cx'), tip = $('tip');
+  el.innerHTML = `<svg>${defs ? `<defs>${defs}</defs>` : ''}${g}<line class="cx" y1="${T}" y2="${H - B}" stroke="var(--mut)" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/><g class="hd"></g></svg>`;
+  const cx = el.querySelector('.cx'), hd = el.querySelector('.hd'), tip = $('tip');
   const show = i => {
     i = Math.max(0, Math.min(n - 1, i)); el._i = i;
     cx.setAttribute('x1', x(i)); cx.setAttribute('x2', x(i)); cx.setAttribute('visibility', 'visible');
-    tip.textContent = ''; tip.append(cap(mn(o.xs[i])));
+    hd.innerHTML = o.series.map(s => s.v[i] == null ? '' : `<circle class="hdot" cx="${x(i)}" cy="${y(s.v[i])}" r="5.5" fill="${s.c}" stroke="var(--panel)" stroke-width="2.5"/>`).join('');
+    tip.textContent = ''; const sm = document.createElement('small'); sm.textContent = cap(mn(o.xs[i])); tip.append(sm);
     for (const s of o.series) if (s.v[i] != null) { const b = document.createElement('b'); b.textContent = zl(s.v[i]); tip.append(b, s.name); }
     tip.hidden = false; const r = el.getBoundingClientRect(), tw = tip.offsetWidth, px = r.left + x(i);
     tip.style.left = Math.max(8, px + 14 + tw > innerWidth - 8 ? px - tw - 14 : px + 14) + 'px'; tip.style.top = Math.max(8, r.top + 20) + 'px';
   };
-  const hide = () => { cx.setAttribute('visibility', 'hidden'); tip.hidden = true; };
+  const hide = () => { cx.setAttribute('visibility', 'hidden'); hd.innerHTML = ''; tip.hidden = true; };
   el.onpointermove = el.onpointerdown = e => show(Math.round((e.clientX - el.getBoundingClientRect().left - L) / (W - L - R) * (n - 1)));
   el.onpointerleave = el.onblur = hide;
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); show((el._i ?? 0) + d); } };
@@ -193,7 +213,8 @@ const PAR = { symulacja: 'plan', oki: 'emerytura' };
 const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = v => Object.keys(NAV).find(k => k === v || NAV[k][1].includes(v)) || 'start', shown = v => k => (k !== 'zapytaj' || !!FIN) && (k === v || !S.settings.hide.includes(k));
 const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
 Object.assign(ICO, { mail: 'M3 6h18v12H3zM3 7l9 7 9-7', zapytaj: 'M4 5h16v11H11l-5 4v-4H4zM8 10h.01M12 10h.01M16 10h.01', plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
-const SKINS = [["granat", "Granat", "#374870", "#ffb38a", "#2b3a5c"], ["sliwka", "Śliwka", "#534872", "#ffd76e", "#443a5e"], ["morski", "Morski", "#30616c", "#8ff0e0", "#25505a"], ["kawa", "Kawa z mlekiem", "#6a5a50", "#ffd9a8", "#5b4c43"], ["blekit", "Jasny błękit", "#d8e0eb", "#1f4fa8", "#c2cedd"], ["piasek", "Piaskowy", "#e5dccf", "#2f6148", "#d5cab9"], ["szary", "Szary", "#555c68", "#aef0ca", "#484e59"], ["slate", "Niebieskoszary", "#414958", "#a9c4ff", "#343b48"], ["sage", "Szarozielony", "#43524c", "#a8e6c1", "#37443f"], ["noc", "Ciemny", "#1a1b1e", "#9db8ff", "#111214"]], LIGHT = ['blekit', 'piasek'], skinOf = () => SKINS.some(q => q[0] === S.settings.skin) ? S.settings.skin : 'blekit';
+const DARK = matchMedia('(prefers-color-scheme: dark)'); DARK.addEventListener('change', () => ready && render());
+const SKINS = [["auto", "Automatyczny", "linear-gradient(135deg,#ffffff 50%,#131824 50%)", "#2563eb", "#f2f5f9"], ["jasny", "Jasny", "#ffffff", "#2563eb", "#f2f5f9"], ["noc", "Ciemny", "#131824", "#6ea8ff", "#0b0e15"], ["granat", "Granat", "#16223b", "#ffb38a", "#0e1628"], ["morski", "Morski", "#132f38", "#67e8f9", "#0c2027"], ["sage", "Szmaragd", "#172923", "#6ee7b7", "#0f1c18"], ["sliwka", "Śliwka", "#221b36", "#ffd76e", "#161124"], ["blekit", "Chłodny błękit", "#f8faff", "#1d4ed8", "#e4ebf5"], ["piasek", "Ciepły piasek", "#fcfaf6", "#1f6147", "#efe9df"], ["slate", "Grafit", "#1c222f", "#93bbfd", "#131720"], ["kawa", "Kawa", "#27201c", "#f6c992", "#1b1613"], ["szary", "Stalowy", "#22262e", "#7dd3fc", "#181b20"]], LIGHT = ['jasny', 'blekit', 'piasek'], skinMode = () => SKINS.some(q => q[0] === S.settings.skin) ? S.settings.skin : 'auto', skinOf = () => { const m = skinMode(); return m === 'auto' ? (DARK.matches ? 'noc' : 'jasny') : m; };
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
 function subnav(v) {
   const g = navOf(v), L = g === 'wiecej' ? [] : NAV[g][1].filter(k => !PAR[k]).filter(shown(PAR[v] || v)); if (L.length < 2) return '';
@@ -274,17 +295,17 @@ const V = {
     const W = WIDE.matches, quick = `<div class="quick">${act('tx', `<i>${ico('plus')}</i>Wydatek`, { 'aria-label': 'Dodaj wydatek' })}${rcBtns(`<i>${ico('cam')}</i>`)}${bkBtn(`<i>${ico('up')}</i>`)}${act('go', `<i>${ico('pig')}</i>Skarbonki`, { 'data-v': 'skarbonki' })}</div>`;
     const P = {
       saldo: () => {
-        const q = leftNow(), mo = ml(today()).split(' ')[0], over = q.free < -.5, nx = c.byM[M.add(today(), 1)], w = weekNow();
+        const q = leftNow(), mo = ml(today()).split(' ')[0], over = q.free < -.5, nx = c.byM[M.add(today(), 1)], w = weekNow(), pct = q.p ? Math.round(q.s / q.p * 100) : 0;
         const fig1 = (l, v, t, a) => `<button type="button" ${a}><span>${l}</span><b class="nw">${v}</b><small>${t}</small></button>`;
-        const top = !q.p ? ['Wydane w ' + mo, q.s, 'Bez planu na ten miesiąc'] : over ? ['Ponad plan w ' + mo, -q.free, q.bills ? billSay(q) : `wydane ${zl(q.s)}, plan ${zl(q.p)}`] : ['Możesz jeszcze wydać w ' + mo, q.free, q.days > 1 ? `${q.days} ${plur(q.days, 'dzień', 'dni', 'dni')} do końca, po ok. ${zl(Math.floor(q.free / q.days))} dziennie` : 'ostatni dzień miesiąca'];
-        return `<section class="hero panel"><button type="button" class="hmain" data-a="go" data-v="wydatki"><span class="mut">${top[0]}</span><span class="big nw${over && q.p ? ' bad' : ''}">${zl(top[1])}</span><span class="mut">${top[2]}</span></button>
-          ${q.p ? `<div class="wbar"><i role="img" aria-label="Wydane ${Math.round(q.s / q.p * 100)}% planu" style="--w:${Math.min(100, q.s / q.p * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><span>Wydane <b class="nw">${zl(q.s)}</b></span><span class="mut nw">plan ${zl(q.p)}</span></div>${q.bills && !over ? `<p class="mut">Odłożone na rachunki: <b class="nw">${zl(q.bills)}</b></p>` : ''}</div>` : ''}</section>
+        const top = !q.p ? ['Wydane w ' + mo, q.s, 'Bez planu na ten miesiąc'] : over ? ['Ponad plan w ' + mo, -q.free, q.bills ? billSay(q) : `wydane ${zl(q.s)}, plan ${zl(q.p)}`] : ['Możesz jeszcze wydać w ' + mo, q.free, q.days > 1 ? `ok. ${zl(Math.floor(q.free / q.days))} dziennie · ${q.days} ${plur(q.days, 'dzień', 'dni', 'dni')} do końca` : 'ostatni dzień miesiąca'];
+        return `<section class="hero panel"><button type="button" class="hmain" data-a="go" data-v="wydatki"><span class="mut">${top[0]}</span><span class="big nw${over && q.p ? ' bad' : ''}">${zl(top[1])}</span><span class="hpill${over && q.p ? ' bad' : ''}">${top[2]}</span></button>
+          ${q.p ? `<div class="wbar"><i role="img" aria-label="Wydane ${pct}% planu" style="--w:${Math.min(100, q.s / q.p * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><span>Wydane <b class="nw">${zl(q.s)}</b> <span class="mut">(${pct}%)</span></span><span class="mut nw">plan ${zl(q.p)}</span></div>${q.bills && !over ? `<p class="mut">Odłożone na rachunki: <b class="nw">${zl(q.bills)}</b></p>` : ''}</div>` : ''}</section>
           ${W ? '' : quick}<section class="hfig${junkM(today()) >= 1 && nx ? ' hf4' : ''}">${fig1(S.jars.length ? 'Wolne pieniądze, bez skarbonek' : 'Wolne pieniądze', zl(c.nowEnd), c.pend > .5 ? `<span class="nw">w tym ${n0(c.pend)}</span> jeszcze nie wpłynęło` : 'na kontach', 'data-a="go" data-v="majatek"')}${fig1('Ten tydzień', zl(w[0]), `zeszły: <span class="nw">${zl(w[1])}</span>`, 'data-a="go" data-v="wydatki"')}${nx ? fig1(`W ${ml(nx.m).split(' ')[0]} w planie`, `<span class="nw ${nx.net < 0 ? 'bad' : ''}">${sg(nx.net)} zł</span>`, 'po wszystkich opłatach', `data-a="month" data-v="${nx.m}"`) : ''}${junkM(today()) >= 1 ? fig1(`Zbędne w ${mo}`, zl(junkM(today())), junkAv(today()) ? `zwykle <span class="nw">${zl(junkAv(today()))}</span>` : 'śmieciowe jedzenie, alkohol, opłaty', 'data-a="jkgo"') : ''}</section>`;
       },
       miesiac: () => W ? lastPanel() : nextPanel() + lastPanel(),
       skarb: () => S.jars.length ? `<section class="panel"><div class="head"><h2>Skarbonki</h2>${act('go', 'Wszystkie', { 'data-v': 'skarbonki' })}</div><div class="bars">${S.jars.map(j => { const b = jarBal(j); return bar(esc(j.name), n0(b) + (+j.goal ? ' z ' + n0(j.goal) : ''), +j.goal ? b / j.goal * 100 : b > 0 ? 100 : 0, b < 0 ? 'var(--bad)' : `var(--${jc(j)})`, `data-a="jar" data-v="${esc(j.id)}"`); }).join('')}</div></section>` : '',
       liczby: () => `<section class="figs">${tiles().filter(k => TILES[k]).map(k => { const [v, s, b] = TILES[k][1](c); return fig(TILES[k][0].replace('wybranego roku', 'roku'), v, esc(s), b); }).join('')}</section>`,
-      dalej: () => `<div class="two"><section class="panel"><h2>Najbliższe miesiące</h2><table><thead><tr><th>Miesiąc</th><th>Zostaje</th><th>Saldo</th></tr></thead><tbody>${c.rows.slice(M.diff(c.start, m1.m)).slice(0, 6).map(r => `<tr data-a="month" data-v="${r.m}"><td>${act('month', cap(mn(r.m)), { 'data-v': r.m }, 'ln')}</td><td class="${r.net < 0 ? 'bad' : ''}">${sg(r.net)}</td><td><b>${n0(r.bal)}</b></td></tr>`).join('')}</tbody></table></section><section class="panel"><div class="head"><h2>Cele</h2>${act('add', 'Dodaj cel', { 'data-v': 'goal' })}</div>${S.goals.length ? `<div class="list">${S.goals.map(g => { const hit = c.now >= g.amt ? c.start : c.rows.find(r => r.bal >= g.amt)?.m; return `<div class="li"><div class="acc3 row" style="display:grid">${txt(`goals.#${g.id}.name`)}${inp(`goals.#${g.id}.amt`, { l: 'Kwota celu' })}${X(`goals.#${g.id}`, 'cel')}</div><div class="bars">${bar(c.now >= g.amt ? 'Masz już tyle' : hit ? 'W planie: ' + mn(hit) : 'Poza zasięgiem planu', g.amt > 0 ? Math.min(100, Math.round(c.now / g.amt * 100)) + '%' : '', g.amt > 0 ? c.now / g.amt * 100 : 0, 'var(--acc)')}</div></div>`; }).join('')}</div>` : '<p class="mut">Np. auto za 60 000. Zobaczysz, w którym miesiącu saldo do tego dojdzie.</p>'}</section></div>`
+      dalej: () => `<section class="panel"><div class="head"><h2>Prognoza salda</h2>${seg('range', RANGES, ui.range || '60')}</div>${chart('start', { label: 'Prognoza salda w czasie', xs, series: [{ name: 'plan', v: plan, c: 'var(--acc)', area: true }, ...(real.some(v => v != null) ? [{ name: 'faktyczne', v: real, c: 'var(--c2)', dots: true }] : [])], marks, click: m => c.byM[m] && open({ t: 'month', m }) })}</section><div class="two"><section class="panel"><h2>Najbliższe miesiące</h2><table><thead><tr><th>Miesiąc</th><th>Zostaje</th><th>Saldo</th></tr></thead><tbody>${c.rows.slice(M.diff(c.start, m1.m)).slice(0, 6).map(r => `<tr data-a="month" data-v="${r.m}"><td>${act('month', cap(mn(r.m)), { 'data-v': r.m }, 'ln')}</td><td class="${r.net < 0 ? 'bad' : ''}">${sg(r.net)}</td><td><b>${n0(r.bal)}</b></td></tr>`).join('')}</tbody></table></section><section class="panel"><div class="head"><h2>Cele</h2>${act('add', 'Dodaj cel', { 'data-v': 'goal' })}</div>${S.goals.length ? `<div class="list">${S.goals.map(g => { const hit = c.now >= g.amt ? c.start : c.rows.find(r => r.bal >= g.amt)?.m; return `<div class="li"><div class="acc3 row" style="display:grid">${txt(`goals.#${g.id}.name`)}${inp(`goals.#${g.id}.amt`, { l: 'Kwota celu' })}${X(`goals.#${g.id}`, 'cel')}</div><div class="bars">${bar(c.now >= g.amt ? 'Masz już tyle' : hit ? 'W planie: ' + mn(hit) : 'Poza zasięgiem planu', g.amt > 0 ? Math.min(100, Math.round(c.now / g.amt * 100)) + '%' : '', g.amt > 0 ? c.now / g.amt * 100 : 0, 'var(--acc)')}</div></div>`; }).join('')}</div>` : '<p class="mut">Np. auto za 60 000. Zobaczysz, w którym miesiącu saldo do tego dojdzie.</p>'}</section></div>`
     };
     return `${late ? `<div class="note"><span><b>${cap(mn(c.start))} już minął.</b> Wpisz stan kont i przejdź do kolejnego miesiąca.</span>${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>` : ''}
     ${neg ? `<div class="note warn"><span><b>W ${ml(neg.m)} zabraknie ${zl(-neg.bal)}.</b></span>${act('month', 'Pokaż miesiąc', { 'data-v': neg.m })}</div>` : low ? `<div class="note warn"><span><b>W ${ml(low.m)} saldo spada poniżej poduszki</b> (${zl(low.bal)} przy progu ${zl(cu)}).</span>${act('month', 'Pokaż miesiąc', { 'data-v': low.m })}</div>` : ''}
@@ -476,7 +497,7 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
     const T = { wyglad: 'Wygląd', start: 'Start', plan: 'Plan', wydatki: 'Wydatki i paragony', przyp: 'Przypomnienia', dane: 'Dane' }, on = T[ui.st] ? ui.st : 'wyglad', vs = Object.entries(VIEWS).filter(q => q[0] !== 'wiecej');
     const order = (all, cur, a, name) => `<div class="list">${cur.filter(k => all[k]).map((k, i) => `<div class="li" style="grid-template-columns:44px minmax(0,1fr) 44px"><input type="checkbox" checked data-a="${a}" data-v="${k}" id="${a}-${k}" aria-label="${name(k)}"><span>${name(k)}</span>${act(a + 'up', '↑', { 'data-v': k, 'aria-label': 'Wyżej', disabled: !i }, 'gh ic')}</div>`).join('')}${Object.keys(all).filter(k => !cur.includes(k)).map(k => `<div class="li" style="grid-template-columns:44px minmax(0,1fr)"><input type="checkbox" data-a="${a}" data-v="${k}" id="${a}-${k}" aria-label="${name(k)}"><span class="mut">${name(k)}</span></div>`).join('')}</div>`;
     const B = {
-      wyglad: () => `<section class="panel"><div class="form">${F('Nazwa aplikacji', txt(p + 'name'))}${F('Otwieraj na', sel(p + 'home', vs, 'Widok startowy'))}</div><h3>Motyw</h3><div class="chips skins">${SKINS.map(([k, n, a, b]) => `<button type="button" data-a="skin" data-v="${k}" aria-pressed="${skinOf() === k}"><i style="background:${a};--c:${b}"></i>${n}</button>`).join('')}</div><div class="row">${F('Własny kolor akcentu', `<input type="color" id="acc" data-b="settings.accent" data-t="text" value="${esc(s.accent || (SKINS.find(q => q[0] === skinOf()) )[3])}" aria-label="Kolor akcentu">`)}${s.accent ? act('accent0', 'Wróć do koloru motywu', {}, 'gh') : ''}</div></section>
+      wyglad: () => `<section class="panel"><div class="form">${F('Nazwa aplikacji', txt(p + 'name'))}${F('Otwieraj na', sel(p + 'home', vs, 'Widok startowy'))}</div><h3>Motyw</h3><div class="chips skins">${SKINS.map(([k, n, a, b]) => `<button type="button" data-a="skin" data-v="${k}" aria-pressed="${skinMode() === k}"><i style="background:${a};--c:${b}"></i>${n}</button>`).join('')}</div><div class="row">${F('Własny kolor akcentu', `<input type="color" id="acc" data-b="settings.accent" data-t="text" value="${esc(s.accent || (SKINS.find(q => q[0] === skinOf()) )[3])}" aria-label="Kolor akcentu">`)}${s.accent ? act('accent0', 'Wróć do koloru motywu', {}, 'gh') : ''}</div></section>
         <section class="panel"><h2>Czytelność</h2><div class="form">${F('Wielkość tekstu', sel(p + 'fs', [['m', 'mniejszy'], ['', 'normalny'], ['d', 'większy']], 'Wielkość tekstu'))}${F('Odstępy', sel(p + 'den', [['', 'normalne'], ['z', 'ciasne']], 'Odstępy'))}</div></section>
         <section class="panel"><h2>Widoczne zakładki</h2><p class="sm mut">Ukryta zakładka znika z menu, dane zostają.</p><div class="chips">${vs.filter(q => q[0] !== 'ustawienia' && !NAV[q[0]]).map(([k, n]) => act('vhide', n, { 'data-v': k, 'aria-pressed': String(!s.hide.includes(k)) })).join('')}</div></section>`,
       start: () => `<div class="two"><section class="panel"><h2>Sekcje na Starcie</h2>${order(PANELS, panels(), 'panel', k => PANELS[k])}</section><section class="panel"><h2>Liczby</h2>${order(TILES, t, 'tile', k => TILES[k][0])}${F('Wybrany rok', inp(p + 'tileYear', { v: +s.tileYear || 2030, l: 'Wybrany rok' }))}</section></div>`,
@@ -529,7 +550,17 @@ const BRAND = { zabka: 0, kaufland: 1, biedronka: 2, lidl: 3, auchan: 6, carrefo
 const shKey = n => '@' + R.norm(Bank.shop(n || '')), shn = n => n && S.settings.nz?.[shKey(n)] || (/^(transakcja [\d ]+[.,]\d\d |https?:|(blik - )?p[łl]atno[śs][ćc] (w internecie|blik))/i.test(n || '') ? plc(n)?.n || Bank.shop(n) : plc(n)?.n || n);
 // sklep z bazy polskich sieci; przelew do osoby nie jest sklepem
 const plc = n => n && !person(n) ? Slownik.place(Bank.shop(n)) : null;
-const mono = x => { const n = (shn(x.shop) || x.note || catName(x.cat)).trim(), h = [...Bank.fold(n)].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7); return `<i class="mono" style="--c:${TONES[BRAND[Bank.fold(n)] ?? ((h ^ h >>> 9) >>> 0) % TONES.length]}" aria-hidden="true">${esc([...n][0]?.toUpperCase() || '?')}</i>`; };
+const MICO = { gastro: ['#ffb87a', 'M4 11h16v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM9 7V4M12 7V3M15 7V4'], transport: ['#7dd3fc', 'M5 16l2-6h10l2 6v4h-2v-2H7v2H5zM7.5 15.5h.6M15.9 15.5h.6'], paliwo: ['#fb923c', 'M6 4h8v16H6zM14 9h2l2 2v6a1.5 1.5 0 0 1-3 0v-4h-1M8 7h4v3H8z'], wyjazdy: ['#93c5fd', 'M3 16l18-5-4-3-6 2-4-4-2 1 3 4-5 2zM4 20h16'], 'siłownia': ['#86efac', 'M3 10v4M6 8v8M18 8v8M21 10v4M6 12h12'], fryzjer: ['#f9a8d4', 'M6 6a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 13a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM8 9.5L19 18M8 14.5L19 6'], bill: ['#94a3b8', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'] };
+const mono = x => {
+  const n = (shn(x.shop) || x.note || catName(x.cat)).trim(), fd = Bank.fold(n);
+  if (BRAND[fd] == null) {
+    const mk = x.chk?.startsWith('pay:') ? 'bill' : x.shop && isEat(x.shop) ? 'gastro' : x.shop ? mshopK(x.shop) : '';
+    const ic = MICO[mk] || (mk && KI[mk]);
+    if (ic) return `<i class="mono" style="--c:${ic[0]}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ic[1]}"/></svg></i>`;
+  }
+  const h = [...fd].reduce((a, c) => a * 31 + c.charCodeAt(0) >>> 0, 7);
+  return `<i class="mono" style="--c:${TONES[BRAND[fd] ?? ((h ^ h >>> 9) >>> 0) % TONES.length]}" aria-hidden="true">${esc([...n][0]?.toUpperCase() || '?')}</i>`;
+};
 // komputer: lista po lewej, szczegóły i stan budżetu stale po prawej
 const WIDE = matchMedia('(min-width:1000px)'), TAB = matchMedia('(min-width:1240px)'); for (const q of [WIDE, TAB]) q.addEventListener('change', () => ready && render());
 // miesiąc między strzałkami, ten sam pasek we Wpisach i w Podsumowaniu
@@ -565,9 +596,14 @@ const byDay = (L, days, q, tab) => days.map(d => { const D1 = L.filter(z => z[0]
 // na komputerze wpis jest wierszem tabeli: sklep, kategoria, co było najdroższe, kwota
 const what = (L, n = 3) => { const T = [...new Set(L.filter(l => !/^kaucja/i.test(l.n) && !BAG.test(pinfo(l.n).t)).sort((a, b) => b.a - a.a).map(l => pinfo(l.n).t || l.n))]; return T.slice(0, n).join(', ') + (T.length > n ? ` +${T.length - n}` : ''); };
 function txRow(x, m, day, q, tab) { const f = q && x.it?.filter(l => lHit(l, q));
-  if (tab) return `<button type="button" class="li tab" ${txGo(x, m)}>${mono(x)}<span>${esc(shn(x.shop) || x.note || catName(x.cat))}</span><span class="mut">${esc(x.cats || (x.shop || x.note ? catName(x.cat) : ''))}</span><span class="mut">${esc([junkTag(x), f?.length ? f.slice(0, 3).map(l => `${lNice(l).n} ${nf2.format(l.a)}`).join(', ') : x.it ? what(x.it) : '', x.shop ? x.note : '', x.full ? `Twoja część z ${nf2.format(x.full)}` : '', fxT(x.fx), x.zw ? `zwrot ${nf2.format(x.zw)}` : '', x.zf ? `zamrożone ${nf2.format(x.zf)}` : ''].filter(Boolean).join(', '))}</span><b class="nw">${nf2.format(x.amt)} zł</b></button>`;
+  const badges = [x.zw ? `<span class="txb good">zwrot ${esc(nf2.format(x.zw))}</span>` : '', x.zf ? `<span class="txb warn">zamrożone ${esc(nf2.format(x.zf))}</span>` : '', x.full ? `<span class="txb">Twoja część z ${esc(nf2.format(x.full))}</span>` : '', x.pr || x.it?.some(l => l.pr) ? '<span class="txb">prezent</span>' : ''].filter(Boolean).join('');
+  if (tab) {
+    const det = esc([junkTag(x), f?.length ? f.slice(0, 3).map(l => `${lNice(l).n} ${nf2.format(l.a)}`).join(', ') : x.it ? what(x.it) : '', x.shop ? x.note : '', fxT(x.fx)].filter(Boolean).join(' · '));
+    return `<button type="button" class="li tab" ${txGo(x, m)}>${mono(x)}<span>${esc(shn(x.shop) || x.note || catName(x.cat))}</span><span class="mut">${esc(x.cats || (x.shop || x.note ? catName(x.cat) : ''))}</span><span class="mut">${badges}${det}</span><b class="nw">${nf2.format(x.amt)} zł</b></button>`;
+  }
   const w = x.it ? what(x.it, 2) || `${x.it.length} ${plur(x.it.length, 'produkt', 'produkty', 'produktów')}` : '';
-  return `<button type="button" class="li" ${txGo(x, m)}>${mono(x)}<span>${esc(shn(x.shop) || x.note || catName(x.cat))}<small>${esc([day ? `${+x.d.slice(8)} ${MS[+x.d.slice(5, 7) - 1]}` : '', x.cats || ((x.shop || x.note) && !(w && x.cat === rcDef()) ? catName(x.cat) : ''), junkTag(x), x.shop ? x.note : '', f?.length ? f.slice(0, 2).map(l => `${lNice(l).n} ${nf2.format(l.a)}`).join(', ') : w, x.full ? `Twoja część z ${nf2.format(x.full)}` : '', fxT(x.fx), x.zw ? `zwrot ${nf2.format(x.zw)}` : '', x.zf ? `zamrożone ${nf2.format(x.zf)}` : '', x.pr || x.it?.some(l => l.pr) ? 'prezent' : ''].filter(Boolean).join(', '))}</small></span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
+  const sub = esc([day ? `${+x.d.slice(8)} ${MS[+x.d.slice(5, 7) - 1]}` : '', x.cats || ((x.shop || x.note) && !(w && x.cat === rcDef()) ? catName(x.cat) : ''), junkTag(x), x.shop ? x.note : '', f?.length ? f.slice(0, 2).map(l => `${lNice(l).n} ${nf2.format(l.a)}`).join(', ') : w, fxT(x.fx)].filter(Boolean).join(' · '));
+  return `<button type="button" class="li" ${txGo(x, m)}>${mono(x)}<span>${esc(shn(x.shop) || x.note || catName(x.cat))}${badges || sub ? `<small>${badges}${sub}</small>` : ''}</span><b class="nw">${nf2.format(x.amt)} zł</b></button>`; }
 function lastPanel() {
   const L = joinTx([today(), M.add(today(), -1)].flatMap(m => txs(m).map(x => [x, m]))).sort((a, b) => a[0].d < b[0].d ? 1 : -1).slice(0, WIDE.matches ? 8 : 5);
   return `<section class="feedl"><div class="head"><h2>Ostatnie wydatki</h2>${act('go', 'Wszystkie', { 'data-v': 'wydatki' }, 'gh')}</div>${L.length ? `<div class="txs"><div class="card list">${L.map(([x, m]) => txRow(x, m, 1, '', 0)).join('')}</div></div>` : '<p class="mut">Jeszcze nic nie zapisane.</p>'}</section>`;
@@ -654,9 +690,9 @@ function spendPanel(m) {
   const say = ({ i, p, s }) => s > p + .5 ? `<span class="bad">${n0(s - p)} ponad plan</span>` : `zostało ${n0(p - s)}${left > 1 && daily(i) && !i.x.link && !i.x.kd && p - s >= left ? `, po ${n0(Math.floor((p - s) / left))} dziennie` : ''}`;
   const use = rows.filter(q => q.s || daily(q.i)), rest = rows.length - use.length, shown = ui.spAll || !use.length ? rows : use, pick = k => `data-a="wcat" data-v="${esc(k)}" aria-pressed="${ui.wc === k && !ui.wk}"`;
   const sub = q => subBars(m, q.i.id);
-  const open = WIDE.matches || ui.wo, fz = sum(txs(m), x => x.zf || 0);
+  const open = WIDE.matches || ui.wo, fz = sum(txs(m), x => x.zf || 0), pct = tp ? Math.round(ts / tp * 100) : 0;
   return `<section class="panel wsum${open ? '' : ' cut'}"><div><p class="mut">Wydane</p><p class="wbig nw">${zl(ts + jr)}</p></div>${zRow1(fz)}
-    ${tp ? `<div class="wbar"><i role="img" aria-label="${Math.round(ts / tp * 100)}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(-ln.free)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(ln.free)}`}</b><span class="mut nw">plan ${zl(tp)}</span></div>${ln.bills ? `<small class="mut">${over ? billSay(ln) : `po odłożeniu ${zl(ln.bills)} na rachunki`}</small>` : ''}${planSay(m)}</div>` : ''}
+    ${tp ? `<div class="wbar"><i role="img" aria-label="${pct}% planu" style="--w:${Math.min(100, ts / tp * 100).toFixed(1)}%;--c:${over ? 'var(--bad)' : 'var(--acc)'}"></i><div class="row sp"><b class="${over ? 'bad' : ''}">${over ? `${zl(-ln.free)} ponad plan` : `${m < now ? 'Nie wydane' : 'Zostało'} ${zl(ln.free)}`}</b><span class="mut nw">${pct}% z ${zl(tp)}</span></div>${ln.bills ? `<small class="mut">${over ? billSay(ln) : `po odłożeniu ${zl(ln.bills)} na rachunki`}</small>` : ''}${planSay(m)}</div>` : ''}
     ${!open ? '' : shown.length || off || jr ? `<div class="bars">${shown.map(q => bar(`<b>${esc(q.i.name)}</b><small>${q.p ? say(q) : noPlan(q.i, m)}</small>`, `<b>${n0(q.s)}</b>${q.p ? ` <span class="mut">z ${n0(q.p)}</span>` : ''}`, q.p ? q.s / q.p * 100 : 100, !q.p ? 'var(--c3)' : q.s > q.p + .5 ? 'var(--bad)' : daily(q.i) && q.s >= q.p * (+S.settings.warnAt || 90) / 100 ? 'var(--c4)' : q.i.type === 'ret' ? 'var(--c3)' : 'var(--c1)', pick(q.i.id)) + sub(q)).join('')}${off ? bar('<b>Poza planem</b>', `<b>${n0(off)}</b>`, 100, 'var(--c4)', pick('')) : ''}${Object.entries(JG).sort((a, b) => b[1].a - a[1].a).map(([id, q]) => { const j = S.jars.find(z => z.id === id), b = jarBal(j); return bar(`<b>${esc(j.name)}</b><small>ze skarbonki, ${b < 0 ? `<span class="bad">brakuje ${n0(-b)}</span>` : `zostało ${n0(b)}`}</small>`, `<b>${n0(q.a)}</b>`, 100, 'var(--c2)', pick(q.c)); }).join('')}</div>` : '<p class="mut">Brak wydatków w planie na ten miesiąc.</p>'}
     ${open && kindMonths(m) ? `<div>${act('kmopen', 'Porównaj miesiące', {}, 'gh')}</div>` : ''}${WIDE.matches ? '' : `<div class="row sp wft">${act('wopen', ui.wo ? 'Zwiń ▴' : 'Na co poszło ▾', { 'aria-expanded': String(!!ui.wo) }, 'gh')}${chkBtn()}</div>`}${open && rest && use.length ? `<div>${act('spall', ui.spAll ? 'Pokaż mniej' : `Pokaż jeszcze ${rest} bez wydatków`, {}, 'gh')}</div>` : ''}</section>`;
 }
@@ -1088,8 +1124,8 @@ function pStat(p) {
 // mały wykres ceny, miesiąc po miesiącu
 function pLine({ pts, unit }) {
   if (pts.length < 3) return ''; const v = pts.map(q => q[1]), lo = Math.min(...v), hi = Math.max(...v); if (hi - lo < .02) return ''; const t0 = +pts[0][0].slice(0, 4) * 12 + +pts[0][0].slice(5), x = m => +m.slice(0, 4) * 12 + +m.slice(5) - t0, w = x(pts.at(-1)[0]) || 1;
-  const P = pts.map(([m, a]) => [x(m) / w * 100, 92 - (a - lo) / (hi - lo) * 84]), path = P.map(q => q.map(z => z.toFixed(1)).join(' ')).join('L'), my = m => `${MS[M.mon(m) - 1]} ${m.slice(0, 4)}`;
-  return `<h3>Cena za ${unit} w czasie</h3><div class="pln" role="img" aria-label="Cena za ${unit}: od ${nf2.format(lo)} do ${nf2.format(hi)} zł"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="ar" d="M${P[0][0]} 100L${path}L100 100z"/><path d="M${path}"/></svg><span class="hi">${nf2.format(hi)}</span><span class="lo">${nf2.format(lo)}</span></div><div class="row sp sm mut"><span>${my(pts[0][0])}</span><span>${my(pts.at(-1)[0])}: ${nf2.format(v.at(-1))} zł</span></div>`;
+  const P = pts.map(([m, a]) => [x(m) / w * 100, 92 - (a - lo) / (hi - lo) * 84]), path = curve(P), my = m => `${MS[M.mon(m) - 1]} ${m.slice(0, 4)}`;
+  return `<h3>Cena za ${unit} w czasie</h3><div class="pln" role="img" aria-label="Cena za ${unit}: od ${nf2.format(lo)} do ${nf2.format(hi)} zł"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="plg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--acc)" stop-opacity=".26"/><stop offset="100%" stop-color="var(--acc)" stop-opacity="0"/></linearGradient></defs><path class="ar" style="fill:url(#plg);opacity:1" d="${path}L100 100L${P[0][0].toFixed(1)} 100Z"/><path d="${path}"/></svg><span class="hi">${nf2.format(hi)}</span><span class="lo">${nf2.format(lo)}</span></div><div class="row sp sm mut"><span>${my(pts[0][0])}</span><span>${my(pts.at(-1)[0])}: ${nf2.format(v.at(-1))} zł</span></div>`;
 }
 const ZV = {
   paragony() {
@@ -1730,7 +1766,8 @@ const RV = 1, ruleSync = () => {
 };
 // po poprawkach w słowniku rodzaje z zakupów internetowych liczę raz od nowa; kategorie i kwoty zostają
 const KV = 1, kindUp = () => { if (!S?.settings?.start || ui.dlg || S.settings.kv === KV) return 0; let n = 0; const L = new Set(); quiet(s => { for (const m in s.tx) for (const x of s.tx[m]) if (isWeb(x) || isMail(x)) for (const l of x.it || []) { const k = l.a > 0 && !l.rest && !ownOf(l.n, x.shop) && Slownik.net(l.n); if (k && k !== l.k) { l.k = k; L.add(x.id + l.n); } } s.settings.kv = KV; }); n = L.size; return n; };
-const tidyUp = () => { kontTidy(); lateTop(); zwFix(); bankIntFix(); kindUp(); ruleSync(); fxStart(); minusFix(); jarFix(); jarCatFix(); orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
+const UIV = 1, uiFix = () => { if (!S?.settings?.start || ui.dlg || S.settings.uiv === UIV) return 0; quiet(s => { if (!s.settings.skin || s.settings.skin === 'blekit') s.settings.skin = 'auto'; s.settings.uiv = UIV; }); return 1; };
+const tidyUp = () => { uiFix(); kontTidy(); lateTop(); zwFix(); bankIntFix(); kindUp(); ruleSync(); fxStart(); minusFix(); jarFix(); jarCatFix(); orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
@@ -2597,8 +2634,8 @@ const MU = {}, muteSet = () => {
 };
 function render() {
   if (!ready) return; rcStash(); muteSet();
-  document.body.dataset.skin = skinOf(); const lt = LIGHT.includes(skinOf()); document.documentElement.style.colorScheme = lt ? 'light' : 'dark'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', SKINS.find(q => q[0] === skinOf())[4]); document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
-  const ac = S.settings.accent; document.body.style.cssText = /^#[0-9a-f]{6}$/i.test(ac) ? `--acc:${ac};--on:${lt ? '#ffffff' : '#10201d'}` : '';
+  const sk = skinOf(), lt = LIGHT.includes(sk); document.body.dataset.skin = sk; document.documentElement.style.colorScheme = lt ? 'light' : 'dark'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', SKINS.find(q => q[0] === sk)[4])); document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
+  const ac = S.settings.accent, acOk = /^#[0-9a-f]{6}$/i.test(ac) && (parseInt(ac.slice(1, 3), 16) * .3 + parseInt(ac.slice(3, 5), 16) * .59 + parseInt(ac.slice(5), 16) * .11 < 130 === lt); document.body.style.cssText = acOk ? `--acc:${ac};--on:${lt ? '#ffffff' : '#081226'}` : '';
   document.body.classList.toggle('hid', hidden);
   document.body.classList.toggle('help', help);
   const v = view(), g = navOf(v), link = (k, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${ico(k)}<span>${VIEWS[k]}</span></a>`;

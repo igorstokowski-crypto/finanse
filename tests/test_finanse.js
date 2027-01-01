@@ -308,3 +308,15 @@ test('app.js: kluczowe zabezpieczenia synchronizacji, XSS i logiki są na miejsc
   assert.ok(app.includes("esc(oz.name)"), 'D.spl powinno escapować nazwę kategorii');
   assert.ok(app.includes('esc(fxT(g.fx))') && app.includes('esc(fxSay(cur.fx))'), 'ZV.paragony powinno escapować walutę');
 });
+
+test('Nowe UI fintech: domyślny automatyczny motyw dzień/noc, palety i wygładzone wykresy', () => {
+  const def = Engine.normalize(null);
+  assert.equal(def.settings.skin, 'auto', 'Domyślny motyw powinien być automatyczny (dzień/noc)');
+  const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  assert.ok(app.includes('["auto", "Automatyczny"') && app.includes('["jasny", "Jasny"') && app.includes('["noc", "Ciemny"'), 'Brak motywów auto/jasny/noc w SKINS');
+  assert.ok(app.includes("matchMedia('(prefers-color-scheme: dark)')"), 'Brak nasłuchiwania systemowego trybu ciemnego');
+  assert.ok(app.includes('function curve(pts)') && app.includes('linearGradient id="cg-'), 'Wykresy powinny używać wygładzonej krzywej i gradientów');
+  const css = fs.readFileSync(path.join(ROOT, 'src/style.css'), 'utf8');
+  assert.ok(css.includes('body[data-skin=jasny]') && css.includes('body[data-skin=noc]') && css.includes('prefers-color-scheme:dark'), 'Brak reguł dzień/noc w style.css');
+  assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'Niezamknięty nawias klamrowy w style.css');
+});
