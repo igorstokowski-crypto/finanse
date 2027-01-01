@@ -157,7 +157,7 @@ const Bank = (() => {
     if (t.out && (dra || /^zus\b|zaklad ubezpieczen spol|\bzus skladk/.test(w))) return done('firm', 'ZUS', { t: 'zus', per });
     if (!t.out && who && /\bfv|faktur|\bf\/|\/20\d\d/i.test(txt)) {
       const num = (txt.match(/\/TXT\/(.*)$/)?.[1] || txt.match(/Numer faktury: ?([^;]+)/i)?.[1] || txt).trim(), m = [...num.matchAll(/(0?[1-9]|1[0-2])[\/.-](20\d\d)/g)].at(-1), own = kv || +(txt.match(/\/VAT\/([\d.,]+)/)?.[1] || '').replace(',', '.') || null;
-      return done('firm', firmName(who), { t: 'inv', per: m ? `${m[2]}-${m[1].padStart(2, '0')}` : t.d.slice(0, 7), no: num.slice(0, 40), vat: own ?? r2(t.a - t.a / 1.23), split: own != null });
+      return done('firm', firmName(who), { t: 'inv', per: m ? `${m[2]}-${m[1].padStart(2, '0')}` : t.d.slice(0, 7), ...(m ? {} : { pg: 1 }), no: num.slice(0, 40), vat: own ?? r2(t.a - t.a / 1.23), split: own != null });
     }
     if (!t.out && who) return done('in', firmName(who), { note: scrub(txt).slice(0, 60) });
     if (t.out && !who && /oplat|prowizj|kody autoryzac/.test(fold(txt + ' ' + (t.k || '')))) return done('out', 'Opłaty bankowe');
@@ -321,7 +321,7 @@ const Bank = (() => {
       if (!x.out && x.who && /^05/.test(x.code)) {
         const long = x.g('20', '21', '22'), num = (long.match(/\/TXT\/(.*)$/)?.[1] || x.s['22'] || x.s['24'] || '').trim(), q = [...(num || long).matchAll(/(0?[1-9]|1[0-2])[\/.-](20\d\d)/g)].at(-1);
         const own = /^\d+\.\d\d$/.test((x.s['20'] || '').trim()) && x.s['22'] ? +x.s['20'] : /\/VAT\//.test(long) ? +(long.match(/\/VAT\/([\d.,]+)/)?.[1] || '').replace(',', '.') || null : null;
-        if (/\bfv|faktur|\bf\/|\/20\d\d/i.test(long) && num) return done('firm', firmName(x.who), { t: 'inv', per: q ? `${q[2]}-${q[1].padStart(2, '0')}` : x.d.slice(0, 7), no: num.slice(0, 40), vat: own ?? r2(x.amt - x.amt / 1.23), split: own != null });
+        if (/\bfv|faktur|\bf\/|\/20\d\d/i.test(long) && num) return done('firm', firmName(x.who), { t: 'inv', per: q ? `${q[2]}-${q[1].padStart(2, '0')}` : x.d.slice(0, 7), ...(q ? {} : { pg: 1 }), no: num.slice(0, 40), vat: own ?? r2(x.amt - x.amt / 1.23), split: own != null });
         return done('in', firmName(x.who), { note: scrub(txt).slice(0, 60) });
       }
       if (x.code === '8090' || /^pi\d{4,}\//.test(txt)) return x.out ? done('out', 'Opłaty bankowe') : done('in', 'Premia z banku');

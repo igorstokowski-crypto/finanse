@@ -610,7 +610,7 @@ nav.sub>[aria-current]{
 }
 @media(max-width:600px){
   nav.sub{display:flex;width:100%;justify-content:stretch}
-  nav.sub>*{flex:1 1 0;justify-content:center;padding:0 8px;font-size:calc(13.5px*var(--fs,1))}
+  nav.sub>*{flex:1 1 auto;justify-content:center;padding:0 7px;font-size:calc(13.5px*var(--fs,1))}
 }
 
 @media(max-width:899px){
@@ -704,6 +704,7 @@ body:is([data-skin=jasny],[data-skin=blekit],[data-skin=piasek]) button:not(.pri
   color:var(--ink);
 }
 .note.warn button{background:var(--bad);color:#fff}
+.note.warn button.sec{background:var(--raise);color:var(--ink)}
 
 /* Paski budżetu, kategorii i skarbonek */
 .wbar i{

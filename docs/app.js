@@ -427,12 +427,12 @@ ${chkLine()}${alerts()}${W ? (() => { const L = panels(), side = `${L.includes('
       <div class="segb" aria-hidden="true">${P.filter(q => q[1] > 0).map(([, v, col]) => `<i style="--w:${(v / tot * 100).toFixed(2)};--c:${col}"></i>`).join('')}</div><div class="segl">${P.map(([n, v, col]) => `<div><i style="--c:${col}"></i><span>${n}</span><b class="nw">${zl(v)}</b></div>`).join('')}</div>${c.pend > .5 ? `<p class="mut">Na kontach poza skarbonkami masz teraz <b class="nw">${zl(c.nowEnd - c.pend)}</b>. Reszta wolnych pieniędzy, <span class="nw">${zl(c.pend)}</span>, jeszcze nie wpłynęła${payName() ? `: ${esc(payName())}${c.recv > .5 ? ' i do odebrania' : ''}` : ''}.</p>` : ''}</section>`;
     const row = (p, a, i, sub, amt, more, cls) => ed ? `<div class="li ${cls}">${txt(p + '.name')}${amt}${more}${UP(p, i)}${X(p, a.name)}</div>` : `<div class="li acv">${mono({ shop: a.name })}<span>${esc(a.name)}${sub ? `<small class="mut">${sub}</small>` : ''}</span>${amt}</div>`;
     const accs = `<section class="panel"><div class="head"><h2>Konta</h2>${act('add', 'Dodaj konto', { 'data-v': 'account' }, 'gh')}</div>${ed ? '<p class="mut">Przełącznik: czy konto liczy się do wolnych pieniędzy. W kwotę możesz wpisać działanie, np. 72000+500.</p>' : ''}
-      <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : Engine.payAcc(a) ? 'jeszcze nie wpłynęło' + (payDays(calc().payM) ? ': ' + esc(payDays(calc().payM)) : '') : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
+      <div class="list">${S.accounts.map((a, i) => { const p = `accounts.#${a.id}`; return row(p, a, i, [a.link ? 'z listy do odebrania' : Engine.payAcc(a) ? (q => !(+a.amt > .5) ? 'wszystko już wpłynęło' : !q && payIn().some(x => x.a === a) ? 'wpłynęło, czeka na rozliczenie' : 'jeszcze nie wpłynęło' + (q ? ': ' + esc(q) : ''))(payDays(Engine.payMonth(a, c.start))) : '', a.until ? 'lokata do ' + dg(a.until) + ' ' + a.until.slice(0, 4) : '', a.now ? '' : 'nie liczę do wolnych'].filter(Boolean).join(', '), a.link ? `<span class="r nw" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(p + '.amt', { l: 'Kwota ' + a.name }), sw(p + '.now', 'Licz do wolnych pieniędzy'), 'acc'); }).join('')}</div></section>`;
     const rets = `<section class="panel"><div class="head"><h2>Emerytalne</h2>${act('add', 'Dodaj', { 'data-v': 'ret' }, 'gh')}</div><div class="list">${S.retirement.accounts.map((a, i) => { const p = `retirement.accounts.#${a.id}`; return row(p, a, i, '', inp(p + '.amt', { l: 'Kwota ' + a.name }), '', 'acc3'); }).join('')}</div></section>`;
     const lok = depPanel();
     const zRow = () => { const z = zSumUp(receipts()), M1 = zMan(), W1 = z.W.filter(g => !zRec(g.k)); return `<div class="ib"><span><b>Zwroty: ${zl(sum(M1, r => +r.amt || 0))}</b><small>${M1.length} ${plur(M1.length, 'wpis', 'wpisy', 'wpisów')}${W1.length ? `, z zakupów jeszcze ${W1.length} na ${zl(sum(W1, g => g.z.w))} poza majątkiem` : ''}</small></span>${act('dlg', 'Pokaż', { 'data-v': 'zwr' })}</div>`; };
     const recs = `<section class="panel recs"><div class="head"><h2>Do odebrania</h2><b class="nw">${zl(c.recv)}</b></div>${zRow()}${kinds.filter(k => k !== 'Zwroty').map(k => `<div><div class="row sp"><h3>${esc(k)}</h3>${act('add', 'Dodaj', { 'data-v': 'rec', 'data-g': k }, 'gh')}</div><div class="list">${S.receivables.filter(r => r.kind === k).map(r => { const p = `receivables.#${r.id}`; return `<div class="li rec">${txt(p + '.name')}${inp(p + '.amt', { l: 'Kwota ' + r.name })}${act('dlg', 'Na konto', { 'data-v': 'back', 'data-i': r.id })}${X(p, r.name)}</div>`; }).join('') || '<p class="mut">Nic tu nie czeka.</p>'}</div></div>`).join('')}</section>`;
-    return `<div class="wyd mjt mj${ed ? ' ed' : ''}"><div class="w2">${hero}<div class="row wact">${act('mjed', ed ? 'Gotowe' : 'Edytuj listę', { 'aria-pressed': String(!!ed) })}${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>${accs}${WIDE.matches ? `<div class="two">${rets}${lok}</div>` : rets}</div><div class="w1">${recs}${WIDE.matches ? '' : lok}</div></div>`;
+    return `<div class="wyd mjt mj${ed ? ' ed' : ''}"><div class="w2">${hero}<div class="row wact">${act('mjed', ed ? 'Gotowe' : 'Edytuj listę', { 'aria-pressed': String(!!ed) })}${act('dlg', 'Zamknij miesiąc', { 'data-v': 'close' })}</div>${payNotes()}${accs}${WIDE.matches ? `<div class="two">${rets}${lok}</div>` : rets}</div><div class="w1">${recs}${WIDE.matches ? '' : lok}</div></div>`;
   },
 
   kredyt(c) {
@@ -775,8 +775,8 @@ const TAXN = { zus: 'ZUS', pit: 'Podatek', vat: 'VAT' };
 function firmBook() {
   if (!S.firm.ops.some(o => o.t === 'inv')) return `<section class="panel"><h2>Faktury i podatki z wyciągu</h2><p class="mut">Wczytaj wyciąg z konta firmowego (plik ZIP albo MT940). Pokażę opłacone faktury i ile odłożyć na VAT, podatek i ZUS.</p><div class="row">${bkBtn()}</div></section>`;
   const b = bookNow(), L = b.months.slice().reverse(), sh = ui.bookAll ? L : L.slice(0, 3), say = x => ({ paid: 'zapłacone', none: 'poza wyciągiem', miss: `nie widzę wpłaty, termin był ${dg(x.d)}`, late: `termin minął ${dg(x.d)}, sprawdź`, open: `do ${dg(x.d)}` })[x.st], est = S.firm.ops.some(o => o.est);
-  return `<section class="panel"><div class="head"><h2>${b.left ? `Odłóż ${zl(b.left)}` : 'Podatki zapłacone'}</h2>${bkBtn()}</div><p class="sm mut">Liczę tylko z faktur, które już wpłynęły. VAT bez odliczenia zakupów, więc zapłacisz najwyżej tyle.</p>
-    ${sh.map(q => `<h3>${esc(mn(q.m))}</h3>${q.inv.map(o => `<div class="bk"><span>${esc(o.nm)}<small>${o.no ? esc(o.no) + ', ' : ''}wpłynęło ${dg(o.d)}</small></span><b class="nw">${nf2.format(o.amt)}</b><small class="mut nw">netto ${nf2.format(R.r2(o.amt - o.vat))}</small></div>`).join('')}
+  return `<section class="panel"><div class="head"><h2>${b.left ? `Odłóż ${zl(b.left)}` : 'Podatki zapłacone'}</h2>${bkBtn()}</div><p class="sm mut">Liczę tylko z faktur, które już wpłynęły. VAT bez odliczenia zakupów, więc zapłacisz najwyżej tyle. Dotknij faktury, żeby zmienić jej miesiąc.</p>
+    ${sh.map(q => `<h3>${esc(mn(q.m))}</h3>${q.inv.map(o => `<div class="bk"><button type="button" data-a="dlg" data-v="fv" data-i="${esc(o.id)}">${esc(o.nm)}<small>${o.no ? esc(o.no) + ', ' : ''}wpłynęło ${dg(o.d)}</small></button><b class="nw">${nf2.format(o.amt)}</b><small class="mut nw">netto ${nf2.format(R.r2(o.amt - o.vat))}</small></div>`).join('')}
       <div class="tax">${q.it.filter(x => x.st !== 'none').map(x => `<div><span>${TAXN[x.t]}, <span class="${/miss|late/.test(x.st) ? 'bad' : 'mut'}">${say(x)}</span></span><b class="nw">${x.st === 'paid' && !x.man ? '' : 'ok. '}${nf2.format(x.amt)}</b>${x.st !== 'paid' || x.man ? act('taxpaid', x.man ? 'Cofnij' : 'Zapłacone', { 'data-v': x.t, 'data-m': x.d.slice(0, 7), 'aria-label': `${x.man ? 'Cofnij odhaczenie' : 'Zapłacone'}: ${TAXN[x.t]} za ${mn(q.m)}` }, x.man ? 'gh' : '') : ''}</div>`).join('')}</div>`).join('')}
     ${L.length > 3 ? `<div>${act('bookall', ui.bookAll ? 'Pokaż mniej' : `Pokaż wszystkie miesiące (${L.length})`, {}, 'gh')}</div>` : ''}
     ${S.firm.form === 'ryczalt' ? `<h3>Stawka ryczałtu</h3><div class="form">${b.who.map(n => F(esc(n) + (b.src[n] === 'fit' ? ' (z zapłaconych podatków)' : ''), `<select data-prate="${esc(n)}" id="pr-${esc(Bank.fold(n).replace(/ /g, '-'))}" data-v="${b.rate[n]}" aria-label="Stawka ryczałtu: ${esc(n)}">${Firm.RY.map(v => opt(v, nfi.format(v) + '%', b.rate[n])).join('')}</select>`)).join('')}</div>` : ''}
@@ -890,9 +890,49 @@ function fixedAll() {
 }
 const PERN = { 1: 'co miesiąc', 2: 'co 2 miesiące', 3: 'co kwartał', 6: 'co pół roku', 12: 'co rok' };
 const missing = m => Insights.gaps(S.banks, m, iso()).map(g => `${g.b}: brak wyciągu ${g.all ? 'za ' + mn(m) : g.solid && g.from !== g.to ? `od ${dg(g.from)} do ${dg(g.to)}` : g.from === g.to ? 'za ' + dg(g.from) : 'za część miesiąca'}`);
+// ---------- pieniądze za przepracowany miesiąc: co już przyszło, a co się spóźnia ----------
+// S.firm.got: umowa:miesiąc -> rozliczone wpłaty ('man', gdy odhaczone ręcznie)
+const payGot = (k, m) => S.firm.got?.[k.id + ':' + m], payRev = (k, m) => calc().firm.get(m).by[S.contracts.indexOf(k)] || 0, payOps = (k, m) => Firm.regular(S.firm, S.contracts, k, m);
+// część kwoty netto, która zostaje Ci po ZUS, podatku i kosztach za ten miesiąc
+const payNet = (k, m, v = payRev(k, m)) => { const q = calc().firm.get(m); return q.rev > 0 ? Math.max(0, q.net * v / q.rev) : 0; };
+const payAccs = () => S.accounts.filter(a => Engine.payAcc(a) && +a.amt > .5).map(a => [a, Engine.payMonth(a, S.settings.start)]);
+// wpłaty, które przyszły po końcu miesiąca, a konto „Wypłata…” dalej na nie czeka
+function payIn() {
+  const done = new Set(Object.values(S.firm.got || {}).flat());
+  return payAccs().flatMap(([a, m]) => S.contracts.map(k => ({ a, k, m, L: (payGot(k, m) || []).includes('man') ? [] : payOps(k, m).filter(o => o.d > lastOf(m) && !done.has(o.id)) })).filter(q => q.L.length));
+}
+// termin minął, a faktury za ten miesiąc nie ma w wyciągach; po 45 dniach przestaję przypominać
+const payLate = () => [1, 2, 3, 4, 5].flatMap(i => { const m = M.add(today(), -i); return S.contracts.filter(k => Firm.payDay(k, m) && payRev(k, m) > 0 && !payGot(k, m) && !payOps(k, m).length).map(k => { const p = Firm.payDay(k, m); return { k, m, d: Firm.due(p.slice(0, 7), +p.slice(8)) }; }); }).filter(q => q.d < iso() && dd(q.d, iso()) <= 45);
+// co się stanie po rozliczeniu: ile dopisać do konta i ile zostanie na „Wypłata…”
+function paidPlan(id, m) {
+  const k = S.contracts.find(q => q.id === id), a = payAccs().find(q => q[1] === m)?.[0]; if (!k || !a) return null;
+  const L = payIn().find(q => q.k === k && q.m === m)?.L || [], all = L.length ? payNet(k, m, sum(L, o => o.amt - o.vat)) : payNet(k, m), last = !S.contracts.some(q => q !== k && payRev(q, m) > 0 && !payGot(q, m) && !payOps(q, m).some(o => o.d <= lastOf(m)));
+  const def = last && Math.abs(a.amt - all) <= 15 ? +a.amt : Math.floor(all), t = String(ui.paid ?? ''), v = t.trim() ? Math.max(0, num(t) || 0) : def;
+  return { k, a, L, last, def, v, rest: last ? 0 : Math.max(0, R.r2(a.amt - v)) };
+}
+// wszystko rozliczone, a na „Wypłata…” coś zostało: dwa urządzenia rozliczyły różne wpłaty bez internetu
+const payRest = () => payAccs().filter(([a, m]) => { const L = S.contracts.filter(k => payRev(k, m) > 0); return L.length && L.every(k => payGot(k, m)); });
+const monN = m => mn(m).split(' ')[0].toLowerCase();
+function payNotes() {
+  const cov = firmCover().map(p => p[1]).sort().at(-1) || '';
+  return payRest().map(([a, m]) => `<div class="note"><span><b>Zapłaty za ${monN(m)} są już rozliczone, a „${esc(a.name)}” ma jeszcze ${zl(a.amt)}.</b> Wyzeruj je i sprawdź saldo konta, na które przyszły pieniądze.</span>${act('payzero', 'Wyzeruj', { 'data-i': a.id, 'data-m': m })}</div>`).join('') + payIn().map(q => `<div class="note"><span><b>${esc(q.k.name)}: wpłynęła zapłata za ${monN(q.m)}.</b> Zdejmij ją z „${esc(q.a.name)}”.</span>${act('dlg', 'Rozlicz', { 'data-v': 'paid', 'data-i': q.k.id, 'data-m': q.m })}</div>`).join('')
+    + payLate().map(q => `<div class="note warn"><span><b>${esc(q.k.name)}: termin zapłaty za ${monN(q.m)} minął ${dg(q.d)}.</b> Nie widzę przelewu${cov && cov < q.d ? `, ale wyciąg firmowy mam tylko do ${dg(cov)}` : ''}.</span><span class="row">${bkBtn()}${act('payman', 'Już zapłacone', { 'data-v': q.k.id, 'data-m': q.m }, 'sec')}</span></div>`).join('');
+}
+// ---------- miesiąc w kilku zdaniach ----------
+// bez wpływów z firmy porównanie z przychodem nic by nie mówiło
+const noFirm = m => S.incm[m] == null && income(m)[1] === 'z wyciągów' && !Firm.earned(S.firm, m) && calc().firm?.cash?.(m) > 0 && (S.firm.start || S.contracts.map(k => k.from).filter(Boolean).sort()[0] || '').slice(0, 7) < m;
+function monShort(m) {
+  const pm = M.add(m, -1), t = txs(m), p = txs(pm), out = sum(t, x => x.amt), po = sum(p, x => x.amt), [inn, src] = income(m), r = planRow(m), real = inn > 0 && !/^w planie/.test(src) && !noFirm(m);
+  const jar = planOld(m) ? 0 : jarIn(r), ret = sum(calc().items.filter(i => i.type === 'ret'), i => spent(m, i.id) || (planOld(m) ? 0 : r.v[i.id] || 0)), G = {}, k = x => item(x.cat) ? x.cat : ''; for (const x of t) G[k(x)] = (G[k(x)] || 0) + x.amt; for (const x of p) G[k(x)] = (G[k(x)] || 0) - x.amt;
+  const ch = p.length ? Object.entries(G).filter(q => Math.abs(q[1]) >= 20).sort((a, b) => b[1] - a[1]) : [], up = ch[0]?.[1] > 0 ? ch[0] : null, dn = ch.at(-1)?.[1] < 0 ? ch.at(-1) : null, one = (q, s) => `${esc(catName(q[0]))} (${s}${n0(Math.abs(q[1]))} zł)`;
+  return [real ? `Wpłynęło <b class="nw">${zl(inn)}</b>.` : noFirm(m) ? 'Nie wiem, ile wpłynęło: brakuje przelewów z firmy.' : '',
+    `Wydatki: <b class="nw">${zl(out)}</b>${p.length && Math.abs(out - po) >= 1 ? `, o ${zl(Math.abs(out - po))} ${out > po ? 'więcej' : 'mniej'} niż w ${ml(pm).split(' ')[0]}` : ''}.`,
+    jar + ret > .5 ? `Odłożone: <b class="nw">${zl(jar + ret)}</b>${[jar > .5 && `skarbonki ${zl(jar)}`, ret > .5 && `emerytura ${zl(ret)}`].filter(Boolean).length > 1 ? ` (skarbonki ${n0(jar)}, emerytura ${n0(ret)})` : jar > .5 ? ' w skarbonkach' : ' na emeryturę'}.` : '',
+    up || dn ? [up && `Najbardziej wzrosło: ${one(up, '+')}`, dn && `najbardziej spadło: ${one(dn, '−')}`].filter(Boolean).join(', ').replace(/^n/, 'N') + '.' : ''].filter(Boolean);
+}
 function alerts() {
-  const L = [bqWarn()].filter(Boolean), pm = M.add(today(), -1), up = fixedAll().auto.filter(q => q.up > .01 && !q.gone && dd(q.last, iso()) <= 35);
-  if (new Date().getDate() <= 7 && txs(pm).length) L.push(`<div class="note"><span><b>${cap(MN[M.mon(pm) - 1])} za Tobą.</b> Wydane ${zl(sum(txs(pm), x => x.amt))}.</span>${act('sumgo', 'Zobacz podsumowanie', { 'data-v': pm })}</div>`);
+  const L = [bqWarn(), payNotes()].filter(Boolean), pm = M.add(today(), -1), up = fixedAll().auto.filter(q => q.up > .01 && !q.gone && dd(q.last, iso()) <= 35);
+  if (new Date().getDate() <= 7 && txs(pm).length) L.push(`<div class="note"><span><b>${cap(MN[M.mon(pm) - 1])} za Tobą.</b> ${monShort(pm).slice(0, 3).join(' ')}</span>${act('sumgo', 'Zobacz podsumowanie', { 'data-v': pm })}</div>`);
   for (const q of up.slice(0, 2)) L.push(`<div class="note"><span><b>Droższa opłata: ${esc(q.name)}.</b> Było ${nf2.format(q.was)}, jest ${nf2.format(q.amt)} zł.</span>${act('sumgo', 'Stałe opłaty', { 'data-v': '' })}</div>`);
   return L.join('');
 }
@@ -901,13 +941,12 @@ const SUM = {
     const now = today(), keys = Object.keys(S.tx).filter(m => S.tx[m].length).sort(), lo = [keys[0] || now, now].sort()[0], m = ui.wm && ui.wm >= lo && ui.wm <= now ? ui.wm : now, pm = M.add(m, -1), cur = m === now, lim = cur ? new Date().getDate() : 31;
     const t = txs(m), p = txs(pm).filter(x => +x.d.slice(8) <= lim), out = sum(t, x => x.amt), po = sum(p, x => x.amt), [inn, src] = income(m), r = planRef(m), plan = r.out + r.ret - jarIn(r), bud = out - sum(t.filter(jarTx), x => x.amt);
     const by = L => { const o = {}; for (const x of L) { const k = item(x.cat) ? x.cat : ''; o[k] = (o[k] || 0) + x.amt; } return o; }, A = by(t), B = by(p), ch = p.length ? [...new Set([...Object.keys(A), ...Object.keys(B)])].map(k => [k, (A[k] || 0) - (B[k] || 0)]).filter(q => Math.abs(q[1]) >= 5).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 7) : [], mx = Math.max(1, ...ch.map(q => Math.abs(q[1])));
-    // bez wpływów z firmy porównanie z przychodem nic by nie mówiło
-    const noF = S.incm[m] == null && src === 'z wyciągów' && !Firm.earned(S.firm, m) && c.firm?.cash?.(m) > 0 && (S.firm.start || S.contracts.map(k => k.from).filter(Boolean).sort()[0] || '').slice(0, 7) < m, lf = cur ? leftNow().free : plan - bud;
+    const noF = noFirm(m), lf = cur ? leftNow().free : plan - bud;
     const over = Object.keys(A).filter(k => k && !isJar(k) && !jarCat(k, m) && A[k] > (r.v[k] || 0) + .5).map(k => [k, A[k], r.v[k] || 0]).sort((a, b) => b[1] - b[2] - a[1] + a[2]), big = Object.values(t.reduce((o, x) => { const k = x.rid || x.id; (o[k] ||= { n: txName(x), d: x.d, a: 0 }).a += x.amt; return o; }, {})).sort((a, b) => b.a - a.a).slice(0, 5);
     const ms6 = Array.from({ length: 6 }, (_, i) => M.add(m, i - 5)).filter(q => txs(q).length), top = Math.max(1, ...ms6.map(q => sum(txs(q), x => x.amt))), miss = [...missing(m), ...(p.length ? missing(pm) : [])], cmp = cur ? `do ${lim} ${GEN[M.mon(pm) - 1]}` : `w ${ml(pm)}`;
     return `${monthNav(m, lo, now)}${tabs}
     ${!t.length ? `<section class="panel"><p class="mut">Nie ma jeszcze wydatków z tego miesiąca.</p><div class="row">${rcBtns()}${bkBtn()}</div></section>` : ''}
-    <section class="figs">${inn ? fig('Weszło', zl(inn), noF ? 'brakuje wpływów z firmy' : src) : ''}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${!inn || noF ? '' : fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > out ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(lf < 0 ? 'Ponad plan' : cur ? 'Możesz jeszcze wydać' : 'Do planu brakuje', zl(Math.abs(lf)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : '') + (cur && leftNow().bills ? `, ${lf < 0 ? 'razem z' : 'po odłożeniu'} ${n0(leftNow().bills)} na rachunki` : ''), lf < 0)}</section>
+    ${!cur && t.length ? `<section class="panel msum"><h2>${cap(mn(m).split(' ')[0])} w skrócie</h2><ul class="pl">${monShort(m).map(q => `<li>${q}</li>`).join('')}</ul></section>` : ''}<section class="figs">${inn ? fig('Weszło', zl(inn), noF ? 'brakuje wpływów z firmy' : src) : ''}${fig('Wydane', zl(out), p.length ? `${sg(out - po)} zł, bo ${cmp} było ${n0(po)}` : 'brak miesiąca do porównania')}${!inn || noF ? '' : fig(cur ? 'Zostaje na teraz' : 'Zostało', zl(inn - out), inn > out ? Math.round((inn - out) / inn * 100) + '% przychodu' : '', inn - out < 0)}${fig(lf < 0 ? 'Ponad plan' : cur ? 'Możesz jeszcze wydać' : 'Do planu brakuje', zl(Math.abs(lf)), 'plan ' + n0(plan) + (bud < out ? ', bez skarbonek' : '') + (cur && leftNow().bills ? `, ${lf < 0 ? 'razem z' : 'po odłożeniu'} ${n0(leftNow().bills)} na rachunki` : ''), lf < 0)}</section>
     ${junkPanel(m)}${kindMonths(m)}
     ${miss.length ? `<div class="note"><span><b>Dane mogą być niepełne.</b> ${miss.map(esc).join('. ')}.</span></div>` : ''}
     <div class="two"><div class="rows">${over.length ? `<section class="panel"><h2>Ponad plan</h2><div class="bars">${over.map(([k, a, b]) => bar(`${esc(catName(k))}: <span class="nw">${n0(a)} z ${n0(b)}</span>`, `<span class="bad">+${n0(a - b)}</span>`, 100, 'var(--bad)')).join('')}</div></section>` : ''}
@@ -2251,18 +2290,18 @@ const avgH = k => { const L = Firm.past(S.firm, k).filter(x => x.h).slice(-3); r
 function fvHint(k) {
   const L = Firm.past(S.firm, k); if (!L.length || k.mode === 'mies') return '';
   const g = k.mode === 'godz' && !(Firm.rate(k, L.at(-1).m) > 0) ? Firm.guess(L.map(x => x.net)) : null, u = k.mode === 'godz' ? 'h' : 'dni', a = avgH(k);
-  return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u})` : x.x ? ' (poza stawką, nie liczę do średniej)' : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
+  return `<div class="note"><span>Faktury netto: ${L.slice(-4).map(x => `${mn(x.m)} <b>${nf2.format(x.net)}</b>${x.h ? ` (${nfi.format(x.h)} ${u}${x.one ? `, osobno jednorazowa ${n0(x.one)}` : ''})` : x.x ? ' (poza stawką, nie liczę do średniej)' : ''}`).join(', ')}.${g ? ` Pasuje do nich stawka <b>${nfi.format(g)} zł za godzinę</b>.` : ''}</span></div><div class="row">${g ? act('setrate', `Ustaw ${nfi.format(g)} zł`, { 'data-v': k.id, 'data-r': g }) : ''}${a && a !== +k.hours ? act('sethours', `Zwykle ${a} ${u}, średnia z faktur`, { 'data-v': k.id, 'data-h': a }) : ''}</div>`;
 }
 // kiedy przyjdą pieniądze za miesiąc m: tyle dni po jego końcu, ile wpisano w umowie
-const payDay = (k, m) => k.pd == null || k.pd === '' ? '' : addD(lastOf(m), Math.max(0, Math.min(120, Math.round(+k.pd) || 0)));
-const payDays = m => S.contracts.filter(k => payDay(k, m) && Firm.revenue(k, m) > 0).map(k => [payDay(k, m), k.name]).sort().map(([d, n]) => `${n} ok. ${dg(d)}`).join(', ');
+const payDay = Firm.payDay;
+const payDays = m => S.contracts.filter(k => payDay(k, m) && payRev(k, m) > 0 && !payGot(k, m) && !payOps(k, m).length).map(k => [payDay(k, m), k.name]).sort().map(([d, n]) => `${n} ok. ${dg(d)}`).join(', ');
 const rate0 = k => !(k.steps || []).some(q => +q.amt > 0), DEFN = /^Umowa \d+$/;
 // miesiące w wierszach, umowy w kolumnach: wpisana liczba to cały miesiąc, puste pole liczy się ze zwykłych godzin
 function hoursPanel() {
   const K = S.contracts.filter(k => k.mode !== 'mies'), now = today(); if (!K.length) return '';
-  const on = (k, m) => (!k.from || k.from <= m) && (!k.to || m <= k.to), first = K.map(k => k.from || now).sort()[0], pr = M.add(now, -1), a0 = +iso().slice(8) <= 10 && K.some(k => on(k, pr) && !Firm.past(S.firm, k).some(x => x.m === pr)) ? pr : now, a = ui.hb || first > a0 ? (first < now ? first : now) : a0, n = M.diff(a, now) + (ui.hn ? 12 : 1) + 1, fm = calc().firm, inv = new Map(K.map(k => [k.id, new Map(Firm.past(S.firm, k).map(x => [x.m, x]))])), un = k => k.mode === 'godz' ? 'h' : 'dni';
-  const cellH = (k, m) => { const w = k.hw?.[m], x = inv.get(k.id).get(m); if (!on(k, m)) return '<span class="mut c">–</span>'; if (x) return `<span class="c">${x.h ? nfi.format(x.h) + ' ' + un(k) : n0(x.net)}<small>z faktury</small></span>`;
-    return `<input class="n" inputmode="decimal" autocomplete="off" id="hw-${esc(k.id)}-${m}" data-hw="${esc(k.id)}" data-m="${m}" value="${w ? nfi.format(w.h) : ''}" placeholder="${nfi.format(Math.round(Firm.qty(k, m)))}" aria-label="${esc(k.name)}, ${mn(m)}: ${k.mode === 'godz' ? 'godziny' : 'dni'}">`; };
+  const on = (k, m) => (!k.from || k.from <= m) && (!k.to || m <= k.to), first = K.map(k => k.from || now).sort()[0], pr = M.add(now, -1), a0 = +iso().slice(8) <= 10 && K.some(k => on(k, pr) && !Firm.past(S.firm, k).some(x => x.m === pr && !x.x)) ? pr : now, a = ui.hb || first > a0 ? (first < now ? first : now) : a0, n = M.diff(a, now) + (ui.hn ? 12 : 1) + 1, fm = calc().firm, inv = new Map(K.map(k => [k.id, new Map(Firm.past(S.firm, k).map(x => [x.m, x]))])), un = k => k.mode === 'godz' ? 'h' : 'dni';
+  const cellH = (k, m) => { const w = k.hw?.[m], x = inv.get(k.id).get(m); if (!on(k, m)) return '<span class="mut c">–</span>'; if (x && (!x.x || k.mode === 'mies')) return `<span class="c">${x.h ? nfi.format(x.h) + ' ' + un(k) : n0(x.net)}<small>z faktury</small></span>`;
+    return `<input class="n" inputmode="decimal" autocomplete="off" id="hw-${esc(k.id)}-${m}" data-hw="${esc(k.id)}" data-m="${m}" value="${w ? nfi.format(w.h) : ''}" placeholder="${nfi.format(Math.round(Firm.qty(k, m)))}" aria-label="${esc(k.name)}, ${mn(m)}: ${k.mode === 'godz' ? 'godziny' : 'dni'}">`.replace(/placeholder="[^"]*"/, s => x ? `placeholder="+ ${n0(x.net)} zł"` : s); };
   const part = K.filter(k => k.hw?.[now] && k.hw[now].d < lastOf(now)), lo = K.some(k => +k.hmin) ? Firm.make({ ...S.firm, safe: true }, S.contracts).get(M.add(now, 1)).net : null, k0 = K.find(k => k.mode === 'godz' && Firm.rate(k, now) > 0 && on(k, M.add(now, 1))), gl = num(keep('goal') || ''), nd = k0 && gl > 0 ? Firm.need(S.firm, S.contracts, k0.id, M.add(now, 1), gl) : null, scan = ai && FIN ? K.filter(k => k.mode === 'godz' && on(k, now)) : [];
   return `<section class="panel hrs"><h2>Godziny</h2><p class="mut">Wpisz, ile wyszło w całym miesiącu. Szara liczba to szacunek, dopóki nic nie wpiszesz.</p>
     <div class="scroll"><div class="hg" style="--k:${K.length}"><span></span>${K.map(k => `<button type="button" class="hn" data-a="dlg" data-v="contract" data-i="${esc(k.id)}"><span>${esc(k.name)}</span><small${rate0(k) ? ' class="bad"' : ''}>${rate0(k) ? 'wpisz stawkę' : `${nfi.format(Firm.rate(k, now) || +k.steps.find(q => +q.amt)?.amt)} zł/${k.mode === 'godz' ? 'h' : 'dzień'}`}</small></button>`).join('')}<span class="r mut">Na rękę</span>
@@ -2279,10 +2318,16 @@ const ctxt = k => { const s = (k.steps || []).filter(q => !q.from || q.from <= t
 // ile miało zostać na koniec miesiąca: od stanu z zamknięcia poprzedniego, bo dzisiejsze salda mają już w sobie wydatki
 const planEnd = c => { const h = S.history[M.add(c.start, -1)]?.now, r = c.rows[0]; return h == null ? null : h + r.in - r.out - r.ret; };
 const usedSay = r => r.used > .5 ? `<p class="mut">Z tego planu ${zl(r.used)} wydałeś, zanim wpisałeś stan kont ${dg(S.settings.accD)}, więc saldo nie odejmuje tego drugi raz.</p>` : '';
-const payName = () => S.accounts.find(Engine.payAcc)?.name || '';
+const payName = () => payAccs().map(q => q[0].name).join(', ');
+// przy zamykaniu miesiąca: konto na pieniądze, które za ten miesiąc dopiero przyjdą
+function payNext(c) {
+  const m = c.start, P = S.accounts.filter(Engine.isPay); if (!P.length || !lkB2b() || P.some(a => +a.amt > .5 && Engine.payMonth(a, m) === m)) return null;
+  const def = Math.max(0, Math.floor(sum(S.contracts.filter(k => payRev(k, m) > 0 && !payGot(k, m) && !payOps(k, m).length), k => payNet(k, m)) / 10) * 10), t = String(ui.cpay ?? '');
+  return { name: 'Wypłata ' + mn(m).toLowerCase(), old: P.find(a => !(+a.amt > .5))?.id || '', def, v: t.trim() ? Math.max(0, num(t) || 0) : def };
+}
 function describe(x) {
   if (x.link === 'jar') return 'z zakładki Skarbonki';
-  if (x.link === 'b2b') { const m = calc().payM; return `z zakładki Firma${m ? `, podatki za ${mn(m).split(' ')[0].toLowerCase()} odjęte już w „${esc(payName())}”` : ''}`; }
+  if (x.link === 'b2b') { const m = calc().payM; return `z zakładki Firma${m ? ', na rękę po ZUS i podatku' : ''}`; }
   if (x.link === 'supl') return 'z zakładki Suplementy';
   const st = (x.steps || []).slice().sort((a, b) => a.from < b.from ? -1 : 1), now = today();
   const i = st.findLastIndex(q => !q.from || q.from <= now), cur = st[Math.max(0, i)], nx = st[Math.max(0, i) + 1], k = x.months?.length || 0;
@@ -2606,16 +2651,29 @@ const D = {
     const r = S.receivables.find(q => q.id === id); if (!r) return '';
     return `${dh((r.kind === 'Zwroty' ? 'Wróciło: ' : 'Na konto: ') + zl(r.amt))}<p class="mut">${esc(r.name)} – na które konto?</p><div class="list">${S.accounts.filter(a => !a.link).map(a => act('back', `<span>${esc(a.name)}</span><span class="r mut">${n0(a.amt)} → ${n0(a.amt + r.amt)}</span>`, { 'data-v': id, 'data-i': a.id, style: 'grid-template-columns:1fr auto;min-height:52px' }, 'li item')).join('')}</div>${r.kind === 'Zwroty' ? `<div>${act('backno', 'Już jest w saldzie', { 'data-v': id }, 'gh')}</div>` : ''}`;
   },
+  paid({ id, m }) {
+    const p = paidPlan(id, m); if (!p) return `${dh('Zapłata')}<p>Ta zapłata jest już rozliczona.</p><div class="row">${act('close', 'Gotowe', {}, 'pri')}</div>`;
+    return `${dh(`${esc(p.k.name)}: zapłata za ${monN(m)}`)}${p.L.length ? `<p>${p.L.map(o => `Wpłynęło ${nf2.format(o.amt)} zł, ${dg(o.d)}.`).join(' ')}</p>` : ''}
+    <div class="form">${F('Twoja część, po VAT, ZUS i podatku', `<input class="n" inputmode="decimal" autocomplete="off" id="paid-v" data-ui="paid" data-live="1" value="${esc(ui.paid ?? '')}" placeholder="${nfi.format(p.def)}" aria-label="Twoja część">`)}</div>
+    <p class="mut">${esc(p.a.name)}: ${zl(p.a.amt)} → ${zl(p.rest)}${p.last ? '. To ostatnia zapłata za ten miesiąc' : ''}.</p><h3>Na które konto dopisać ${zl(p.v)}?</h3>
+    <div class="list">${S.accounts.filter(a => !a.link && !Engine.isPay(a)).map(a => act('paidto', `<span>${esc(a.name)}</span><span class="r mut">${n0(a.amt)} → ${n0(a.amt + p.v)}</span>`, { 'data-i': a.id, style: 'grid-template-columns:1fr auto;min-height:52px' }, 'li item')).join('')}</div>
+    <div class="row">${act('paidto', 'Już jest w saldzie konta', {}, 'gh')}${act('paidto', 'Pomiń, nic nie zmieniaj', { 'data-v': 'skip' }, 'gh')}</div>`;
+  },
+  fv({ id }) {
+    const o = S.firm.ops.find(q => q.id === id); if (!o) return ''; const k = S.contracts.find(q => Firm.regular({ ops: [{ ...o, one: false }] }, S.contracts, q, o.per).length), one = k && Firm.isOne(k, o), d = o.d.slice(0, 7), L = [...new Set([0, -1, -2, -3, -4].map(n => M.add(d, n)).concat(o.per))].sort().reverse();
+    return `${dh(esc(o.nm))}<p>${o.no ? esc(o.no) + ', w' : 'W'}płynęło ${nf2.format(o.amt)} zł, ${dg(o.d)}.</p><h3>Za który miesiąc?</h3><div class="chips">${L.map(m => act('fvper', cap(mn(m)), { 'data-i': id, 'data-m': m, 'aria-pressed': String(m === o.per) })).join('')}</div>
+    ${k ? `<p class="mut">${one ? 'Liczę ją jako jednorazową: nie zastępuje godzin z tego miesiąca.' : 'Liczę ją jako zwykłą zapłatę za ten miesiąc.'}</p><div class="row">${act('fvone', one ? 'To zwykła faktura' : 'To jednorazowa faktura', { 'data-i': id, 'data-v': one ? '' : '1' }, 'gh')}${act('close', 'Gotowe', {}, 'pri')}</div>` : `<div class="row">${act('close', 'Gotowe', {}, 'pri')}</div>`}`;
+  },
   close(_, c) {
-    const r = c.rows[0], e = planEnd(c), d = c.nowEnd - e, w = closeEarly(c.start);
+    const nx = payNext(c), add = nx?.v || 0, r = c.rows[0], e = planEnd(c), d = c.nowEnd + add - e, w = closeEarly(c.start);
     return `${dh('Zamknij: ' + mn(c.start))}<p class="mut">Wpisz, ile masz na kontach na koniec miesiąca. Plan ruszy dalej od tej kwoty, a ten miesiąc trafi do historii na wykresie.</p>
-    <div>${S.accounts.map(a => `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="i-accounts.#${esc(a.id)}.amt">${esc(a.name)}</label>${a.link ? `<span class="r" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(`accounts.#${a.id}.amt`, { l: a.name })}</div>`).join('')}</div>${S.oki.accounts.length ? `<h3>OKI</h3><div>${S.oki.accounts.map(a => `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="i-oki.accounts.#${esc(a.id)}.amt">${esc(a.name)}</label>${inp(`oki.accounts.#${a.id}.amt`, { l: a.name })}</div>`).join('')}</div>` : ''}<h3>Emerytalne</h3><div>${S.retirement.accounts.map(a => `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="i-retirement.accounts.#${esc(a.id)}.amt">${esc(a.name)}</label>${inp(`retirement.accounts.#${a.id}.amt`, { l: a.name })}</div>`).join('')}</div>
-    <div class="figs">${fig('Obecnie', zl(c.nowEnd), S.jars.length ? 'z kont, bez skarbonek' : 'z kont')}${e == null ? '' : fig('Miało być', zl(e), 'według planu') + fig('Różnica', sg(d), '', d < 0)}${txs(c.start).length ? fig('Wydane', zl(sum(txs(c.start), x => x.amt)), 'w planie ' + zl(r.out + r.ret - jarIn(r))) : ''}</div>${w === 2 ? `<p class="bad">${cap(mn(c.start))} jeszcze się nie zaczął. Zamkniesz go, gdy minie.</p>` : `${w ? `<p class="bad">${cap(mn(c.start))} jeszcze trwa. Po zamknięciu plan ruszy od następnego miesiąca.</p>` : ''}${act('closeMonth', w && ui.clok ? 'Tak, zamknij przed końcem miesiąca' : 'Zamknij i przejdź do: ' + mn(M.add(c.start, 1)), {}, 'pri')}`}`;
+    ${payNotes()}<div>${S.accounts.filter(a => !nx || a.id !== nx.old).map(a => `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="i-accounts.#${esc(a.id)}.amt">${esc(a.name)}</label>${a.link ? `<span class="r" style="padding-right:12px">${n0(Engine.accAmt(S, a))}</span>` : inp(`accounts.#${a.id}.amt`, { l: a.name })}</div>`).join('')}${nx ? `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="cpay">${esc(nx.name)}</label><input class="n" inputmode="decimal" autocomplete="off" id="cpay" data-ui="cpay" data-live="1" value="${esc(ui.cpay ?? '')}" placeholder="${nfi.format(nx.def)}"></div>` : ''}</div>${nx ? `<p class="mut">„${esc(nx.name)}” to nowe konto na pieniądze, które za ten miesiąc dopiero przyjdą, już po ZUS i podatku. Wpisz 0, jeśli go nie chcesz.</p>` : ''}${S.oki.accounts.length ? `<h3>OKI</h3><div>${S.oki.accounts.map(a => `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="i-oki.accounts.#${esc(a.id)}.amt">${esc(a.name)}</label>${inp(`oki.accounts.#${a.id}.amt`, { l: a.name })}</div>`).join('')}</div>` : ''}<h3>Emerytalne</h3><div>${S.retirement.accounts.map(a => `<div class="mi" style="grid-template-columns:minmax(0,1fr) 140px"><label for="i-retirement.accounts.#${esc(a.id)}.amt">${esc(a.name)}</label>${inp(`retirement.accounts.#${a.id}.amt`, { l: a.name })}</div>`).join('')}</div>
+    <div class="figs">${fig('Obecnie', zl(c.nowEnd + add), S.jars.length ? 'z kont, bez skarbonek' : 'z kont')}${e == null ? '' : fig('Miało być', zl(e), 'według planu') + fig('Różnica', sg(d), '', d < 0)}${txs(c.start).length ? fig('Wydane', zl(sum(txs(c.start), x => x.amt)), 'w planie ' + zl(r.out + r.ret - jarIn(r))) : ''}</div>${w === 2 ? `<p class="bad">${cap(mn(c.start))} jeszcze się nie zaczął. Zamkniesz go, gdy minie.</p>` : `${w ? `<p class="bad">${cap(mn(c.start))} jeszcze trwa. Po zamknięciu plan ruszy od następnego miesiąca.</p>` : ''}${act('closeMonth', w && ui.clok ? 'Tak, zamknij przed końcem miesiąca' : 'Zamknij i przejdź do: ' + mn(M.add(c.start, 1)), {}, 'pri')}`}`;
   }
 };
 // 2: miesiąc jeszcze się nie zaczął, 1: trwa, 0: można zamykać (także w jego ostatnim dniu)
 const closeEarly = m => m > today() ? 2 : m === today() && iso() < lastOf(m) ? 1 : 0;
-function open(d) { if (ui.dlg?.t !== d.t) ui.clok = 0, ui.kdel = ''; ui.sprb = d.t !== 'spr' && (ui.dlg?.t === 'spr' || !!ui.dlg && ui.sprb); const same = ui.dlg?.t === d.t; ui.dlg = d; render(); if (!same) $('dlg').scrollTop = 0; }
+function open(d) { if (ui.dlg?.t !== d.t) ui.clok = 0, ui.kdel = '', ui.cpay = null; if (d.t === 'paid') ui.paid = null; ui.sprb = d.t !== 'spr' && (ui.dlg?.t === 'spr' || !!ui.dlg && ui.sprb); const same = ui.dlg?.t === d.t; ui.dlg = d; render(); if (!same) $('dlg').scrollTop = 0; }
 
 // ---------- rysowanie: poprawiamy istniejące elementy, żeby nie gubić kursora ani kliknięć ----------
 function morph(a, b) {
@@ -2770,6 +2828,18 @@ const A = {
   hrs0: () => { ui.hrs = null; render(); },
   hrread: () => hrRead({ text: keep('hrs').trim().slice(0, 6000) }),
   hrsave: () => { const { id, m } = ui.dlg, L = ui.hrs, h = R.r2(sum(L, x => x.h)); ui.dlg = null; ui.hrs = null; drop('hrs'); edit(s => { const k = s.contracts.find(q => q.id === id); (k.hw ||= {})[m] = { h, d: m < today() ? lastOf(m) : L.at(-1).d > iso() ? L.at(-1).d : iso() }; }, `Zapisane: ${nfi.format(h)} h.`); },
+  payman: d => { if (payAccs().some(q => q[1] === d.m)) return open({ t: 'paid', id: d.v, m: d.m }); edit(s => { (s.firm.got ||= {})[d.v + ':' + d.m] = ['man']; }, 'Zapisane.'); },
+  paidto: d => {
+    const { id, m } = ui.dlg || {}, p = paidPlan(id, m); ui.dlg = null; if (!p) return render(); ui.paid = null;
+    edit(s => {
+      (s.firm.got ||= {})[id + ':' + m] = p.L.length ? [...(payGot(p.k, m) || []), ...p.L.map(o => o.id)] : ['man']; if (d.v === 'skip') return;
+      const a = d.i && s.accounts.find(q => q.id === d.i), w = s.accounts.find(q => q.id === p.a.id); if (a) a.amt = R.r2((+a.amt || 0) + p.v);
+      w.amt = p.rest; if (!(w.amt > .5)) { w.amt = 0; w.pz = m; }
+    }, d.v === 'skip' ? 'Pominięte.' : 'Rozliczone.');
+  },
+  payzero: d => edit(s => { const a = s.accounts.find(q => q.id === d.i); if (a) { a.amt = 0; a.pz = d.m; } }, 'Wyzerowane.'),
+  fvper: d => edit(s => { s.firm.ops.find(q => q.id === d.i).per = d.m; }, `Faktura zapisana za ${monN(d.m)}.`),
+  fvone: d => edit(s => { s.firm.ops.find(q => q.id === d.i).one = !!d.v; }),
   bookall: () => { ui.bookAll = !ui.bookAll; render(); },
   rcext: () => postMessage({ t: 'fin-ext-open' }, location.origin),
   rcopen: d => { ui.rcOpen = ui.rcOpen === d.v ? null : d.v; render(); },
@@ -3064,7 +3134,7 @@ const A = {
       for (const o of B.ops) if (o.kind === 'friend' && o.tgt && o.tgt !== 'no' && !o.st) { const x = o.tgt[0] === 'b' ? made[o.tgt.slice(2)] : all().find(q => q.id === o.tgt.slice(2)); if (x && o.ret) zPut(s, gKey(x), 'b', { id: o.id, a: o.amt }); else if (x) { repay(x, o.amt); (x.rb ||= []).push(o.id); x.who ||= /^Przelew/.test(o.nm) ? '' : o.nm; } }
       for (const o of B.ops) if (!o.st) { if (MVN[o.c] && (o.kind === 'out' || o.kind === 'ask')) { putMv(s, o, o.amt, o.c); if (o.c === 'p2p' && o.hand) learnP(s, o.nm); } else if (o.kind === 'friend' && o.tgt === 'p2p' || o.kind === 'in' && o.inc === 'no' && whoP(o.nm)) { putMv(s, o, -o.amt, 'p2p'); } }
       for (const o of B.ops) if (o.kind === 'in' && !o.st && o.inc !== 'no') (s.inc[o.d.slice(0, 7)] ||= []).push({ id: uid(), d: o.d, amt: o.amt, nm: o.nm, bid: o.id });
-      for (const o of B.ops) if (o.kind === 'firm' && !o.st) s.firm.ops.push({ id: o.id, t: o.t, d: o.d, amt: o.amt, per: o.per || M.add(o.d.slice(0, 7), -1), nm: o.nm, ...(o.t === 'inv' ? { vat: o.vat, no: o.no, ...(o.split ? {} : { est: 1 }) } : {}) });
+      for (const o of B.ops) if (o.kind === 'firm' && !o.st) s.firm.ops.push({ id: o.id, t: o.t, d: o.d, amt: o.amt, per: o.pg ? Firm.perOf(s.firm, s.contracts, o) : o.per || M.add(o.d.slice(0, 7), -1), nm: o.nm, ...(o.t === 'inv' ? { vat: o.vat, no: o.no, ...(o.split ? {} : { est: 1 }) } : {}) });
       if (B.api) for (const n of new Set(B.files.filter(f => f.per).map(f => f.n))) { if (!s.settings.bapi?.[n]) (s.settings.bapi ||= {})[n] = s.banks[n] || []; const P = [...(s.banks[n] || []), ...B.files.filter(f => f.n === n && f.per).map(f => f.per)].sort((a, b) => a[0] < b[0] ? -1 : 1), M1 = []; for (const p of P) { const l = M1.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else M1.push([...p]); } s.banks[n] = M1; }
       else for (const f of B.files) if (f.per) { const a = s.banks[f.n] ||= []; if (!a.some(q => q[0] <= f.per[0] && q[1] >= f.per[1])) a.push(f.per); }
       const put = (n, c, e) => { s.rules = s.rules.filter(q => q.n !== n); s.rules.push({ n, c, ...(e ? { e } : {}) }); };
@@ -3186,7 +3256,7 @@ const A = {
   close: () => { ui.dlg = /^(zw|back)$/.test(ui.dlg?.t) ? zHome() || sprHome() : sprHome(); render(); }, go: d => { ui.dlg = null; location.hash = d.v; },
   rcraw: d => { ui.rcr = !!d.v; render(); }, range: d => { ui.range = d.v; render(); }, mode: d => { ui.mode = d.v; render(); }, year: d => { ui.year = +d.v; ui.pm = null; render(); }, pmon: d => { ui.pm = d.v; render(); },
   loan: d => { ui.loan = +d.v; render(); }, open: d => { ui.open = ui.open === d.v ? null : d.v; render(); },
-  month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => { if (d.v === 'back') ui.zb = /^(zwr|zrp)$/.test(ui.dlg?.t); const k = d.v === 'contract' && S.contracts.find(q => q.id === d.i); if (k && k.mode === 'mies' && rate0(k) && DEFN.test(k.name)) edit(s => { s.contracts.find(q => q.id === d.i).mode = 'godz'; }); open({ t: d.v, id: d.i }); }, // pusta umowa zaczyna od stawki godzinowej
+  month: d => open({ t: 'month', m: d.v }), stream: d => open({ t: 'stream', id: d.v }), dlg: d => { if (d.v === 'back') ui.zb = /^(zwr|zrp)$/.test(ui.dlg?.t); const k = d.v === 'contract' && S.contracts.find(q => q.id === d.i); if (k && k.mode === 'mies' && rate0(k) && DEFN.test(k.name)) edit(s => { s.contracts.find(q => q.id === d.i).mode = 'godz'; }); open({ t: d.v, id: d.i, ...(d.m ? { m: d.m } : {}) }); }, // pusta umowa zaczyna od stawki godzinowej
   add: d => { if (d.v === 'loan') ui.fold.kw = 1; edit(s => { NEW[d.v](s, d.g); if (d.v === 'sup') ui.sop[s.supplements.at(-1).id] = 1; }); },
   fold: d => { ui.fold[d.v] = !ui.fold[d.v]; render(); }, supop: d => { ui.sop[d.v] = !ui.sop[d.v]; render(); }, retall: () => { ui.retall = !ui.retall; render(); },
   kontdel: d => {
@@ -3231,8 +3301,10 @@ const A = {
   }, 'Kredyt usunięty.'),
   back: d => { ui.dlg = zHome(); edit(s => { const r = s.receivables.find(q => q.id === d.v), a = s.accounts.find(q => q.id === d.i); a.amt = Math.round((a.amt + r.amt) * 100) / 100; s.receivables = s.receivables.filter(q => q !== r); }, 'Dopisane do konta.'); },
   closeMonth: () => {
-    const c = calc(), m = c.start, w = closeEarly(m); if (w === 2) return toast('Ten miesiąc jeszcze się nie zaczął.'); if (w && !ui.clok) { ui.clok = 1; return render(); } ui.dlg = null; ui.clok = 0; edit(s => { const lim = {}; for (const x of S.streams) if (x.lim) lim[x.lim] = (lim[x.lim] || 0) + (txs(m).some(q => q.cat === x.id) ? spent(m, x.id) : c.rows[0].v[x.id]);
-    s.history[m] = { now: c.nowEnd, all: c.all, ret: c.ret, plan: planEnd(c) ?? c.rows[0].bal, lim }; s.settings.base ||= c.base; s.actuals[m] = c.nowEnd; s.settings.start = M.add(m, 1); if (s.settings.end <= s.settings.start) s.settings.end = M.add(s.settings.start, 12); }, cap(mn(m)) + ' zamknięty.'); },
+    const c = calc(), m = c.start, w = closeEarly(m), nx = payNext(c), add = nx?.v || 0, pl = planEnd(c) ?? c.rows[0].bal; if (w === 2) return toast('Ten miesiąc jeszcze się nie zaczął.'); if (w && !ui.clok) { ui.clok = 1; return render(); } ui.dlg = null; ui.clok = 0; edit(s => { const lim = {}; for (const x of S.streams) if (x.lim) lim[x.lim] = (lim[x.lim] || 0) + (txs(m).some(q => q.cat === x.id) ? spent(m, x.id) : c.rows[0].v[x.id]);
+    s.history[m] = { now: R.r2(c.nowEnd + add), all: R.r2(c.all + add), ret: c.ret, plan: pl, lim }; s.settings.base ||= c.base; s.actuals[m] = R.r2(c.nowEnd + add); ui.cpay = null;
+    if (add > 0) { const o = nx.old && s.accounts.find(q => q.id === nx.old); if (o) { o.name = nx.name; o.amt = add; delete o.pz; } else s.accounts.push({ id: s.accounts.some(q => q.id === 'wyp-' + m) ? uid() : 'wyp-' + m, name: nx.name, amt: add, now: true }); } // stały identyfikator: miesiąc zamknięty na dwóch urządzeniach da jedno konto
+    s.settings.start = M.add(m, 1); if (s.settings.end <= s.settings.start) s.settings.end = M.add(s.settings.start, 12); }, cap(mn(m)) + ' zamknięty.'); },
   sup: d => edit(s => { const x = s.supplements.find(q => q.id === d.v); x.off = !x.off; }),
   skin: d => edit(s => { s.settings.skin = d.v; s.settings.accent = ''; }),
   tile: d => edit(s => { const t = tiles(); s.settings.tiles = t.includes(d.v) ? t.filter(k => k !== d.v) : [...t, d.v]; }),

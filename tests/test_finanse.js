@@ -401,9 +401,85 @@ test('Firma: wypłata z konta „Wypłata…” nie liczy się drugi raz, a term
   const mk = (lag, acc) => { const s = Engine.normalize(null); s.settings.start = '2027-01'; s.settings.end = '2027-12'; s.accounts = acc ? [{ id: 'w', name: 'Wypłata grudzień 2026', amt: 5000, now: true }] : []; s.groups = [{ id: 'g', name: 'Przychody', type: 'in' }]; s.streams = []; s.streams.push({ id: 'b2b', grp: 'g', name: 'Praca', link: 'b2b', steps: [{ from: '', amt: 0 }] }); s.contracts = [{ id: 'k', name: 'Firma Testowa', mode: 'mies', steps: [{ from: '', amt: 6000 }, { from: '2027-01', amt: 9000 }], from: '2026-12', to: '', lag, vat: 23, ry: 12 }]; return Engine.compute(s).rows.slice(0, 3).map(r => r.in); };
   assert.ok(mk(0, true)[0] > 0);
   assert.deepEqual(mk(1, true), mk(0, true));
-  const env = { addD: (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), lastOf: m => m + '-31' }, { payDay } = pick(['payDay'], env);
+  const { payDay } = Firm;
   assert.equal(payDay({ pd: 20 }, '2026-12'), '2027-01-20'); assert.equal(payDay({ pd: 7 }, '2026-12'), '2027-01-07'); assert.equal(payDay({}, '2026-12'), '');
   assert.ok(!APP.includes('setlag'));
+});
+
+const BIZ = (acc, f = {}, y = {}) => { const s = Engine.normalize(null); s.settings.start = '2027-01'; s.settings.end = '2027-12'; s.accounts = acc; s.groups = [{ id: 'g', name: 'Przychody', type: 'in' }]; s.streams = [{ id: 'b2b', grp: 'g', name: 'Praca', link: 'b2b', steps: [{ from: '', amt: 0 }] }]; s.contracts = [{ id: 'k1', name: 'Alfa', mode: 'godz', steps: [{ from: '', amt: 100 }], from: '2026-09', to: '', lag: 0, vat: 23, ry: 12, pd: 20, hw: { '2026-12': { h: 100, d: '2026-12-31' } } }, { id: 'k2', name: 'Beta', mode: 'godz', steps: [{ from: '', amt: 80 }], from: '2026-09', to: '', lag: 0, vat: 23, ry: 12, pd: 7, hw: { '2026-12': { h: 50, d: '2026-12-31' } } }]; Object.assign(s.firm, f); return Object.assign(s, y); };
+const INV = (id, nm, d, per, net, y = {}) => ({ id, t: 'inv', nm, d, per, amt: Math.round(net * 123) / 100, vat: Math.round(net * 23) / 100, no: '', ...y });
+
+test('Firma: z kontem „Wypłata…” każdy miesiąc w planie to kwota na rękę, także gdy konto jest już puste', () => {
+  const inn = acc => { const c = Engine.compute(BIZ(acc)); return [c.payM, ...c.rows.slice(0, 3).map(r => Math.round(r.in))]; }, net = Engine.compute(BIZ([])).firm, want = ['2027-01', '2027-02', '2027-03'].map(m => Math.round(net.get(m).net));
+  assert.deepEqual(inn([{ id: 'w', name: 'Wypłata grudzień 2026', amt: 9000, now: true }]), ['2026-12', ...want]);
+  assert.deepEqual(inn([{ id: 'w', name: 'Wypłata grudzień 2026', amt: 0, pz: '2026-12', now: true }]), ['2026-12', ...want]);
+  assert.equal(inn([{ id: 'w', name: 'Wypłata grudzień 2026', amt: 0, now: true }])[0], '', 'puste konto bez znacznika to zwykłe konto');
+  assert.equal(inn([{ id: 'w', name: 'Wypłata listopad 2026', amt: 0, pz: '2026-11', now: true }])[0], '', 'stare puste konto już nic nie znaczy');
+  assert.equal(inn([{ id: 'a', name: 'Wypłata listopad 2026', amt: 500, now: true }, { id: 'b', name: 'Wypłata grudzień 2026', amt: 9000, now: true }])[0], '2026-12', 'liczy się najnowsza');
+});
+
+test('Firma: jednorazowa faktura nie zastępuje wpisanych godzin', () => {
+  const one = INV('a', 'Alfa', '2027-01-04', '2026-12', 50000), s = BIZ([], { ops: [one] }), rev = ops => Firm.make({ ...s.firm, ops }, s.contracts).get('2026-12').rev;
+  assert.equal(rev([]), 14000); assert.equal(rev([one]), 64000);
+  assert.equal(rev([one, INV('b', 'Alfa', '2027-01-20', '2026-12', 9900)]), 50000 + 9900 + 4000);
+  assert.equal(rev([{ ...one, one: false }]), 54000, 'ręcznie oznaczona jako zwykła');
+  const p = Firm.past({ ...s.firm, ops: [one, INV('b', 'Alfa', '2027-01-20', '2026-12', 9900)] }, s.contracts[0]); assert.equal(p[0].h, 99); assert.equal(p[0].one, 50000); assert.equal(p[0].x, false);
+  assert.equal(Firm.past(s.firm, s.contracts[0])[0].x, true);
+  assert.equal(Firm.regular(s.firm, s.contracts, s.contracts[0], '2026-12').length, 0);
+});
+
+test('Firma: faktura bez miesiąca w numerze trafia do miesiąca z terminu zapłaty', () => {
+  const s = BIZ([]), per = (nm, d, ops = [], K = s.contracts) => Firm.perOf({ ops }, K, INV('x', nm, d, d.slice(0, 7), 5000));
+  assert.equal(per('Alfa', '2027-01-20'), '2026-12'); assert.equal(per('Alfa', '2027-02-03'), '2026-12', 'dwa tygodnie po terminie');
+  assert.equal(per('Alfa', '2027-02-03', [INV('y', 'Alfa', '2027-01-20', '2026-12', 5000)]), '2027-01', 'grudzień jest już zapłacony');
+  assert.equal(per('Beta', '2027-01-08'), '2026-12'); assert.equal(per('Beta', '2026-12-30'), '2026-12');
+  assert.equal(per('Alfa', '2027-01-20', [], [{ ...s.contracts[0], pd: null }]), '2027-01', 'bez terminu zostaje miesiąc wpływu');
+  assert.ok(APP.includes('o.pg ? Firm.perOf(s.firm, s.contracts, o)'));
+});
+
+// rozliczanie wypłaty: prawdziwe funkcje z app.js na wymyślonych danych
+const PAY = (S, now = '2027-01-25') => {
+  const M = Engine.M, lastOf = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10), ui = {}, calc = () => Engine.compute(S);
+  const A = pick(['payGot', 'payNet', 'payAccs', 'payIn', 'payRest', 'payLate', 'paidPlan', 'payNext', 'planEnd'], { S, M, Firm, Engine, sum, lastOf, ui, calc, iso: () => now, today: () => now.slice(0, 7), dd: (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5, num: t => parseFloat(String(t).replace(',', '.')), R: { r2: x => Math.round(x * 100) / 100 }, mn: m => ({ '2026-12': 'Grudzień 2026', '2027-01': 'Styczeń 2027' })[m], lkB2b: () => true });
+  return { ...A, ui, calc };
+};
+test('Wypłata: przelew od klienta schodzi z konta „Wypłata…”, a ostatni je zeruje', () => {
+  const S = BIZ([{ id: 'w', name: 'Wypłata grudzień 2026', amt: 0, now: true }, { id: 'a', name: 'Konto', amt: 1000, now: true }]), net = Engine.compute(S).firm.get('2026-12').net; S.accounts[0].amt = Math.floor(net);
+  const P = PAY(S); assert.equal(P.payIn().length, 0);
+  S.firm.ops = [INV('b', 'Beta', '2027-01-08', '2026-12', 4000), INV('z', 'Alfa', '2026-12-20', '2026-11', 9000), INV('j', 'Alfa', '2027-01-10', '2026-12', 50000)];
+  assert.deepEqual(P.payIn().map(q => [q.k.id, q.m, q.L.map(o => o.id)]), [['k2', '2026-12', ['b']]], 'stare i jednorazowe faktury nie są wypłatą');
+  S.firm.ops.pop(); const p = P.paidPlan('k2', '2026-12'); assert.equal(p.last, false); assert.equal(p.v, Math.floor(net * 4000 / 14000)); assert.equal(p.rest, S.accounts[0].amt - p.v);
+  P.ui.paid = '2500'; assert.equal(P.paidPlan('k2', '2026-12').v, 2500); P.ui.paid = null;
+  S.firm.got['k2:2026-12'] = ['b']; S.accounts[0].amt = p.rest; assert.equal(P.payIn().length, 0, 'nie pyta drugi raz');
+  S.firm.ops.push(INV('c', 'Alfa', '2027-01-20', '2026-12', 10000)); const l = P.paidPlan('k1', '2026-12'); assert.equal(l.last, true); assert.equal(l.v, p.rest); assert.equal(l.rest, 0);
+});
+
+test('Wypłata: przypomnienie przychodzi dopiero po terminie i znika po wpłacie', () => {
+  const S = BIZ([]), late = now => PAY(S, now).payLate().map(q => [q.k.id, q.m, q.d]); S.contracts.forEach(k => { k.from = '2026-12'; });
+  assert.deepEqual(late('2027-01-07'), []); assert.deepEqual(late('2027-01-08'), [['k2', '2026-12', '2027-01-07']]);
+  S.firm.ops = [INV('b', 'Beta', '2027-01-07', '2026-12', 4000)]; assert.deepEqual(late('2027-01-20'), []); assert.deepEqual(late('2027-01-21'), [['k1', '2026-12', '2027-01-20']]);
+  S.firm.got['k1:2026-12'] = ['man']; assert.deepEqual(late('2027-01-21'), []);
+  S.contracts[0].pd = 16; S.contracts[1].pd = null; delete S.firm.got['k1:2026-12']; assert.deepEqual(late('2027-01-18'), [], '16 stycznia 2027 to sobota'); assert.equal(late('2027-01-19').length, 1);
+  assert.deepEqual(late('2027-03-20').map(q => q[1]), ['2027-02', '2027-01'], 'stare zaległości przestają wracać');
+});
+
+test('Wypłata: zamknięcie miesiąca przygotowuje następną i plan się zgadza', () => {
+  const S = BIZ([{ id: 'w', name: 'Wypłata grudzień 2026', amt: 0, pz: '2026-12', now: true }, { id: 'a', name: 'Konto', amt: 10000, now: true }]); S.contracts.forEach(k => { k.hw['2027-01'] = { h: 60, d: '2027-01-31' }; });
+  const P = PAY(S, '2027-01-31'), n = P.payNext(P.calc()), net = P.calc().firm.get('2027-01').net; S.history['2026-12'] = { now: 10000 };
+  assert.equal(n.name, 'Wypłata styczeń 2027'); assert.equal(n.old, 'w'); assert.equal(n.def, Math.floor(net / 10) * 10);
+  assert.ok(Math.abs(P.planEnd(P.calc()) - (10000 + n.def)) < 11, 'miało być = jest');
+  S.accounts[0].amt = 500; assert.equal(P.payNext(P.calc()).old, '', 'niepustego konta nie ruszam');
+  S.accounts.push({ id: 'x', name: 'Wypłata styczeń 2027', amt: 10, now: true }); assert.equal(P.payNext(P.calc()), null, 'konto na ten miesiąc już jest');
+  S.accounts = [{ id: 'a', name: 'Konto', amt: 10000, now: true }]; assert.equal(P.payNext(P.calc()), null, 'kto nie ma konta „Wypłata…”, ten nic nie widzi');
+});
+
+test('Wypłata: rozliczenia z dwóch urządzeń się łączą', () => {
+  const a = { got: {} }, x = { got: { 'k1:2026-12': ['a'] } }, y = { got: { 'k2:2026-12': ['b'] } };
+  assert.deepEqual(Engine.patch(x, Engine.diff(a, y)).got, { 'k1:2026-12': ['a'], 'k2:2026-12': ['b'] });
+  assert.deepEqual(Engine.normalize({ firm: { got: { z: 5, k: ['a'] } } }).firm.got, { k: ['a'] });
+  const S = BIZ([{ id: 'w', name: 'Wypłata grudzień 2026', amt: 4000, now: true }]), P = PAY(S); S.firm.got = { 'k1:2026-12': ['a'] }; assert.equal(P.payRest().length, 0);
+  S.firm.got['k2:2026-12'] = ['b']; assert.deepEqual(P.payRest().map(q => q[1]), ['2026-12'], 'reszta po rozliczeniu na dwóch urządzeniach'); S.accounts[0].amt = 0; assert.equal(P.payRest().length, 0);
+  const old = [{ id: 'a', amt: 1 }], one = [...old, { id: 'wyp-2027-01', amt: 5 }]; assert.equal(Engine.patch(one, Engine.diff(old, one)).length, 2, 'miesiąc zamknięty dwa razy daje jedno konto'); assert.ok(APP.includes("'wyp-' + m"));
 });
 
 test('IKZE: limit firmowy nie jest mnożony drugi raz', () => {

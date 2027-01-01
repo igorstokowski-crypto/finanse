@@ -14,5 +14,4 @@ Do sprawdzenia i przygotowania:
 - instalacja spoza sklepu: ręczna zgoda na dostęp do powiadomień, ręczne aktualizacje APK.
 
 ## Inne
-- blokada aplikacji PIN-em lub odciskiem w wersji przeglądarkowej,
-- krótkie podsumowanie miesiąca.
+- blokada aplikacji PIN-em lub odciskiem w wersji przeglądarkowej.

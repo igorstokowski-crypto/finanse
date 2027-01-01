@@ -62,13 +62,26 @@ const Firm = (() => {
     return false;
   }
   const pickC = (K, nm) => K.find(c => fold(c.name) === fold(nm)) || K.filter(c => same(c.name, nm)).sort((a, b) => fold(b.name).length - fold(a.name).length)[0] || null;
+  // jednorazowa faktura: premia albo projekt, za dużo jak na godziny w miesiącu (albo tak zaznaczona ręcznie, pole one)
+  const maxQ = c => c.mode === 'godz' ? 320 : 31, isOne = (c, o) => o.one != null ? !!o.one : c.mode !== 'mies' && rate(c, o.per) > 0 && (o.amt - o.vat) / rate(c, o.per) > maxQ(c);
   const prep = (f, K) => {
-    const by = new Map(K.map(c => [c, {}]));
-    for (const o of f.ops || []) if (o.t === 'inv') { const c = pickC(K, o.nm); if (c) { const act = by.get(c); act[o.per] = r2((act[o.per] || 0) + o.amt - o.vat); } }
-    return K.map(c => ({ ...c, act: by.get(c), ...(f.safe && +c.hmin && c.mode !== 'mies' ? { hours: +c.hmin } : {}) }));
+    const by = new Map(K.map(c => [c, [{}, {}]]));
+    for (const o of f.ops || []) if (o.t === 'inv') { const c = pickC(K, o.nm); if (c) { const [act, reg] = by.get(c), v = o.amt - o.vat; act[o.per] = r2((act[o.per] || 0) + v); if (!isOne(c, o)) reg[o.per] = r2((reg[o.per] || 0) + v); } }
+    return K.map(c => ({ ...c, act: by.get(c)[0], reg: by.get(c)[1], ...(f.safe && +c.hmin && c.mode !== 'mies' ? { hours: +c.hmin } : {}) }));
   };
   // z ilu godzin wyszły dotychczasowe faktury
-  const past = (f, c) => { const a = prep(f, [c])[0].act; return Object.keys(a).sort().map(m => { const h = rate(c, m) ? r2(a[m] / rate(c, m)) : null, x = h > (c.mode === 'godz' ? 320 : 31); return { m, net: a[m], h: x ? null : h, x }; }); }; // x: za dużo jak na godziny, np. premia albo projekt
+  const past = (f, c) => { const { act: a, reg: g } = prep(f, [c])[0]; return Object.keys(a).sort().map(m => { const q = rate(c, m), h = q && g[m] != null ? r2(g[m] / q) : null, x = g[m] == null || h > maxQ(c); return { m, net: a[m], h: x ? null : h, x, one: r2(a[m] - (g[m] || 0)) }; }); }; // x: sama jednorazowa faktura, one: jej kwota
+  // zwykłe faktury z umowy c za miesiąc m, które już wpłynęły
+  const regular = (f, K, c, m) => (f.ops || []).filter(o => o.t === 'inv' && o.per === m && pickC(K, o.nm) === c && !isOne(c, o));
+  // kiedy przyjdą pieniądze za miesiąc m: tyle dni po jego końcu, ile wpisano w umowie
+  const payDay = (c, m) => c.pd == null || c.pd === '' ? '' : new Date(Date.UTC(yr(m), mo(m), Math.max(0, Math.min(120, Math.round(+c.pd) || 0)))).toISOString().slice(0, 10);
+  // Faktura bez miesiąca w numerze: biorę ten, którego termin zapłaty jest najbliżej dnia wpływu. Klienci częściej płacą po terminie niż
+  // dużo przed nim, a miesiąc, za który faktura już jest, rzadko trafia się drugi raz.
+  function perOf(f, K, o) {
+    const c = pickC(K, o.nm), d = o.d.slice(0, 7); if (!c || !payDay(c, d)) return o.per || d;
+    const cost = m => { const n = (Date.parse(o.d) - Date.parse(payDay(c, m))) / 864e5; return (n < 0 ? -n * 2 : n) + (regular(f, K, c, m).length ? 20 : 0); };
+    return [0, -1, -2, -3, -4, -5].map(n => add(d, n)).filter((m, i) => !i || !c.from || m >= c.from).sort((a, b) => cost(a) - cost(b))[0];
+  }
   // stawka, przez którą dzielą się wszystkie faktury (pełne godziny)
   function guess(nets) { if (nets.length < 2) return null; const g = nets.map(x => Math.round(x * 100)).reduce(function gcd(a, b) { return b ? gcd(b, a % b) : a; }) / 100; return g >= 30 && g <= 600 ? g : null; }
   // ile godzin trzeba, żeby w miesiącu m zostało na rękę goal
@@ -80,7 +93,8 @@ const Firm = (() => {
   function revenue(c, m) {
     if (!c.from || m < c.from || (c.to && m > c.to)) return 0;
     if (c.ov && c.ov[m] != null) return +c.ov[m];
-    if (c.act && c.act[m] != null) return c.act[m];
+    // jednorazowa faktura nie zastępuje wpisanych godzin, dopóki nie przyjdzie zwykła
+    if (c.act && c.act[m] != null) return c.hw?.[m] && c.reg[m] == null ? r2(c.act[m] + rate(c, m) * qty(c, m)) : c.act[m];
     let v = 0; for (const s of c.steps || []) if (!s.from || s.from <= m) v = +s.amt || 0;
     if (c.mode === 'mies') return v;
     return r2(v * qty(c, m));
@@ -130,8 +144,8 @@ const Firm = (() => {
     }
     const get = m => year(yr(m))[m];
     // pieniądze na koncie: faktury z opóźnieniem płatności, ZUS i podatek za poprzedni miesiąc
-    // z kontem „Wypłata…” pieniądze za pracę liczą się w miesiącu pracy, więc opóźnienie policzyłoby je drugi raz
-    const cash = (m, acc) => { const p = get(add(m, -1)); return r2(contracts.reduce((t, c) => t + revenue(c, add(m, acc ? 0 : -(+c.lag || 0))), 0) - p.zus - p.tax - get(m).costs); };
+    // z kontem „Wypłata…” każdy miesiąc liczy się tak samo jak ono: praca z tego miesiąca, już po ZUS i podatku za ten miesiąc
+    const cash = (m, acc) => { if (acc) return r2(get(m).net); const p = get(add(m, -1)); return r2(contracts.reduce((t, c) => t + revenue(c, add(m, -(+c.lag || 0))), 0) - p.zus - p.tax - get(m).costs); };
     return { get, cash, st };
   }
   // ---------- rozliczenie z wyciągów ----------
@@ -159,6 +173,6 @@ const Firm = (() => {
   }
   // ile firma naprawdę dała w miesiącu: faktury bez VAT minus zapłacony ZUS i podatek
   const earned = (f, m) => r2((f.ops || []).filter(o => o.d.slice(0, 7) === m).reduce((s, o) => s + (o.t === 'inv' ? o.amt - o.vat : o.t === 'vat' ? 0 : -o.amt), 0));
-  return { qty, rate, past, guess, need, same, book, earned, due, RY, make, rates, stages, stage, workdays, revenue, RATES, FORMS, add };
+  return { qty, rate, past, regular, isOne, payDay, perOf, guess, need, same, book, earned, due, RY, make, rates, stages, stage, workdays, revenue, RATES, FORMS, add };
 })();
 if (typeof module !== 'undefined') module.exports = Firm;

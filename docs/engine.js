@@ -20,7 +20,7 @@ const Engine = (() => {
     accounts: [], receivables: [], groups: [], streams: [], loans: [], supplements: [],
     retirement: { accounts: [], limits: {} }, actuals: {}, history: {}, goals: [], scenarios: [],
     tx: {}, todo: { tasks: [], done: {} }, rules: [], contracts: [], inc: {}, incm: {}, banks: {}, kont: {}, subs: [], same: {}, prod: {}, gwar: [], lista: { own: [], ok: {}, skip: {}, buy: [] }, jars: [], oki: { accounts: [], rates: { 2027: .85 }, lim: 100000, limS: 25000, ret: 6, yrs: 10, amt: 0, mon: 0, kind: 'inv' },
-    firm: { start: '', form: 'ryczalt', ulga: true, pref: true, chor: false, etat: false, costs: 0, zusUp: 0, rates: {}, ops: [], prate: {}, safe: false }
+    firm: { start: '', form: 'ryczalt', ulga: true, pref: true, chor: false, etat: false, costs: 0, zusUp: 0, rates: {}, ops: [], prate: {}, safe: false, got: {} }
   };
   const KEYS = Object.keys(DEFAULTS);
 
@@ -84,6 +84,7 @@ const Engine = (() => {
     for (const k of Object.keys(s.kont)) { const K = s.kont[k]; if (!isO(K)) delete s.kont[k]; else { K.n = String(K.n || 'Bank'); K.o = Array.isArray(K.o) ? K.o.filter(isO) : []; K.pts = isO(K.pts) ? K.pts : {}; K.per = Array.isArray(K.per) ? K.per : []; } }
     for (const k of Object.keys(s.prod)) if (!k || !isO(s.prod[k]) || /^\d+(?: \d+)* (?:kg|g|ml|l|szt)$/i.test(k)) delete s.prod[k];
     if (Array.isArray(s.firm.ops)) { const seen = new Set(); s.firm.ops = s.firm.ops.filter(o => isO(o) && o.id != null && !seen.has(o.id) && seen.add(o.id)); }
+    for (const k of Object.keys(s.firm.got)) if (!Array.isArray(s.firm.got[k])) delete s.firm.got[k];
     s.rules = normRules(s.rules);
     return s;
   }
@@ -94,10 +95,12 @@ const Engine = (() => {
   const accAmt = (s, a) => a.link === 'receivables' ? receivable(s) : +a.amt || 0;
   const cashNow = s => sum(s.accounts.filter(a => a.now), a => accAmt(s, a));
   // konto „Wypłata 12” lub „Wypłata grudzień 2026”: pieniądze za pracę w grudniu, które dopiero wpłyną; wpisujesz je już po ZUS i podatku
-  const payAcc = a => !a.link && !!a.now && +a.amt > 0 && /^wyp[łl]ata(\s|$)/i.test(a.name || '');
+  // pz: miesiąc, za który wszystko już przyszło; konto ma wtedy 0 zł, ale dalej mówi, że podatki za ten miesiąc są odjęte
+  const isPay = a => !a.link && !!a.now && /^wyp[łl]ata(\s|$)/i.test(a.name || ''), payAcc = a => isPay(a) && (+a.amt > 0 || !!a.pz);
   const PMON = [[/^stycz|^sty$/, 1], [/^lut/, 2], [/^marz|^marc|^mar$/, 3], [/^kwie|^kwi$/, 4], [/^maj/, 5], [/^czerw|^cze$/, 6], [/^lip/, 7], [/^sierp|^sie$/, 8], [/^wrzes|^wrz$/, 9], [/^pazdz|^paz$/, 10], [/^listop|^lis$/, 11], [/^grud|^gru$/, 12]];
-  function payMon(s, start) {
-    const a = s.accounts.find(payAcc); if (!a) return '';
+  // gdy takich kont jest kilka, liczy się najnowszy miesiąc; puste konto działa tylko do następnego miesiąca
+  const payMon = (s, start) => s.accounts.filter(payAcc).map(a => [payMonth(a, start), +a.amt > 0]).filter(([m, v]) => v || M.add(m, 1) >= start).map(q => q[0]).sort().at(-1) || '';
+  function payMonth(a, start) {
     const raw = String(a.name || ''), f = raw.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     let ym = raw.match(/\b(20\d\d)[-/._](0?[1-9]|1[0-2])\b/); if (ym) return `${ym[1]}-${String(ym[2]).padStart(2, '0')}`;
     ym = raw.match(/\b(0?[1-9]|1[0-2])[-/._](20\d\d)\b/); if (ym) return `${ym[2]}-${String(ym[1]).padStart(2, '0')}`;
@@ -106,7 +109,7 @@ const Engine = (() => {
     if (!n) n = +(raw.match(/(?:^|\s)(0?[1-9]|1[0-2])(?=\s|$)/)?.[1] || 0);
     if (n && yr) return `${yr}-${String(n).padStart(2, '0')}`;
     if (n) for (const d of [0, -1, 1, -2, 2]) if (M.mon(M.add(start, d)) === n) return M.add(start, d);
-    return start;
+    return M.add(start, -1); // sama „Wypłata”: pieniądze za miesiąc przed początkiem planu
   }
   const pending = s => sum(s.accounts.filter(a => payAcc(a) || a.link === 'receivables' && a.now), a => accAmt(s, a));
   const cashAll = s => sum(s.accounts, a => accAmt(s, a));
@@ -200,8 +203,7 @@ const Engine = (() => {
     const jg = s.groups.find(g => g.type === 'out')?.id || '', held = r2(jarHeld(s, start));
     for (const j of s.jars) { const f = jarFlow(s, j, end); items.push({ id: 'jar:' + j.id, name: 'Skarbonka: ' + j.name, grp: jg, type: 'out', jar: j, flow: f.c, used: f.u, x: { name: j.name, steps: j.steps, link: 'jar', todo: false } }); }
     const n = Math.min(M.diff(start, end) + 1, 900), rows = [], base = S.base || start;
-    // podatki za miesiąc z „Wypłaty” są już w niej odjęte, więc w następnym miesiącu nie odejmuję ich drugi raz
-    const payM = s.streams.some(x => x.link === 'b2b') ? payMon(s, start) : '', payTax = payM ? firm.get(payM).zus + firm.get(payM).tax : 0;
+    const payM = s.streams.some(x => x.link === 'b2b') ? payMon(s, start) : '';
     let bal = down(cashNow(s) - held, S.round), ret = sum(s.retirement.accounts, a => a.amt), min = null;
     // stan kont wpisany w trakcie miesiąca ma już w sobie to, co do tego dnia wydane: z planu na ten miesiąc schodzi tylko reszta
     const at = String(S.accD || ''), gone = {}; let used = 0; if (at.slice(0, 7) === start) for (const x of s.tx[start] || []) if (x.d <= at && x.cat) gone[x.cat] = (gone[x.cat] || 0) + (+x.amt || 0);
@@ -221,7 +223,7 @@ const Engine = (() => {
         else {
           const x = it.x, own = x.ov && x.ov[m] != null;
           const first = x.loan ? s.loans.find(l => l.id === x.loan)?.first : null;
-          a = rule(x, m, first, x.link === 'supl' ? supl : x.link === 'b2b' ? firm.cash(m, !!payM) + (payM && m === M.add(payM, 1) ? payTax : 0) : null);
+          a = rule(x, m, first, x.link === 'supl' ? supl : x.link === 'b2b' ? firm.cash(m, !!payM) : null);
           if (!own && yrs > 0 && x.link !== 'b2b') {
             const g = it.type === 'in' ? +S.raise : it.type === 'out' ? +S.infl : 0;
             if (g) a *= (1 + g / 100) ** yrs;
@@ -260,6 +262,6 @@ const Engine = (() => {
     if (v != null && k === 'ikze' && s.settings.ikzeFirm) return IKZE_FIRM[ly] && Math.abs(v - IKZE_FIRM[ly]) < .05 ? v : r2(v * 1.5);
     return v;
   }
-  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, normRules, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, rule };
+  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, normRules, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, isPay, payMonth, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
