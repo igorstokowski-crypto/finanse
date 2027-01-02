@@ -17,8 +17,16 @@ global.Receipts = Receipts;
 const Bank = require(path.join(ROOT, 'src/bank.js'));
 global.Bank = Bank;
 const Insights = require(path.join(ROOT, 'src/insights.js'));
+global.Insights = Insights;
 const Ai = require(path.join(ROOT, 'src/ai.js'));
 const Mail = require(path.join(ROOT, 'src/mail.js'));
+const Ui = require(path.join(ROOT, 'src/ui.js'));
+global.Ui = Ui;
+const Ledger = require(path.join(ROOT, 'src/ledger.js'));
+global.Ledger = Ledger;
+const Pay = require(path.join(ROOT, 'src/pay.js'));
+global.Pay = Pay;
+const Cloud = require(path.join(ROOT, 'web/cloud.js'));
 
 test('wszystkie pliki JS (src, web, docs) przechodzą node --check', () => {
   for (const dir of ['src', 'web', 'docs']) {
@@ -188,8 +196,8 @@ test('cloud.js czyści fin-bank i fin-ai przy wylogowaniu i zachowuje own[id] pr
   const cloud = fs.readFileSync(path.join(ROOT, 'web/cloud.js'), 'utf8');
   assert.ok(cloud.includes("'fin-bank'") && cloud.includes("'fin-ai'"), 'Brak czyszczenia fin-bank/fin-ai przy wylogowaniu');
   assert.ok(cloud.includes("e?.code === 'permission-denied'") && cloud.includes('setTimeout(redo, 5000, id)'), 'Błąd sieci w write() powinien planować redo');
-  assert.ok(cloud.includes("if (problem) { problem = ''; banner(); }"), 'sent() powinno ukrywać baner po udanym zapisie');
-  assert.ok(cloud.includes('data()?.b?.toUint8Array()'), 'kop.get powinno bezpiecznie sprawdzać pole b');
+  assert.ok(cloud.includes("if (problem) { problem = ''; banner(); }"), 'onProblem powinno ukrywać baner po udanym zapisie');
+  assert.ok(cloud.includes('snap.data()?.b?.toUint8Array()'), 'kop.get powinno bezpiecznie sprawdzać pole b');
   assert.ok(cloud.includes('if (own[id]?.n === n) vals[id] = prevV'), 'write() powinno cofać vals[id] przy błędzie zapisu');
   const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
   assert.ok(!app.includes("h.name === 'From'"), 'Nagłówek From w app.js powinien być porównywany bez wrażliwości na wielkość liter');
@@ -294,10 +302,11 @@ test('Ai i Mail obsługują kwoty z przecinkiem i redakcję PII z twardą spacj�
   assert.equal(Slownik.place('Stara Pączkarnia')?.k, 'słodycze i przekąski');
 });
 
-test('app.js: kluczowe zabezpieczenia synchronizacji, XSS i logiki są na miejscu', () => {
+test('app.js i moduły src/: kluczowe zabezpieczenia synchronizacji, XSS i logiki są na miejscu', () => {
   const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  const ui = fs.readFileSync(path.join(ROOT, 'src/ui.js'), 'utf8');
   assert.ok(app.includes('catch (e) { base[k] = was; fails[k] = 1;'), 'flush() powinno przywracać base[k] przy błędzie');
-  assert.ok(app.includes('return Number.isFinite(r) ? r : NaN;'), 'num() powinno odrzucać Infinity przy dzieleniu przez 0');
+  assert.ok(ui.includes('return Number.isFinite(r) ? r : NaN;') && Number.isNaN(Ui.num('10/0')), 'num() powinno odrzucać Infinity przy dzieleniu przez 0');
   assert.ok(app.includes('if (i < 0) return;'), 'A.del powinno ignorować brak elementu zamiast splice(-1, 1)');
   assert.ok(app.includes('const doneIds = new Set(B.ops.map(o => o.id)); bqDone('), 'A.bksave powinno zachowywać nieprzetworzone operacje w fin-bank');
   assert.ok(app.includes('const b = pay || mailBank(s, q, took);'), 'A.rcsave powinno ponownie użyć znalezionego pay');
@@ -313,9 +322,9 @@ test('Nowe UI fintech: domyślny automatyczny motyw dzień/noc, palety i wygład
   const def = Engine.normalize(null);
   assert.equal(def.settings.skin, 'auto', 'Domyślny motyw powinien być automatyczny (dzień/noc)');
   const app = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
-  assert.ok(app.includes('["auto", "Automatyczny"') && app.includes('["jasny", "Jasny"') && app.includes('["noc", "Ciemny"'), 'Brak motywów auto/jasny/noc w SKINS');
+  assert.ok(Ui.SKINS.some(s => s[0] === 'auto') && Ui.SKINS.some(s => s[0] === 'jasny') && Ui.SKINS.some(s => s[0] === 'noc'), 'Brak motywów auto/jasny/noc w Ui.SKINS');
   assert.ok(app.includes("matchMedia('(prefers-color-scheme: dark)')"), 'Brak nasłuchiwania systemowego trybu ciemnego');
-  assert.ok(app.includes('function curve(pts)') && app.includes('linearGradient id="cg-'), 'Wykresy powinny używać wygładzonej krzywej i gradientów');
+  assert.ok(typeof Ui.curve === 'function' && Ui.curve([[0, 10], [10, 20], [20, 15]]).includes('C') && app.includes('linearGradient id="cg-'), 'Wykresy powinny używać wygładzonej krzywej i gradientów');
   const css = fs.readFileSync(path.join(ROOT, 'src/style.css'), 'utf8');
   assert.ok(css.includes('body[data-skin=jasny]') && css.includes('body[data-skin=noc]') && css.includes('prefers-color-scheme:dark'), 'Brak reguł dzień/noc w style.css');
   assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length, 'Niezamknięty nawias klamrowy w style.css');
@@ -323,23 +332,15 @@ test('Nowe UI fintech: domyślny automatyczny motyw dzień/noc, palety i wygład
 
 // ---------- wyciągi CSV i przypadki brzegowe (dane zmyślone) ----------
 const APP = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8').replace(/\r\n/g, '\n');
-// wycina z app.js gotowe funkcje i uruchamia je bez przeglądarki
-const pick = (names, env = {}) => {
-  const src = names.map(n => {
-    const c = APP.match(new RegExp('^const ' + n + ' = .*$', 'm')); if (c) return c[0];
-    const f = APP.match(new RegExp('^function ' + n + '\\([\\s\\S]*?\\n\\}$', 'm')); assert.ok(f, 'Brak funkcji ' + n + ' w app.js'); return f[0];
-  }).join('\n'), keys = Object.keys(env);
-  return new Function(...keys, src + '\nreturn { ' + names.join(', ') + ' };')(...keys.map(k => env[k]));
-};
+const LEDGER_SRC = fs.readFileSync(path.join(ROOT, 'src/ledger.js'), 'utf8').replace(/\r\n/g, '\n');
 const sum = (L, f) => L.reduce((a, x) => a + (+f(x) || 0), 0);
 
 test('CSV: eksport z aplikacji nie jest wyciągiem z banku', () => {
   const wyd = '\ufeff"Data";"Pozycja";"Kwota";"Sklep";"Notatka"\r\n2026-12-01;"Jedzenie";12,5;"Sklep A";""\r\n2026-12-02;"Dom";40;"Sklep B";""';
   assert.equal(Bank.read(wyd), null);
-  const { ownCsv } = pick(['ownCsv'], { Insights });
-  assert.ok(ownCsv(wyd));
-  assert.ok(ownCsv('\ufeff"Miesiąc";"Wypłata";"Saldo";"Faktyczne saldo"\r\n2026-12;1;2;3'));
-  assert.ok(!ownCsv('Data operacji;Opis operacji;Kwota\n2026-12-01;X;-1,00'));
+  assert.ok(Ledger.ownCsv(wyd));
+  assert.ok(Ledger.ownCsv('\ufeff"Miesiąc";"Wypłata";"Saldo";"Faktyczne saldo"\r\n2026-12;1;2;3'));
+  assert.ok(!Ledger.ownCsv('Data operacji;Opis operacji;Kwota\n2026-12-01;X;-1,00'));
 });
 
 test('CSV: VeloBank, dni z jedną cyfrą i różne zapisy kwot', () => {
@@ -437,10 +438,14 @@ test('Firma: faktura bez miesiąca w numerze trafia do miesiąca z terminu zapł
   assert.ok(APP.includes('o.pg ? Firm.perOf(s.firm, s.contracts, o)'));
 });
 
-// rozliczanie wypłaty: prawdziwe funkcje z app.js na wymyślonych danych
+// rozliczanie wypłaty: moduł Pay.bind na wymyślonych danych
 const PAY = (S, now = '2027-01-25') => {
-  const M = Engine.M, lastOf = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).toISOString().slice(0, 10), ui = {}, calc = () => Engine.compute(S);
-  const A = pick(['payGot', 'payNet', 'payAccs', 'payIn', 'payRest', 'payLate', 'paidPlan', 'payNext', 'planEnd'], { S, M, Firm, Engine, sum, lastOf, ui, calc, iso: () => now, today: () => now.slice(0, 7), dd: (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5, num: t => parseFloat(String(t).replace(',', '.')), R: { r2: x => Math.round(x * 100) / 100 }, mn: m => ({ '2026-12': 'Grudzień 2026', '2027-01': 'Styczeń 2027' })[m], lkB2b: () => true });
+  const ui = {}, calc = () => Engine.compute(S);
+  const A = Pay.bind({
+    s: () => S, c: calc, iso: () => now, today: () => now.slice(0, 7),
+    mn: m => ({ '2026-12': 'Grudzień 2026', '2027-01': 'Styczeń 2027' })[m] || Ui.mn(m),
+    num: Ui.num, paid: () => ui.paid, cpay: () => ui.cpay, b2b: () => true
+  });
   return { ...A, ui, calc };
 };
 test('Wypłata: przelew od klienta schodzi z konta „Wypłata…”, a ostatni je zeruje', () => {
@@ -503,19 +508,18 @@ test('Reguły dostają stałe id, a uszkodzone wpisy nie wywracają odczytu', ()
   assert.deepEqual(Engine.normRules({}), []);
   const s = Engine.normalize({ tx: { '2026-12': [null, { id: 'a', d: '2026-12-01', amt: 5, cat: '' }] }, accounts: null, rules: null });
   assert.equal(s.tx['2026-12'].length, 1); assert.ok(Array.isArray(s.accounts));
-  const { normal } = pick(['normal'], { Engine, Slownik });
-  const n = normal({ tx: { '2026-12': [{ id: 'a', d: '2026-12-01', amt: 5, cat: '', it: 'zepsute' }, { id: 'b', d: '2026-12-01', amt: 5, cat: '', it: [null, { n: 'Mleko', a: 5 }] }] } }).tx['2026-12'];
+  const n = Ledger.normal({ tx: { '2026-12': [{ id: 'a', d: '2026-12-01', amt: 5, cat: '', it: 'zepsute' }, { id: 'b', d: '2026-12-01', amt: 5, cat: '', it: [null, { n: 'Mleko', a: 5 }] }] } }).tx['2026-12'];
   assert.equal(n[0].it, undefined); assert.equal(n[1].it.length, 1);
 });
 
 test('Eksport CSV: formuły są zabezpieczone, a kwoty ujemne zostają liczbami', () => {
-  const { csvq } = pick(['csvq']);
+  const { csvq } = Ui;
   for (const t of ['=1+1', ' =1+1', '\t@x', '+cmd', '-cmd', '＝1']) assert.ok(csvq(t).startsWith('"\''), t);
   assert.equal(csvq('-12,50'), '"-12,50"'); assert.equal(csvq('a"b'), '"a""b"');
 });
 
 test('Zwroty: kolejne wpisy zmniejszają kwotę, na którą czekasz, i nie liczą się podwójnie', () => {
-  const E = pick(['gross', 'zAuto', 'zParts', 'zMove', 'zDrop', 'zPut', 'zApply', 'dropTx'], { R: Receipts, sum, zPick: () => [] });
+  const E = Ledger;
   const mk = () => ({ tx: { '2026-12': [{ id: 'p', d: '2026-12-01', amt: 200, cat: 'c', shop: 'Sklep' }] }, receivables: [{ id: 'r', name: 'Sklep: buty', amt: 100, kind: 'Zwroty', k: 'p' }], supplements: [] });
   let s = mk(), z = () => s.tx['2026-12'][0].zs;
   E.zPut(s, 'p', 'w', 100); E.zPut(s, 'p', 'b', { id: 'b1', a: 40 });
@@ -534,15 +538,15 @@ test('Zwroty: kolejne wpisy zmniejszają kwotę, na którą czekasz, i nie licz�
 });
 
 test('Zamykanie miesiąca: przyszły zablokowany, trwający wymaga potwierdzenia', () => {
-  const mk = d => pick(['closeEarly'], { today: () => d.slice(0, 7), iso: () => d, lastOf: m => m + '-31' }).closeEarly;
+  const mk = d => m => Ledger.closeEarly(m, d, d.slice(0, 7));
   assert.equal(mk('2027-01-01')('2027-02'), 2); assert.equal(mk('2027-01-01')('2027-01'), 1);
   assert.equal(mk('2027-01-31')('2027-01'), 0); assert.equal(mk('2027-02-01')('2027-01'), 0);
 });
 
-test('app.js: wyciąg zapisuje salda dopiero przy zapisie, a konta z banku można usunąć', () => {
+test('app.js i ledger.js: wyciąg zapisuje salda dopiero przy zapisie, a konta z banku można usunąć', () => {
   assert.ok(APP.includes('kontAl(seen, nk.kont);') && APP.includes('zenTops(nk.kont)'));
   assert.ok(APP.includes('if (B.led?.length) kontPut(s, B.led);'));
-  assert.ok(APP.includes('!s.kont[L.k] && !L.o.length) continue;'), 'puste konto nie powinno powstawać');
+  assert.ok(LEDGER_SRC.includes('!s.kont[L.k] && !L.o.length) continue;'), 'puste konto nie powinno powstawać');
   assert.ok(APP.includes('  konty() {') && APP.includes('  kontdel: d => {'));
   assert.ok(APP.includes('nextState.rules = Engine.normRules(nextState.rules)'));
 });
@@ -557,4 +561,479 @@ test('cloud.js: pełna pamięć urządzenia nie kasuje niewysłanych zmian', () 
   assert.equal(own.rules.log.length, 40, 'w pamięci zostaje komplet');
   const kept = JSON.parse(store['fin-own']).log.rules.log; assert.ok(kept.length > 0 && kept.length < 40); assert.equal(kept.at(-1)[0], 40);
   assert.deepEqual(trimLog([[1, { o: {} }], [2, { s: [] }], [3, { o: {} }]]).map(q => q[0]), [2, 3]);
+});
+
+// ---------- nowe testy techniczne: SW, synchronizacja 2 urządzeń, sharding, morph, CSP, CI ----------
+function makeFakeFirestore() {
+  const DEL = Symbol('DEL');
+  class FieldPath {
+    constructor(...parts) { this.parts = parts; }
+    static documentId() { return new FieldPath('__id__'); }
+  }
+  const Blob = {
+    fromUint8Array: u8 => { const copy = new Uint8Array(u8); return { toUint8Array: () => new Uint8Array(copy), size: copy.length }; }
+  };
+  const docs = new Map(), watchers = [];
+  const cloneDoc = v => {
+    if (!v || typeof v !== 'object') return v;
+    if (typeof v.toUint8Array === 'function') return Blob.fromUint8Array(v.toUint8Array());
+    if (Array.isArray(v)) return v.map(cloneDoc);
+    const o = {}; for (const k in v) o[k] = cloneDoc(v[k]); return o;
+  };
+  const applyVal = (target, src) => {
+    for (const k of Object.keys(src)) {
+      if (src[k] === DEL) delete target[k];
+      else if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && typeof src[k].toUint8Array !== 'function') {
+        target[k] = target[k] && typeof target[k] === 'object' ? cloneDoc(target[k]) : {};
+        applyVal(target[k], src[k]);
+      } else target[k] = cloneDoc(src[k]);
+    }
+  };
+  const notify = changed => {
+    for (const w of watchers) {
+      const filt = changed.filter(([id]) => !w.lt || id < w.lt);
+      if (!filt.length) continue;
+      const all = [...docs.entries()].filter(([id]) => !w.lt || id < w.lt).sort(([a], [b]) => a < b ? -1 : 1)
+        .map(([id, data]) => ({ id, metadata: { hasPendingWrites: false }, data: () => cloneDoc(data) }));
+      const chs = filt.map(([id, type]) => ({
+        type,
+        doc: { id, metadata: { hasPendingWrites: false }, data: () => cloneDoc(docs.get(id)) }
+      }));
+      w.cb({ empty: !all.length, metadata: { fromCache: false }, docs: all, docChanges: () => chs });
+    }
+  };
+  const writeOne = (id, data, opts, changes) => {
+    const had = docs.has(id), cur = had ? cloneDoc(docs.get(id)) : {};
+    if (opts?.mergeFields) {
+      for (const fp of opts.mergeFields) {
+        const parts = fp instanceof FieldPath ? fp.parts : String(fp).split('.');
+        let s = data, t = cur;
+        for (let i = 0; i < parts.length - 1; i++) { s = s?.[parts[i]]; t = (t[parts[i]] = t[parts[i]] && typeof t[parts[i]] === 'object' ? t[parts[i]] : {}); }
+        const last = parts.at(-1), val = s?.[last];
+        if (val === DEL) delete t[last]; else t[last] = cloneDoc(val);
+      }
+      docs.set(id, cur);
+    } else if (opts?.merge) {
+      applyVal(cur, data); docs.set(id, cur);
+    } else {
+      const next = {}; applyVal(next, data); docs.set(id, next);
+    }
+    changes.push([id, had ? 'modified' : 'added']);
+  };
+  const docRef = id => ({
+    id,
+    get: async () => ({ id, exists: docs.has(id), data: () => docs.has(id) ? cloneDoc(docs.get(id)) : undefined }),
+    set: async (data, opts) => { const ch = []; writeOne(id, data, opts, ch); notify(ch); },
+    delete: async () => { if (docs.delete(id)) notify([[id, 'removed']]); }
+  });
+  const col = {
+    doc: id => docRef(id),
+    where: (_fp, op, lt) => ({
+      onSnapshot: cb => {
+        const all = [...docs.entries()].filter(([id]) => op !== '<' || id < lt).sort(([a], [b]) => a < b ? -1 : 1)
+          .map(([id, data]) => ({ id, metadata: { hasPendingWrites: false }, data: () => cloneDoc(data) }));
+        const w = { lt: op === '<' ? lt : null, cb };
+        watchers.push(w);
+        cb({ empty: !all.length, metadata: { fromCache: false }, docs: all, docChanges: () => all.map(doc => ({ type: 'added', doc })) });
+        return () => { const i = watchers.indexOf(w); if (i >= 0) watchers.splice(i, 1); };
+      }
+    })
+  };
+  const fsMock = {
+    collection: () => ({ doc: () => ({ collection: () => col }) }),
+    runTransaction: async fn => {
+      const staged = [];
+      const tx = {
+        get: ref => ref.get(),
+        set: (ref, data, opts) => staged.push([ref.id, data, opts])
+      };
+      const res = await fn(tx);
+      const ch = [];
+      for (const [id, data, opts] of staged) writeOne(id, data, opts, ch);
+      if (ch.length) notify(ch);
+      return res;
+    },
+    batch: () => {
+      const ops = [];
+      return {
+        set: (ref, data, opts) => ops.push(['set', ref.id, data, opts]),
+        delete: ref => ops.push(['del', ref.id]),
+        commit: async () => {
+          const ch = [];
+          for (const op of ops) {
+            if (op[0] === 'set') writeOne(op[1], op[2], op[3], ch);
+            else if (docs.delete(op[1])) ch.push([op[1], 'removed']);
+          }
+          if (ch.length) notify(ch);
+        }
+      };
+    }
+  };
+  const firebase = { firestore: { FieldPath, Blob, FieldValue: { delete: () => DEL } } };
+  return { firebase, fs: fsMock, docs };
+}
+
+function makeDevice(env, devId, online = true) {
+  const store = { 'fin-dev': devId }, listeners = {};
+  const nav = { onLine: online };
+  let failNet = !online, flushSnap = () => {};
+  const problems = [];
+  const fsProxy = {
+    ...env.fs,
+    collection: () => ({
+      doc: () => ({
+        collection: () => {
+          const realCol = env.fs.collection().doc().collection();
+          return {
+            ...realCol,
+            doc: id => {
+              const r = realCol.doc(id);
+              return { ...r, set: (...a) => failNet ? Promise.reject({ code: 'unavailable' }) : r.set(...a) };
+            },
+            // bez internetu zmiany z innych urządzeń nie docierają; po powrocie przychodzi jeden odczyt ze wszystkim, co się zmieniło
+            where: (...w) => ({
+              onSnapshot: cb => {
+                let snap = null; const missed = new Map();
+                flushSnap = () => { if (!snap) return; const q = snap, L = [...missed.values()]; snap = null; missed.clear(); cb({ ...q, docChanges: () => L }); };
+                return realCol.where(...w).onSnapshot(q => {
+                  if (!failNet) return cb(q);
+                  snap = q; q.docChanges().forEach(c => missed.set(c.doc.id, c));
+                });
+              }
+            })
+          };
+        }
+      })
+    }),
+    runTransaction: fn => failNet ? Promise.reject({ code: 'unavailable' }) : env.fs.runTransaction(fn)
+  };
+  const inst = Cloud.makeCloudDb({
+    firebase: env.firebase, fs: fsProxy, user: { uid: 'u1' },
+    localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => delete store[k] },
+    crypto: require('node:crypto').webcrypto, Engine, navigator: nav,
+    addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
+    onProblem: m => { if (m) problems.push(m); }
+  });
+  let state = {};
+  inst.db.collection('fin').onSnapshot(q => {
+    const o = {}; q.docs.forEach(d => { o[d.id] = d.data().v; }); state = o;
+  }, () => {});
+  return {
+    ...inst, store, problems, getState: () => state,
+    setOnline: v => { nav.onLine = v; failNet = !v; if (v) { (listeners.online || []).forEach(fn => fn()); flushSnap(); } }
+  };
+}
+
+test('Synchronizacja 2 urządzeń (cloudDb): równoczesne wydatki online/offline, transakcje sekcji i przyrostowe docChanges', async () => {
+  const env = makeFakeFirestore();
+  // Wstępne dane: 25 historycznych miesięcy + sekcja streams
+  for (let m = 1; m <= 12; m++) {
+    const id = `tx_2025-${String(m).padStart(2, '0')}`, t = { id: 'h' + m, d: `2025-${String(m).padStart(2, '0')}-10`, amt: 100 + m, cat: 's1' };
+    await env.fs.collection().doc().collection().doc(id).set({ e: { [t.id]: { n: m, j: JSON.stringify(t) } }, h: { seed: 1 } });
+  }
+  const baseStreams = [{ id: 's1', name: 'Jedzenie', amt: 1600 }, { id: 's2', name: 'Prąd', amt: 200 }];
+  await env.fs.collection().doc().collection().doc('streams').set({ v: JSON.stringify(baseStreams), h: { seed: 1 } });
+
+  const devA = makeDevice(env, 'devA', true);
+  const devB = makeDevice(env, 'devB', true);
+  assert.equal(devA.getState().streams.length, 2);
+
+  // Przyrostowy odczyt: dodanie 1 wydatku na devA parsuje na devB tylko 1 nowy wpis, a nie 12 starych miesięcy
+  let parses = 0;
+  const origParse = JSON.parse;
+  JSON.parse = (...a) => { parses++; return origParse(...a); };
+  try {
+    await devA.db.doc('fin/tx_2027-01').set({ v: [{ id: 'tA', d: '2027-01-02', amt: 45, shop: 'Żabka' }], b: [] });
+  } finally {
+    JSON.parse = origParse;
+  }
+  assert.ok(parses <= 4, `Oczekiwano przyrostowego JSON.parse (<=4), a wykonano ${parses}`);
+  assert.equal(devB.getState()['tx_2027-01'].length, 1);
+
+  // Praca offline na devB i równoczesny zapis na devA: żaden wydatek ani zmiana budżetu nie ginie
+  devB.setOnline(false);
+  await devB.db.doc('fin/tx_2027-01').set({
+    v: [...devB.getState()['tx_2027-01'], { id: 'tB_off', d: '2027-01-02', amt: 120, shop: 'Lidl' }],
+    b: devB.getState()['tx_2027-01']
+  });
+  await devB.db.doc('fin/streams').set({
+    v: [{ id: 's1', name: 'Jedzenie', amt: 1600 }, { id: 's2', name: 'Prąd', amt: 320 }],
+    b: baseStreams
+  });
+
+  // W tym czasie devA (online) zmienia inną pozycję w streams i dodaje swój wydatek
+  await devA.db.doc('fin/tx_2027-01').set({
+    v: [...devA.getState()['tx_2027-01'], { id: 'tA2', d: '2027-01-02', amt: 80, shop: 'Orlen' }],
+    b: devA.getState()['tx_2027-01']
+  });
+  await devA.db.doc('fin/streams').set({
+    v: [{ id: 's1', name: 'Jedzenie', amt: 2200 }, { id: 's2', name: 'Prąd', amt: 200 }],
+    b: baseStreams
+  });
+
+  // Bez internetu devB nie widzi zmian z devA, a jego własne czekają w dzienniku i nie są zgłaszane jako błąd
+  assert.deepEqual(devB.getState()['tx_2027-01'].map(t => t.id), ['tA']);
+  assert.deepEqual(devB.getState().streams, baseStreams);
+  assert.deepEqual(Object.keys(JSON.parse(devB.store['fin-own']).log).sort(), ['streams', 'tx_2027-01']);
+  assert.deepEqual(devB.problems, []);
+
+  // Powrót internetu na devB
+  devB.setOnline(true);
+  await new Promise(r => setTimeout(r, 450));
+
+  const txIdsA = devA.getState()['tx_2027-01'].map(t => t.id).sort();
+  const txIdsB = devB.getState()['tx_2027-01'].map(t => t.id).sort();
+  assert.deepEqual(txIdsA, ['tA', 'tA2', 'tB_off']);
+  assert.deepEqual(txIdsB, ['tA', 'tA2', 'tB_off']);
+  assert.deepEqual(devA.getState().streams, [{ id: 's1', name: 'Jedzenie', amt: 2200 }, { id: 's2', name: 'Prąd', amt: 320 }]);
+  assert.deepEqual(devB.getState().streams, [{ id: 's1', name: 'Jedzenie', amt: 2200 }, { id: 's2', name: 'Prąd', amt: 320 }]);
+});
+
+test('Zapis bez internetu (cloudDb): cofnięta zmiana nie wraca, a to, czego dziennik nie wyśle, nadal zgłasza błąd', async () => {
+  const env = makeFakeFirestore(), a = { id: 'a', d: '2027-01-02', amt: 10 }, b = { id: 'b', d: '2027-01-02', amt: 20 };
+  await env.fs.collection().doc().collection().doc('tx_2027-01').set({ e: { a: { n: 1, j: JSON.stringify(a) } }, h: { seed: 1 } });
+  const dev = makeDevice(env, 'devC', true), put = (v, was) => dev.db.doc('fin/tx_2027-01').set({ v, b: was });
+  dev.setOnline(false);
+  await put([a, b], [a]);
+  await put([a], [a, b]);
+  await assert.rejects(dev.db.doc('fin/goals').set({ v: [{ id: 'g' }], b: [] }), { code: 'unavailable' }, 'nowej sekcji redo nie wyśle, więc aplikacja musi ponowić');
+  await assert.rejects(dev.keep('klucz-testowy'), { code: 'unavailable' }, 'klucza nie ma w dzienniku');
+  assert.deepEqual(dev.problems, []);
+  dev.setOnline(true);
+  await new Promise(r => setTimeout(r, 350));
+  assert.deepEqual(dev.getState()['tx_2027-01'].map(t => t.id), ['a']);
+  assert.deepEqual(Object.keys(env.docs.get('tx_2027-01').e), ['a']);
+  assert.ok(env.docs.get('tx_2027-01').h.devC > 0, 'zaległy zapis powinien dojść do chmury');
+});
+
+test('Kopie dzienne w chmurze (zkop_*): podział powyżej 800 KB omija limit 1 MB Firestore i sprząta wszystkie części', async () => {
+  const env = makeFakeFirestore();
+  const dev = makeDevice(env, 'devK', true);
+  // 1,95 MB danych skompresowanych -> 3 części po <= 800 KB
+  const big = new Uint8Array(1950000);
+  for (let i = 0; i < big.length; i++) big[i] = (i * 31 + 7) & 255;
+
+  await dev.kop.put('2027-01-01', { t: 1000, n: 1934 }, big, []);
+  assert.ok(env.docs.has('zkop_2027-01-01') && env.docs.has('zkop_2027-01-01~1') && env.docs.has('zkop_2027-01-01~2'));
+  assert.ok(env.docs.get('zkop_2027-01-01').b.size <= Cloud.KCHUNK);
+  assert.ok(env.docs.get('zkop_2027-01-01~1').b.size <= Cloud.KCHUNK);
+
+  const list1 = await dev.kop.list();
+  assert.equal(list1['2027-01-01'].c, 3);
+  const out = await dev.kop.get('2027-01-01');
+  assert.equal(out.length, big.length);
+  assert.equal(Buffer.compare(Buffer.from(out), Buffer.from(big)), 0);
+
+  // Rotacja starej wieloczęściowej kopii usuwa dokument główny i wszystkie części ~1..~2
+  await dev.kop.put('2027-01-02', { t: 2000, n: 1940 }, new Uint8Array([1, 2, 3]), ['2027-01-01']);
+  assert.equal(env.docs.has('zkop_2027-01-01'), false);
+  assert.equal(env.docs.has('zkop_2027-01-01~1'), false);
+  assert.equal(env.docs.has('zkop_2027-01-01~2'), false);
+  assert.deepEqual([...(await dev.kop.get('2027-01-02'))], [1, 2, 3]);
+});
+
+test('Ledger.flat i Ledger.unflat: osobne dokumenty kont_<id>, migracja ze starego fin/kont i usuwanie (tombstone)', () => {
+  const known = new Map();
+  const legacyRaw = {
+    settings: { start: '2027-01' },
+    kont: {
+      'PKO BP': { n: 'PKO BP', per: [['2026-12-01', '2026-12-31']], pts: {}, o: [{ id: 'o1', d: '2026-12-05', a: -25, n: 'Żabka' }] },
+      'Alior Business / PLN': { n: 'Alior Business', per: [['2026-12-01', '2026-12-31']], pts: {}, o: [{ id: 'o2', d: '2026-12-10', a: 5000, n: 'Klient' }] }
+    }
+  };
+  const s1 = Ledger.unflat(legacyRaw, known);
+  assert.equal(Object.keys(s1.kont).length, 2);
+  assert.equal(s1.kont['PKO BP'].o[0].a, -25);
+
+  for (const k of ['PKO BP', 'Alior Business / PLN', 'żął/spacja..test']) {
+    const docId = Ledger.kontDoc(k);
+    assert.match(docId, /^kont_[a-zA-Z0-9_-]+$/);
+    assert.ok(docId < 'zdj_', `${docId} musi być alfabetycznie przed zdj_`);
+  }
+
+  // Usunięcie jednego konta tworzy tombstone { k, x: 1 }, który wygrywa nawet ze starym fin/kont
+  delete s1.kont['Alior Business / PLN'];
+  s1.kont['PKO BP'].o.push({ id: 'o3', d: '2026-12-12', a: -50, n: 'Lidl' });
+  const f1 = Ledger.flat(s1, known, false);
+  const aliorDoc = Ledger.kontDoc('Alior Business / PLN'), pkoDoc = Ledger.kontDoc('PKO BP');
+  assert.deepEqual(f1[aliorDoc], { k: 'Alior Business / PLN', x: 1 });
+  assert.equal(f1[pkoDoc].v.o.length, 2);
+
+  const mergedWithLegacy = Ledger.unflat({ ...legacyRaw, ...f1 });
+  assert.deepEqual(Object.keys(mergedWithLegacy.kont), ['PKO BP']);
+  assert.equal(mergedWithLegacy.kont['PKO BP'].o.length, 2);
+});
+
+test('Service Worker (docs/sw.js): błyskawiczny cache-first dla nawigacji i plików CORE oraz aktualizacja w tle', async () => {
+  const swSrc = fs.readFileSync(path.join(ROOT, 'docs/sw.js'), 'utf8');
+  const handlers = {};
+  const store = new Map();
+  let updateCalls = 0, fetchCalls = [];
+  const caches = {
+    open: async name => {
+      if (!store.has(name)) store.set(name, new Map());
+      const bucket = store.get(name);
+      return {
+        addAll: async reqs => { for (const r of reqs) { const u = typeof r === 'string' ? r : r.url; bucket.set(new URL(u, 'https://example.test/finanse/').href, { url: u, body: 'cached:' + u }); } },
+        match: async (req, opts) => {
+          const raw = typeof req === 'string' ? req : req.url;
+          const u = new URL(raw, 'https://example.test/finanse/');
+          if (opts?.ignoreSearch) u.search = '';
+          return bucket.get(u.href) || null;
+        },
+        put: async (req, res) => { const raw = typeof req === 'string' ? req : req.url; bucket.set(new URL(raw, 'https://example.test/finanse/').href, res); }
+      };
+    },
+    keys: async () => [...store.keys()],
+    delete: async k => store.delete(k)
+  };
+  await caches.open('finanse-oldversion');
+  await caches.open('udostepnione');
+  const self = {
+    addEventListener: (ev, fn) => { handlers[ev] = fn; },
+    skipWaiting: () => {},
+    clients: { claim: () => {} },
+    registration: { update: async () => { updateCalls++; } }
+  };
+  class FakeRequest { constructor(url, o = {}) { this.url = new URL(url, 'https://example.test/finanse/').href; this.cache = o.cache; this.method = o.method || 'GET'; this.mode = o.mode || 'cors'; } }
+  const FakeResponse = { error: () => ({ ok: false, status: 0 }), redirect: (u, s) => ({ redirect: u, status: s }) };
+  const fakeFetch = async req => { fetchCalls.push(req.url); return { ok: true, url: req.url, body: 'net:' + req.url, clone() { return { ...this }; } }; };
+
+  new Function('self', 'caches', 'Request', 'Response', 'URL', 'location', 'fetch', swSrc)(
+    self, caches, FakeRequest, FakeResponse, URL, new URL('https://example.test/finanse/sw.js'), fakeFetch
+  );
+
+  let waitP;
+  handlers.install({ waitUntil: p => { waitP = p; } });
+  await waitP;
+  handlers.activate({ waitUntil: p => { waitP = p; } });
+  await waitP;
+  assert.equal(store.has('finanse-oldversion'), false, 'Stary cache finanse-* powinien zostać usunięty');
+  assert.equal(store.has('udostepnione'), true, 'Cache udostepnione nie może być skasowany');
+
+  // Nawigacja ./?dodaj=1 idzie natychmiast z pamięci (0 zapytań sieciowych fetch) i zleca update() w tle
+  let respP;
+  handlers.fetch({ request: new FakeRequest('https://example.test/finanse/?dodaj=1', { mode: 'navigate' }), respondWith: p => { respP = p; } });
+  const navRes = await respP;
+  assert.equal(navRes.body, 'cached:https://example.test/finanse/');
+  assert.equal(fetchCalls.length, 0, 'Nawigacja nie powinna czekać na sieć');
+  assert.equal(updateCalls, 1, 'Nawigacja powinna wywołać registration.update() w tle');
+
+  // Ciężka biblioteka spoza CORE (np. pol.traineddata.gz) pobiera się przy pierwszym użyciu i trafia do cache
+  handlers.fetch({ request: new FakeRequest('https://example.test/finanse/vendor/pol.traineddata.gz'), respondWith: p => { respP = p; } });
+  const ocr1 = await respP;
+  assert.equal(fetchCalls.length, 1);
+  assert.ok(ocr1.body.startsWith('net:'));
+  handlers.fetch({ request: new FakeRequest('https://example.test/finanse/vendor/pol.traineddata.gz'), respondWith: p => { respP = p; } });
+  const ocr2 = await respP;
+  assert.equal(fetchCalls.length, 1, 'Drugi odczyt ciężkiej biblioteki powinien pójść z cache');
+  assert.equal(ocr2.body, ocr1.body);
+});
+
+test('Ui.morph: zachowuje aktywny fokus, kursor w input/textarea i brudne pola nawet przy pojawieniu się banera u góry', () => {
+  class MiniNode {
+    constructor(nodeType, nodeName) {
+      this.nodeType = nodeType; this.nodeName = nodeName; this.childNodes = []; this.attrs = new Map(); this.parentNode = null; this.dataset = {};
+    }
+    get firstChild() { return this.childNodes[0] || null; }
+    get nextSibling() { if (!this.parentNode) return null; const i = this.parentNode.childNodes.indexOf(this); return this.parentNode.childNodes[i + 1] || null; }
+    get attributes() { return [...this.attrs.entries()].map(([name, value]) => ({ name, value })); }
+    get id() { return this.attrs.get('id') || ''; }
+    get textContent() { return this.nodeType === 3 ? this.data : this.childNodes.map(c => c.textContent).join(''); }
+    hasAttribute(n) { return this.attrs.has(n); }
+    getAttribute(n) { return this.attrs.has(n) ? this.attrs.get(n) : null; }
+    setAttribute(n, v) { this.attrs.set(n, String(v)); if (n.startsWith('data-')) this.dataset[n.slice(5)] = String(v); }
+    removeAttribute(n) { this.attrs.delete(n); }
+    appendChild(c) { if (c.parentNode) c.remove(); c.parentNode = this; this.childNodes.push(c); return c; }
+    append(...cs) { cs.forEach(c => this.appendChild(c)); }
+    insertBefore(n, ref) { if (!ref) return this.appendChild(n); if (n.parentNode) n.remove(); const i = this.childNodes.indexOf(ref); n.parentNode = this; this.childNodes.splice(i, 0, n); return n; }
+    remove() { if (!this.parentNode) return; const i = this.parentNode.childNodes.indexOf(this); if (i >= 0) this.parentNode.childNodes.splice(i, 1); this.parentNode = null; }
+    replaceWith(n) { if (!this.parentNode) return; if (n.parentNode) n.remove(); const p = this.parentNode, i = p.childNodes.indexOf(this); this.parentNode = null; n.parentNode = p; p.childNodes[i] = n; }
+    contains(target) { if (this === target) return true; return this.childNodes.some(c => c.contains?.(target)); }
+  }
+  const el = (tag, attrs = {}, ...kids) => {
+    const n = new MiniNode(1, tag.toUpperCase());
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (tag.toUpperCase() === 'INPUT') { n.type = attrs.type || 'text'; n.value = attrs.value ?? ''; }
+    if (tag.toUpperCase() === 'TEXTAREA') { n.value = kids[0]?.data ?? ''; }
+    kids.forEach(k => n.appendChild(typeof k === 'string' ? Object.assign(new MiniNode(3, '#text'), { data: k }) : k));
+    return n;
+  };
+
+  // Ekran z formularzem (input + textarea + nieaktywne brudne pole #ppl-in)
+  const inpAmt = el('input', { id: 'tx-amt', value: '' });
+  const areaNote = el('textarea', { id: 'k-add' }, '');
+  const dirtyUnfocused = el('input', { id: 'ppl-in', value: '' });
+  const panel = el('section', { class: 'panel' }, inpAmt, areaNote, dirtyUnfocused);
+  const root = el('main', {}, panel);
+
+  // Użytkownik wpisał tekst do #ppl-in (już bez fokusu) oraz właśnie pisze w #tx-amt (aktywny fokus)
+  Ui.markDirty(dirtyUnfocused);
+  dirtyUnfocused.value = 'Jan Kowalski';
+  Ui.markDirty(inpAmt);
+  inpAmt.value = '45,5';
+  const doc = { activeElement: inpAmt };
+  let panelDetached = false;
+  const origReplace = panel.replaceWith.bind(panel);
+  panel.replaceWith = (...a) => { panelDetached = true; return origReplace(...a); };
+
+  // W tle pojawia się baner nad formularzem!
+  const next1 = el('main', {},
+    el('div', { class: 'note' }, 'Rozpoznaję produkty w tle: 40%'),
+    el('section', { class: 'panel' },
+      el('input', { id: 'tx-amt', value: '' }),
+      el('textarea', { id: 'k-add' }, ''),
+      el('input', { id: 'ppl-in', value: '' })
+    )
+  );
+  Ui.morph(root, next1, doc);
+  assert.equal(panelDetached, false, 'Panel z aktywnym polem nie może zostać odpięty ani podmieniony przy wstawieniu banera');
+  assert.equal(root.childNodes.length, 2);
+  assert.equal(root.childNodes[1], panel);
+  assert.equal(inpAmt.value, '45,5', 'Aktywne pole zachowuje wpisywaną kwotę');
+  assert.equal(dirtyUnfocused.value, 'Jan Kowalski', 'Nieaktywne brudne pole zachowuje niewysłany tekst');
+
+  // Teraz użytkownik przenosi fokus do textarea, a baner u góry znika!
+  doc.activeElement = areaNote;
+  Ui.markDirty(areaNote);
+  areaNote.value = 'wczoraj kawa 14 i taksówka 38';
+  const next2 = el('main', {},
+    el('section', { class: 'panel' },
+      el('input', { id: 'tx-amt', value: '' }),
+      el('textarea', { id: 'k-add' }, ''),
+      el('input', { id: 'ppl-in', value: '' })
+    )
+  );
+  Ui.morph(root, next2, doc);
+  assert.equal(panelDetached, false, 'Panel z aktywnym textarea nie może zostać odpięty przy usunięciu banera');
+  assert.equal(root.childNodes.length, 1);
+  assert.equal(root.childNodes[0], panel);
+  assert.equal(areaNote.value, 'wczoraj kawa 14 i taksówka 38');
+  assert.equal(inpAmt.value, '45,5');
+
+  // Po wysłaniu formularza (_done = true) pole wraca do nowej wartości z widoku
+  inpAmt._done = true;
+  Ui.morph(root, el('main', {}, el('section', { class: 'panel' }, el('input', { id: 'tx-amt', value: '' }), el('textarea', { id: 'k-add' }, ''), el('input', { id: 'ppl-in', value: '' }))), { activeElement: null });
+  assert.equal(inpAmt.value, '');
+});
+
+test('Bezpieczeństwo CSP, brak inline onclick oraz wczesny start motywu i workflow CI', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'docs/index.html'), 'utf8');
+  assert.ok(html.includes('http-equiv="Content-Security-Policy"'), 'Brak polityki CSP w docs/index.html');
+  assert.ok(html.includes("script-src 'self' 'wasm-unsafe-eval' https://apis.google.com;"), 'CSP musi blokować inline skrypty (brak unsafe-inline w script-src)');
+  assert.ok(!/script-src[^;]*\s'unsafe-(?:inline|eval)'/.test(html));
+
+  for (const dir of ['src', 'web', 'docs']) {
+    for (const f of fs.readdirSync(path.join(ROOT, dir))) {
+      if (!/\.(js|html)$/.test(f)) continue;
+      const txt = fs.readFileSync(path.join(ROOT, dir, f), 'utf8');
+      assert.ok(!/\bon(click|load|error|change|submit|input)\s*=\s*["']/i.test(txt), `Atrybut inline event handler w ${dir}/${f} narusza CSP`);
+    }
+  }
+
+  const lock = fs.readFileSync(path.join(ROOT, 'web/lock.js'), 'utf8');
+  assert.ok(lock.includes("localStorage.getItem('fin-skin')"), 'lock.js powinien nakładać zapamiętany motyw przed pierwszym rysowaniem');
+
+  const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/test.yml'), 'utf8');
+  assert.ok(ci.includes('python3 build.py') && ci.includes('git diff --exit-code docs/') && ci.includes('node --test tests/test_finanse.js'));
 });

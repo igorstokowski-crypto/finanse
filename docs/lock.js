@@ -1,6 +1,17 @@
 // Blokada ekranu: PIN i odcisk palca. Ustawiana osobno na każdym urządzeniu, nic z niej nie trafia na konto ani do kopii.
 // Zasłania aplikację przed kimś, kto weźmie odblokowany telefon. Nie szyfruje danych zapisanych w przeglądarce.
 (() => {
+  // ostatnio wybrany motyw nakładamy od razu, zanim wczyta się baza albo pokaże ekran PIN-u
+  try {
+    const TC = { jasny: '#f2f5f9', noc: '#0b0e15', granat: '#0e1628', morski: '#0c2027', sage: '#0f1c18', sliwka: '#161124', blekit: '#e4ebf5', piasek: '#efe9df', slate: '#131720', kawa: '#1b1613', szary: '#181b20' }, LT = ['jasny', 'blekit', 'piasek'];
+    const m = localStorage.getItem('fin-skin') || 'auto', sk = m === 'auto' || !TC[m] ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'noc' : 'jasny') : m, lt = LT.includes(sk);
+    document.body.dataset.skin = sk; document.documentElement.style.colorScheme = lt ? 'light' : 'dark';
+    document.querySelectorAll('meta[name=theme-color]').forEach(el => el.setAttribute('content', TC[sk]));
+    const fs = localStorage.getItem('fin-fs'), den = localStorage.getItem('fin-den'), ac = localStorage.getItem('fin-acc') || '';
+    if (fs) document.body.dataset.fs = fs;
+    if (den) document.body.dataset.den = den;
+    if (/^#[0-9a-f]{6}$/i.test(ac) && (parseInt(ac.slice(1, 3), 16) * .3 + parseInt(ac.slice(3, 5), 16) * .59 + parseInt(ac.slice(5), 16) * .11 < 130 === lt)) document.body.style.cssText = `--acc:${ac};--on:${lt ? '#ffffff' : '#081226'}`;
+  } catch (e) {}
   const K = 'fin-lock', LEN = 4, get = () => { try { return JSON.parse(localStorage.getItem(K)); } catch (e) { return null; } }, set = o => o ? localStorage.setItem(K, JSON.stringify(o)) : localStorage.removeItem(K);
   const enc = b => btoa(String.fromCharCode(...new Uint8Array(b))), dec = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), rnd = n => crypto.getRandomValues(new Uint8Array(n));
   const hash = async (pin, s, n) => enc(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: dec(s), iterations: n }, await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']), 256));

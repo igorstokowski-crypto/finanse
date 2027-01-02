@@ -1,56 +1,29 @@
 {
 const { M, sum } = Engine, FIN = window.FIN; // FIN: tylko w wersji samodzielnej (cloud.js)
 const $ = id => document.getElementById(id);
-const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const uid = () => 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-// porównanie niezależne od kolejności kluczy, bo baza może ją zmienić
-const canon = x => JSON.stringify(x, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
-const clone = x => JSON.parse(JSON.stringify(x));
-
-// ---------- liczby i daty ----------
-const nf0 = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 0, useGrouping: 'always' });
-const nf2 = new Intl.NumberFormat('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' });
-const nfi = new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2, useGrouping: 'always' });
-const n0 = x => nf0.format(Math.round(x) || 0), zl = x => n0(x) + ' zł', sg = x => (x > 0 ? '+' : '') + n0(x);
-const MN = ['styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec', 'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'];
-const ML = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
-const MS = ['sty', 'lut', 'mar', 'kwi', 'maj', 'cze', 'lip', 'sie', 'wrz', 'paź', 'lis', 'gru'];
-const mn = m => m ? `${MN[M.mon(m) - 1]} ${M.year(m)}` : '—';
-const ml = m => `${ML[M.mon(m) - 1]} ${M.year(m)}`;
-const ms = m => `${MS[M.mon(m) - 1]} ${M.year(m)}`;
-const D2 = x => String(x).padStart(2, '0');
-const iso = (d = new Date()) => `${d.getFullYear()}-${D2(d.getMonth() + 1)}-${D2(d.getDate())}`;
-const pd = t => { const [y, m, d] = t.split('-').map(Number); return new Date(y, m - 1, d); };
-const dim = m => new Date(M.year(m), M.mon(m), 0).getDate();
-const GEN = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-const dg = t => `${+t.slice(8)} ${GEN[+t.slice(5, 7) - 1]}`;
-const cap = t => t ? t[0].toUpperCase() + t.slice(1) : "";
-const today = () => { const d = new Date(); return M.str(d.getFullYear() * 12 + d.getMonth()); };
-const plur = (n, a, b, c) => n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c;
-// „1 600,50”, ale też „72000+500-20” – proste działania w polu kwoty
-function num(t) {
-  t = String(t).replace(/zł|[\s\u00a0\u202f']/g, '').replace(/,/g, '.').replace(/[−–]/g, '-');
-  if (!t) return null;
-  if (!/^[-+]?\d*\.?\d+([-+*/]\d*\.?\d+)*$/.test(t)) return NaN;
-  const r = Math.round(t.match(/[+-]?[^+-]+/g).reduce((s, p) => {
-    const q = p.split(/([*/])/); let v = +q[0];
-    for (let i = 1; i < q.length; i += 2) v = q[i] === '*' ? v * q[i + 1] : v / q[i + 1];
-    return s + v;
-  }, 0) * 10000) / 10000;
-  return Number.isFinite(r) ? r : NaN;
-}
+const {
+  esc, uid, canon, clone, nf0, nf2, nfi, n0, zl, sg, short,
+  MN, ML, MS, GEN, mn, ml, ms, D2, iso, pd, dim, lastOf, addD, dg, cap, today, plur, dayI, dayN, dd,
+  num, csvq, ticks, curve, SKINS, LIGHT, morph, fill
+} = Ui;
+const {
+  kontDoc, normal, normTxList, secSame,
+  gross, gKey, zAuto, zEff, zParts, zPick, zApply, zMove, zDrop, zPut, dropTx, zNear,
+  ebId, perM, perIn, perOf, kontOf, kontGen, opNear, opGap, opSame, kontPair, kontTw,
+  kontPts, kontUniq, kontSelf, kontBank, kontJoin, kontDup, ownCsv, KI, kIco
+} = Ledger;
 
 // ---------- stan ----------
-// nazwy z wagą z Kauflandu („Banany kg 0,910 KG”) poprawiam przy każdym odczycie
-const normal = j => { const o = Engine.normalize(j); for (const m in o.tx) for (const x of o.tx[m]) if (Array.isArray(x.it)) x.it = x.it.filter(l => l && typeof l === 'object').map(Slownik.line); else delete x.it; return o; };
 let S = Engine.normalize(null), C = null, ready = false, empty = false, db = null, dl = null, ai = null, aiImg = 0;
 const R = Receipts, RF = {}; // RF: pliki czekające na odczyt
 let past = [], next = [];
 const ui = { year: null, mode: 'mies', range: '', dlg: null, fwd: false, sim: {}, loan: 0, open: null, simName: '', fold: {}, sop: {}, rc: [], rz: [], bk: null, st: null };
 const pend = {}, busy = {}, fails = {};
-// wydatki trzymamy w osobnym dokumencie na każdy miesiąc (tx_2026-12), resztę po jednym na sekcję
-const flat = s => { const o = {}; for (const k of Engine.KEYS) if (k !== 'tx') o[k] = s[k]; for (const m in s.tx) o['tx_' + m] = s.tx[m]; return o; };
-const unflat = raw => { const o = { tx: {} }; for (const k in raw) if (k.startsWith('tx_')) o.tx[k.slice(3)] = raw[k] || []; else o[k] = raw[k]; return normal(o); };
+// wydatki trzymamy w osobnym dokumencie na każdy miesiąc (tx_2026-12), a księgi bankowe w osobnych dokumentach kont_<id>
+const knownKont = new Map();
+let clearLegacyKont = false;
+const flat = s => Ledger.flat(s, knownKont, clearLegacyKont);
+const unflat = raw => Ledger.unflat(raw, knownKont);
 
 function status() {
   const p = Object.keys(pend).length || Object.values(busy).some(Boolean);
@@ -61,7 +34,8 @@ function status() {
 let base = {}, going = {}, last = null, lastN = 0, lastT = 0;
 async function flush(k) {
   if (busy[k] || !pend[k] || !db) return;
-  const was = base[k], v = flat(S)[k], n0 = lastN; busy[k] = true; delete pend[k]; going[k] = Engine.diff(was, v); base[k] = v;
+  const was = base[k], v = flat(S)[k], n0 = lastN; if (v === undefined) { delete pend[k]; return; }
+  busy[k] = true; delete pend[k]; going[k] = Engine.diff(was, v); base[k] = v;
   try { await db.doc('fin/' + k).set({ v: clone(v), b: was }); delete fails[k]; }
   catch (e) { base[k] = was; fails[k] = 1; pend[k] = 1; setTimeout(() => flush(k), 4000); }
   busy[k] = false; delete going[k]; if ((db.again || fails[k]) && lastN > n0) { clearTimeout(lastT); lastT = setTimeout(() => recv(last), 60); } top();
@@ -72,30 +46,38 @@ const flushAll = () => Object.keys(pend).forEach(flush);
 addEventListener('pagehide', flushAll); document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });
 // co przyszło, łączę z tym, co jest w drodze i czego jeszcze nie wysłałem: żadna strona nie kasuje zmian drugiej
 function recv(raw) {
-  const first = !ready, mine = flat(S), got = flat(unflat(clone(raw))), fresh = {}; let news = false;
-  if (first) base = { ...got };
+  const first = !ready, mine = flat(S), got = flat(unflat(raw)), fresh = {}; let news = false;
+  if (first) base = clone(got);
   else for (const k in { ...got, ...base, ...mine }) {
     if (!(k in got) && k.startsWith('tx_')) got[k] = [];
     if (going[k]) got[k] = Engine.patch(got[k], going[k]);
     const d = Engine.diff(base[k], got[k]); if (d) { fresh[k] = d; news = true; }
-    const my = pend[k] && Engine.diff(base[k], mine[k]); base[k] = got[k]; if (my) got[k] = Engine.patch(got[k], my);
+    const my = pend[k] && Engine.diff(base[k], mine[k]); base[k] = clone(got[k]); if (my) got[k] = Engine.patch(got[k], my);
   }
-  if (!first && canon(got) === canon(mine)) return false;
-  // „Cofnij” ma cofać tylko własne zmiany, więc wcześniejsze stany też dostają to, co przyszło
-  if (news) { const up = z => { const f = flat(z); for (const k in fresh) f[k] = Engine.patch(f[k], fresh[k]); return unflat(clone(f)); }; past = past.slice(-20).map(up); next = next.slice(-20).map(up); }
-  S = unflat(clone(got)); C = null; ready = true; empty = !S.settings.start; render(); return true;
+  const allKeys = Object.keys({ ...got, ...mine });
+  if (!first && allKeys.every(k => secSame(got[k], mine[k]))) return false;
+  // „Cofnij” ma cofać tylko własne zmiany: kopiujemy wyłącznie sekcje, które faktycznie przyszły z zewnątrz
+  if (news) {
+    const up = z => { const f = flat(z); for (const k in fresh) f[k] = clone(Engine.patch(f[k], fresh[k])); return unflat(f); };
+    past = past.slice(-20).map(up); next = next.slice(-20).map(up);
+  }
+  const nextGot = {};
+  for (const k in got) nextGot[k] = !first && secSame(got[k], mine[k]) ? mine[k] : clone(got[k]);
+  S = unflat(nextGot); C = null; ready = true; empty = !S.settings.start; render(); return true;
 }
 function put(nextState) {
   for (const m in S.tx) nextState.tx[m] ??= [];
+  for (const k in S.kont) knownKont.set(kontDoc(k), k);
+  for (const k in nextState.kont) knownKont.set(kontDoc(k), k);
   nextState.rules = Engine.normRules(nextState.rules); // reguły ze stałym id łączą się między urządzeniami po jednej
   const a = flat(S), b = flat(nextState);
-  for (const k in b) if (JSON.stringify(b[k]) !== JSON.stringify(a[k])) { pend[k] = 1; setTimeout(() => flush(k), 200); }
+  for (const k in b) if (b[k] !== a[k] && JSON.stringify(b[k]) !== JSON.stringify(a[k])) { pend[k] = 1; setTimeout(() => flush(k), 200); }
   S = nextState; C = null;
 }
 function edit(fn, msg) {
   if (!ready) return toast('Jeszcze wczytuję dane.');
   const n = clone(S); fn(n);
-  if (JSON.stringify(n) === JSON.stringify(S)) return render();
+  if (Object.keys(n).every(k => JSON.stringify(n[k]) === JSON.stringify(S[k]))) return render();
   past.push(S); if (past.length > 100) past.shift(); next = [];
   put(n); render();
   if (msg) toast(msg, true);
@@ -140,25 +122,6 @@ const bar = (l, v, w, c, a) => `<${a ? `button type="button" ${a}` : 'div'}><spa
 // ---------- wykresy ----------
 let charts = {};
 const chart = (id, o) => { charts[id] = o; return `<div class="chart" id="ch-${id}" data-skip tabindex="0" role="img" aria-label="${esc(o.label)}"${o.h ? ` style="--h:${o.h}px"` : ''}></div>`; };
-function ticks(a, b) {
-  const s0 = (b - a) / 4 || 1, p = 10 ** Math.floor(Math.log10(s0)), s = [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= s0);
-  const r = []; for (let v = Math.floor(a / s) * s; v < b + s; v += s) r.push(v); return r;
-}
-const short = v => Math.abs(v) >= 1e6 ? nfi.format(v / 1e6) + ' mln' : Math.abs(v) >= 1000 ? nfi.format(v / 1000) + ' tys.' : nfi.format(v);
-// wygładzona krzywa monotoniczna: nie wystrzeliwuje ponad prawdziwe kwoty w punktach
-function curve(pts) {
-  const m = pts.length; if (!m) return '';
-  if (m === 1) return `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-  if (m === 2) return `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}L${pts[1][0].toFixed(1)} ${pts[1][1].toFixed(1)}`;
-  const d = [], t = new Array(m);
-  for (let i = 0; i < m - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / ((pts[i + 1][0] - pts[i][0]) || 1));
-  t[0] = d[0]; t[m - 1] = d[m - 2];
-  for (let i = 1; i < m - 1; i++) t[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
-  for (let i = 0; i < m - 1; i++) if (d[i]) { const a = t[i] / d[i], b = t[i + 1] / d[i], h = Math.hypot(a, b); if (h > 3) { t[i] = 3 / h * a * d[i]; t[i + 1] = 3 / h * b * d[i]; } }
-  let s = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-  for (let i = 0; i < m - 1; i++) { const dx = (pts[i + 1][0] - pts[i][0]) / 3; s += `C${(pts[i][0] + dx).toFixed(1)} ${(pts[i][1] + t[i] * dx).toFixed(1)},${(pts[i + 1][0] - dx).toFixed(1)} ${(pts[i + 1][1] - t[i + 1] * dx).toFixed(1)},${pts[i + 1][0].toFixed(1)} ${pts[i + 1][1].toFixed(1)}`; }
-  return s;
-}
 function draw(id) {
   const el = $('ch-' + id), o = charts[id]; if (!el || !o) return;
   const W = el.clientWidth, H = el.clientHeight, L = 66, R = 14, T = 26, B = 28, n = o.xs.length; if (!W || !n) return;
@@ -215,7 +178,7 @@ const SUBN = { wydatki: 'Wpisy', plan: 'Miesiące', majatek: 'Konta' }, navOf = 
 const ICO = { start: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', wydatki: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', plan: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', majatek: 'M4 7h15v12H4zM4 7l11-3v3M15 13h4', wiecej: 'M5 12h.01M12 12h.01M19 12h.01', firma: 'M4 8h16v11H4zM9 8V5h6v3', suplementy: 'M8 4h8v4H8zM7 8h10v12H7zM7 13h10', ustawienia: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4' };
 Object.assign(ICO, { mail: 'M3 6h18v12H3zM3 7l9 7 9-7', zapytaj: 'M4 5h16v11H11l-5 4v-4H4zM8 10h.01M12 10h.01M16 10h.01', plus: 'M12 5v14M5 12h14', cam: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10.5a3 3 0 1 0 .01 0', up: 'M12 16V4M7 9l5-5 5 5M5 20h14', pig: 'M5 12a6 5 0 0 1 12-1l3 1v3l-3 1-1 3h-3v-2h-3v2H7l-1-4a5 5 0 0 1-1-3z' });
 const DARK = matchMedia('(prefers-color-scheme: dark)'); DARK.addEventListener('change', () => ready && render());
-const SKINS = [["auto", "Automatyczny", "linear-gradient(135deg,#ffffff 50%,#131824 50%)", "#2563eb", "#f2f5f9"], ["jasny", "Jasny", "#ffffff", "#2563eb", "#f2f5f9"], ["noc", "Ciemny", "#131824", "#6ea8ff", "#0b0e15"], ["granat", "Granat", "#16223b", "#ffb38a", "#0e1628"], ["morski", "Morski", "#132f38", "#67e8f9", "#0c2027"], ["sage", "Szmaragd", "#172923", "#6ee7b7", "#0f1c18"], ["sliwka", "Śliwka", "#221b36", "#ffd76e", "#161124"], ["blekit", "Chłodny błękit", "#f8faff", "#1d4ed8", "#e4ebf5"], ["piasek", "Ciepły piasek", "#fcfaf6", "#1f6147", "#efe9df"], ["slate", "Grafit", "#1c222f", "#93bbfd", "#131720"], ["kawa", "Kawa", "#27201c", "#f6c992", "#1b1613"], ["szary", "Stalowy", "#22262e", "#7dd3fc", "#181b20"]], LIGHT = ['jasny', 'blekit', 'piasek'], skinMode = () => SKINS.some(q => q[0] === S.settings.skin) ? S.settings.skin : 'auto', skinOf = () => { const m = skinMode(); return m === 'auto' ? (DARK.matches ? 'noc' : 'jasny') : m; };
+const skinMode = () => Ui.skinMode(S.settings.skin), skinOf = () => Ui.skinOf(S.settings.skin, DARK.matches);
 const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[k]}"/></svg>`;
 function subnav(v) {
   const g = navOf(v), L = g === 'wiecej' ? [] : NAV[g][1].filter(k => !PAR[k]).filter(shown(PAR[v] || v)); if (L.length < 2) return '';
@@ -245,7 +208,7 @@ const panels = () => (S.settings.panels || ['saldo', 'miesiac', 'skarb']).filter
 const tiles = () => S.settings.tiles || Object.keys(TILES).filter(k => k !== 'net' && (k !== 'jars' || S.jars.length));
 
 // ---------- AI ----------
-const keep = k => ui.keep?.[k] || '', drop = k => { if (ui.keep) ui.keep[k] = ''; const e = document.querySelector(`[data-keep="${k}"]`); if (e) e.value = ''; };
+const keep = k => ui.keep?.[k] || '', drop = k => { if (ui.keep) ui.keep[k] = ''; const e = document.querySelector(`[data-keep="${k}"]`); if (e) { e.value = ''; e._dirty = false; } };
 const area = (k, ph, l, go, rows = 2) => `<textarea id="k-${k}" data-keep="${k}"${go ? ` data-go="${go}"` : ''} rows="${rows}" placeholder="${esc(ph)}" aria-label="${esc(l)}">${esc(keep(k))}</textarea>`;
 const pick = (k, t, acc = 'image/*,.pdf,application/pdf') => `<label class="btn">${t}<input type="file" data-aif="${k}" id="aif-${k}" accept="${acc}"></label>`;
 // polskie imiona: przelewy do osób nie idą do AI z nazwiskiem
@@ -630,7 +593,6 @@ function nextPanel() {
 // zakupy z paragonów w kilku grupach zamiast jednego „Jedzenia”; udział z rachunku dzielonego liczę proporcjonalnie
 const BASIC = new Set(['mięso i ryby', 'nabiał i jajka', 'warzywa i owoce', 'pieczywo', 'suche i przyprawy']);
 const tShop = /media ?expert|rtv ?euro|euro ?(rtv|net)|x-?kom|morele|komputronik|media ?markt|neonet|\bispot|cortland|samsung/, lKind = l => ownOf(l.n)?.k || (l.w ? (KI[l.k] ? l.k : 'inne') : (Slownik.tech(l.n) ? 'elektronika' : Slownik.kind(l.n)) || (KI[l.k] ? l.k : 'inne')), lGrp = l => { if (l.pr) return 'Prezenty'; const t = l.w ? '' : pinfo(l.n).t; if (BAG.test(t) || /^(kaucja|puszka zwrotna|torba)/i.test(l.n)) return 'Kaucje i torby'; const k = lKind(l); return BASIC.has(k) ? 'Zwykłe zakupy' : t === 'napój energetyczny' ? 'Napoje energetyczne' : k === 'napoje' ? 'Inne napoje' : cap(k); };
-const gross = x => x.full ?? R.r2(x.amt + (x.zw || 0) + (x.zf || 0)), gKey = x => x.rid || x.id;
 // zakup bez paragonu w piekarni to pieczywo, w barze jedzenie na mieście; w zwykłym sklepie nie wiadomo
 const NOIT = 'Bez paragonu', noK = x => plc(x.shop)?.k || (isEat(x.shop) ? 'gastro' : undefined), KSERV = { 'opłaty': 'Opłaty bankowe', 'siłownia': 'Siłownia', raty: 'Raty', fryzjer: 'Fryzjer i kosmetyczka', darowizny: 'Zbiórki i darowizny', 'usługi': 'Usługi', ubezpieczenia: 'Ubezpieczenia', transport: 'Transport', paliwo: 'Paliwo', wyjazdy: 'Wyjazdy' }, noG = x => { const k = noK(x); return { pieczywo: 'Zwykłe zakupy', gastro: 'Jedzenie na mieście', ...KSERV }[k] || (KI[k] ? cap(k) : NOIT); };
 // ten sam wydatek liczony po miejscu zakupu
@@ -891,27 +853,9 @@ function fixedAll() {
 const PERN = { 1: 'co miesiąc', 2: 'co 2 miesiące', 3: 'co kwartał', 6: 'co pół roku', 12: 'co rok' };
 const missing = m => Insights.gaps(S.banks, m, iso()).map(g => `${g.b}: brak wyciągu ${g.all ? 'za ' + mn(m) : g.solid && g.from !== g.to ? `od ${dg(g.from)} do ${dg(g.to)}` : g.from === g.to ? 'za ' + dg(g.from) : 'za część miesiąca'}`);
 // ---------- pieniądze za przepracowany miesiąc: co już przyszło, a co się spóźnia ----------
-// S.firm.got: umowa:miesiąc -> rozliczone wpłaty ('man', gdy odhaczone ręcznie)
-const payGot = (k, m) => S.firm.got?.[k.id + ':' + m], payRev = (k, m) => calc().firm.get(m).by[S.contracts.indexOf(k)] || 0, payOps = (k, m) => Firm.regular(S.firm, S.contracts, k, m);
-// część kwoty netto, która zostaje Ci po ZUS, podatku i kosztach za ten miesiąc
-const payNet = (k, m, v = payRev(k, m)) => { const q = calc().firm.get(m); return q.rev > 0 ? Math.max(0, q.net * v / q.rev) : 0; };
-const payAccs = () => S.accounts.filter(a => Engine.payAcc(a) && +a.amt > .5).map(a => [a, Engine.payMonth(a, S.settings.start)]);
-// wpłaty, które przyszły po końcu miesiąca, a konto „Wypłata…” dalej na nie czeka
-function payIn() {
-  const done = new Set(Object.values(S.firm.got || {}).flat());
-  return payAccs().flatMap(([a, m]) => S.contracts.map(k => ({ a, k, m, L: (payGot(k, m) || []).includes('man') ? [] : payOps(k, m).filter(o => o.d > lastOf(m) && !done.has(o.id)) })).filter(q => q.L.length));
-}
-// termin minął, a faktury za ten miesiąc nie ma w wyciągach; po 45 dniach przestaję przypominać
-const payLate = () => [1, 2, 3, 4, 5].flatMap(i => { const m = M.add(today(), -i); return S.contracts.filter(k => Firm.payDay(k, m) && payRev(k, m) > 0 && !payGot(k, m) && !payOps(k, m).length).map(k => { const p = Firm.payDay(k, m); return { k, m, d: Firm.due(p.slice(0, 7), +p.slice(8)) }; }); }).filter(q => q.d < iso() && dd(q.d, iso()) <= 45);
-// co się stanie po rozliczeniu: ile dopisać do konta i ile zostanie na „Wypłata…”
-function paidPlan(id, m) {
-  const k = S.contracts.find(q => q.id === id), a = payAccs().find(q => q[1] === m)?.[0]; if (!k || !a) return null;
-  const L = payIn().find(q => q.k === k && q.m === m)?.L || [], all = L.length ? payNet(k, m, sum(L, o => o.amt - o.vat)) : payNet(k, m), last = !S.contracts.some(q => q !== k && payRev(q, m) > 0 && !payGot(q, m) && !payOps(q, m).some(o => o.d <= lastOf(m)));
-  const def = last && Math.abs(a.amt - all) <= 15 ? +a.amt : Math.floor(all), t = String(ui.paid ?? ''), v = t.trim() ? Math.max(0, num(t) || 0) : def;
-  return { k, a, L, last, def, v, rest: last ? 0 : Math.max(0, R.r2(a.amt - v)) };
-}
-// wszystko rozliczone, a na „Wypłata…” coś zostało: dwa urządzenia rozliczyły różne wpłaty bez internetu
-const payRest = () => payAccs().filter(([a, m]) => { const L = S.contracts.filter(k => payRev(k, m) > 0); return L.length && L.every(k => payGot(k, m)); });
+const { payGot, payRev, payOps, payNet, payAccs, payIn, payLate, paidPlan, payRest, planEnd, payNext } = Pay.bind({
+  s: () => S, c: calc, iso, today, mn, num, paid: () => ui.paid, cpay: () => ui.cpay, b2b: () => lkB2b()
+});
 const monN = m => mn(m).split(' ')[0].toLowerCase();
 function payNotes() {
   const cov = firmCover().map(p => p[1]).sort().at(-1) || '';
@@ -1076,7 +1020,6 @@ function prodMake(r) {
 }
 const prodTodo = () => { const N = {}; for (const l of rcLines()) if (l.a > 0 && !/^(kaucja|zakupy$|nieodczytana)/i.test(l.n)) { const k = Insights.pkey(l.n); if (k && !S.prod[k] && !Slownik.type(l.n) && !Slownik.nameless(l.n) && !l.w && !WEB.test(l.shop)) N[k] = l.n; } return Object.values(N); };
 const until = d => { const n = daysTo(d); return n < 0 ? 'minęło ' + dg(d) : n === 0 ? 'dziś ostatni dzień' : `jeszcze ${n} ${plur(n, 'dzień', 'dni', 'dni')}`; };
-const addD = (d, n) => { const x = pd(d); x.setDate(x.getDate() + n); return iso(x); };
 const gwEnd = g => { if (!g.d || !+g.mies) return null; const y = M.add(g.d.slice(0, 7), +g.mies); return `${y}-${D2(Math.min(+g.d.slice(8), dim(y)))}`; }, gwRet = g => g.d && +g.dni ? addD(g.d, +g.dni) : null;
 // ---------- sprzęt i prezenty ----------
 function techList() {
@@ -1140,8 +1083,6 @@ function listSug() {
   return prodAll().TY.filter(p => p.due && p.days > 3 && !BAG.test(Insights.fold(p.name)) && !Slownik.nameless(p.n) && !(q.skip[p.k] > now) && !q.own.some(o => Insights.fold(o.n) === Insights.fold(p.name))).map(p => ({ ...p, n: p.name, ok: !!q.ok[p.k] && q.ok[p.k] > p.last })).filter(p => !p.ok || q.ok[p.k] === now).sort((a, b) => b.late - a.late).slice(0, 25);
 }
 // ---------- wygląd produktów ----------
-const KI = { 'mięso i ryby': ['#ff9f91', 'M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM18 12l3-4v8zM7.500 11h.01'], 'nabiał i jajka': ['#9fc3ff', 'M8 3h8v3l2 4v11H6V10l2-4zM6 13h12'], 'warzywa i owoce': ['#a8e08f', 'M12 8c-3-2.500-7-.5-7 4 0 4 3 8 5 8 1 0 1-.6 2-.6s1 .6 2 .6c2 0 5-4 5-8 0-4.500-4-6.500-7-4zM12 8c0-2 1-4 3-4'], pieczywo: ['#ffd479', 'M5 9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4c0 1-.5 2-1 2.500V19H6v-7.500C5.500 11 5 10 5 9z'], 'gotowe jedzenie': ['#ffb87a', 'M4 11h16v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM9 7V4M12 7V3M15 7V4'], 'słodycze i przekąski': ['#f5a8cf', 'M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M8.500 10 4 7v10l4.500-3M15.500 10 20 7v10l-4.500-3'], napoje: ['#8fe0d6', 'M6 8h12l-1.500 13h-9zM12 8l2-5h3'], alkohol: ['#d9b3ff', 'M7 3h10l-1 6a4 4 0 0 1-8 0zM12 13v8M8 21h8'], 'suche i przyprawy': ['#e3cf9f', 'M7 3h10v4H7zM6 7h12v14H6zM6 12h12'], 'chemia i kosmetyki': ['#b9cbe0', 'M9 9h6v12H9zM10 9V5h5l2 2M10 5H7'], elektronika: ['#b9c7ff', 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2'], 'zwierzęta': ['#d2bfaa', 'M12 12c-3 0-5 3-5 5s2 3 5 2c3 1 5 0 5-2s-2-5-5-5zM7 9h.01M10.500 6h.01M13.500 6h.01M17 9h.01'], 'zdrowie i suplementy': ['#8fe0b0', 'M12 5v14M5 12h14M4 4h16v16H4z'], 'dom i ogród': ['#ffc9a3', 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6'], 'ubrania i dodatki': ['#d8c4ff', 'M8 4 3 8l3 3 1-1v10h10V10l1 1 3-3-5-4c-1 2-7 2-8 0z'], 'sport i auto': ['#a9d8ff', 'M5 17a3 3 0 1 0 .01 0M19 17a3 3 0 1 0 .01 0M5 17l4-8h6l4 8M9 9l4 8'], 'gry i hobby': ['#ffe08a', 'M4 8h16v9H4zM8 11v3M6.500 12.500h3M15 12h.01M17 13.500h.01'], książki: ['#c9b8ff', 'M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM5 18a2 2 0 0 1 2-2h12M9 8h6'], 'gry planszowe': ['#ffe08a', 'M5 5h14v14H5zM9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01'], rozrywka: ['#ffb3d1', 'M4 7h16v4a1.500 1.500 0 0 0 0 3v3H4v-3a1.500 1.500 0 0 0 0-3zM14 7v10'], 'hobby i zabawki': ['#a5e3d0', 'M12 4l2.300 5 5.200.600-3.900 3.600 1.100 5.300-4.700-2.700-4.700 2.700 1.100-5.300L4.500 9.600 9.700 9z'], przesyłki: ['#e3c49a', 'M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8'], rachunki: ['#b9c9dc', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'], inne: ['#cbd3de', 'M4 9h16l-2 11H6zM8 9l3-5M16 9l-3-5'] };
-const kIco = k => `<i class="mono" style="--c:${(KI[k] || KI.inne)[0]}" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${(KI[k] || KI.inne)[1]}"/></svg></i>`;
 const pKind = p => Slownik.kind(p.n) || (KI[p.kind] ? p.kind : 'inne');
 // [nazwa, odmiana i wielkość]; w obrębie jednego rodzaju samo słowo rodzaju jest zbędne
 function pName(p, inType) {
@@ -1267,47 +1208,14 @@ function versusPanel(l) {
 // ---------- znajomi ----------
 const owed = x => x.full ? Math.max(0, R.r2(x.full - x.amt - (x.back || 0) - (x.zw || 0) - (x.zf || 0))) : 0;
 // ---------- zwroty ----------
-// zs trzyma źródła: o zamówienie w sklepie, m maile, b bank, r Ty, w to, na co jeszcze czekasz. Liczy się największa kwota, więc ten sam zwrot z dwóch miejsc nie odejmie się dwa razy.
-const zAuto = z => R.r2(Math.max(z.o || 0, sum(z.m || [], q => q), sum(z.b || [], q => q[1]))), zEff = z => !z ? 0 : z.r ?? zAuto(z);
-const zParts = (s, k) => { const L = []; for (const m in s.tx) for (const x of s.tx[m]) if (gKey(x) === k) L.push(x); return L; };
 // sklep dalej pokazuje „zwrot w toku”, choć bank oddał już całość: czekanie znika
 const zwFix = () => { if (!S?.settings?.start || ui.dlg) return 0; const L = zGrps().filter(g => g.z?.w && g.z.w > g.sum - Math.min(zEff(g.z), g.sum) + .005).map(g => g.k); if (L.length) quiet(s => L.forEach(k => zApply(s, k))); return L.length; };
-// za które produkty jest zwrot: zaznaczone, wszystkie albo te, których ceny dają dokładnie tę kwotę
-function zPick(L, a) {
-  const eq = q => Math.abs(sum(q, l => l.a) - a) < .005, was = L.filter(l => l.z); if (was.length && eq(was)) return was; const P = L.filter(l => l.a > 0), one = P.filter(l => eq([l])); if (one.length) return [one[0]]; const cut = L.filter(l => l.a < 0), net = cut.length ? P.filter(l => eq([l, ...cut])) : []; if (net.length === 1) return [net[0], ...cut]; // produkt po rabacie
-  if (P.length <= 12) { const H = []; for (let i = 1; i < 1 << P.length && H.length < 2; i++) { const q = P.filter((l, j) => i >> j & 1); if (q.length > 1 && eq(q)) H.push(q); } if (H.length === 1) return H[0]; } return [];
-}
-function zApply(s, k) {
-  const P = zParts(s, k); if (!P.length) return; const h = P.find(x => x.zs) || P[0], tot = R.r2(sum(P, x => (x.za == null ? gross(x) : x.full ?? x.za))), L = P.flatMap(x => x.it || []);
-  for (const x of P) { if (x.za != null) x.amt = x.za; delete x.za; delete x.zw; delete x.zf; }
-  let a = Math.min(zEff(h.zs), tot); if (h.zs?.w && h.zs.w > tot - a + .005) { const w = R.r2(tot - a); if (w > .01) h.zs.w = w; else { delete h.zs.w; delete h.zs.t; } } const all = a > 0 && a >= tot - .005, pick = all ? L : a > 0 ? (q => P.some(x => { const s = sum((x.it || []).filter(l => q.includes(l)), l => l.a); return s < 0 || s > gross(x) + .005; }) ? [] : q)(zPick(L, a)) : []; for (const l of L) if (pick.includes(l)) l.z = 1; else delete l.z;
-  const part = P.map(x => all ? gross(x) : pick.length ? R.r2(sum((x.it || []).filter(l => l.z), l => l.a)) : 0);
-  if (!pick.length && !all) P.map((x, i) => [gross(x), i]).sort((p, q) => q[0] - p[0]).forEach(([g, i]) => { const z = Math.min(g, a); part[i] = z; a = R.r2(a - z); });
-  P.forEach((x, i) => { const z = part[i]; if (z > 0) { const f = x.full ? x.amt / x.full : 1; x.za = x.amt; x.zw = z; x.amt = Math.max(0, R.r2(x.amt - z * f)); } });
-  // zakup do oddania jest zamrożony: to pieniądze w sklepie, a nie wydatek; gdy go zostawisz, wraca do wydatków
-  let fz = Math.min(h.zs?.w || 0, R.r2(tot - sum(part, q => q))); P.map((x, i) => [R.r2(gross(x) - part[i]), x]).sort((p, q) => q[0] - p[0]).forEach(([g, x]) => { const z = Math.min(g, fz); if (z > .004) { x.za ??= x.amt; x.zf = R.r2(z); x.amt = Math.max(0, R.r2(x.amt - z * (x.full ? x.za / x.full : 1))); fz = R.r2(fz - z); } });
-  if (h.zs && !zEff(h.zs) && !h.zs.w && !h.zs.b?.length && !h.zs.m?.length) delete h.zs;
-}
 const zwT = g => { const n = S.settings.zd?.length ? zDays(g.shop) : 0, d = addD(g.d, Math.max(30, n)); return d; };
-// wpis w „Do odebrania” przechodzi razem z zakupem; gdy zakup znika, własny wpis zostaje, a założony przez aplikację odchodzi
-const zMove = (s, a, b) => { if (a !== b) for (const q of s.receivables) if (q.k === a) q.k = b; };
-const zDrop = (s, k, shop) => { s.receivables = s.receivables.filter(q => q.k !== k || q.kind !== 'Zwroty' || !(shop && String(q.name || '').startsWith(shop + ': '))); for (const q of s.receivables) if (q.k === k) delete q.k; };
-function zPut(s, k, c, v) {
-  const P = zParts(s, k); if (!P.length) return false; const h = P.find(x => x.zs) || P[0], z = h.zs ||= {}, was = zAuto(z), was0 = zEff(z);
-  // sklep nie podał kwoty: nie kasuję tego, na co już czekasz
-  if (c === 'o') { if (v.a || v.w) { z.o = v.a || 0; z.w = v.w || 0; } } else if (c === 'b') { if (!(z.b ||= []).some(q => q[0] === v.id)) z.b.push([v.id, v.a]); } else if (c === 'm') { if (!(z.m ||= []).some(q => Math.abs(q - v.a) < .005)) z.m.push(v.a); } else if (c === 'w') z.w = v; else { z.r = v; if (z.w && v >= z.w - .005) delete z.w; }
-  if (z.r != null && c !== 'r' && zAuto(z) > was && zAuto(z) > z.r) delete z.r;
-  // czekasz już tylko na resztę; ten sam zwrot z maila i z banku liczy się raz
-  if ('bm'.includes(c) && z.w) z.w = R.r2(Math.max(0, z.w - Math.max(0, zEff(z) - was0))); else if (c === 'o' && v.w) z.w = R.r2(Math.max(0, Math.min(v.w, (v.a || 0) + v.w - zEff(z)))); if (!(z.w > .004)) { delete z.w; delete z.t; }
-  zApply(s, k); if (c === 'b') { const w = zParts(s, k).find(x => x.zs)?.zs.w || 0; if (w) { for (const q of s.receivables) if (q.k === k && q.kind === 'Zwroty' && q.amt > w) q.amt = w; } else s.receivables = s.receivables.filter(q => q.k !== k || q.kind !== 'Zwroty'); }
-  return true;
-}
 // zakupy, których może dotyczyć zwrot
 function zBuys(d, a, back = 120) {
   const G = {}; for (const m in S.tx) for (const x of S.tx[m]) if (x.d <= d && dd(x.d, d) <= back) { const g = G[gKey(x)] ||= { k: gKey(x), x, shop: txName(x), d: x.d, sum: 0, my: 0, zw: 0, z: null, xid: x.xid || '', it: [] }; g.sum = R.r2(g.sum + gross(x)); g.zw = R.r2(g.zw + (x.zw || 0)); g.z ||= x.zs; g.it.push(...(x.it || [])); }
   return Object.values(G).filter(g => g.sum >= a - .005).sort((p, q) => p.d < q.d ? 1 : -1);
 }
-const zNear = (g, n) => { const a = Bank.fold(g.shop), b = Bank.fold(n || ''), w = b.split(' ')[0]; return !!a && !!b && (a.includes(b) || b.includes(a) || w.length > 3 && a.includes(w)) || g.shop === 'Amazon' && /amzn|amazon/.test(b) || g.shop === 'Allegro' && /allegro|payu/.test(b); };
 // najpewniejszy zakup: czekający zwrot, cała kwota albo cena produktu; przy kilku równych decydujesz Ty
 function zGuess(d, a, shop, order) {
   const L = zBuys(d, a), eq = v => Math.abs((v || 0) - a) < .005; if (order) { const g = L.find(g => g.xid.includes(order)); if (g) return g; } const N = L.filter(g => zNear(g, shop) && !(g.z?.b?.length && g.sum - g.zw < a - .005));
@@ -1431,8 +1339,6 @@ const shares = (a, d) => [[1, 'Cała moja'], [2, 'Po pół'], [3, '1/3'], [4, '1
 
 // ---------- wyciągi z banku ----------
 const bkBtn = (i = '', k) => `<label class="${i ? 'q' : 'btn'}">${k ? ico(k) : i}Wyciąg<input type="file" id="bk-file" data-bkf="1" accept=".csv,.zip,.sta,.mt940,application/zip,application/x-zip-compressed,application/octet-stream,text/csv,text/comma-separated-values,application/vnd.ms-excel,text/plain" multiple></label>`;
-// dni liczę z samej daty, bez godzin: przy zmianie czasu doba ma 23 albo 25 godzin; wynik zapamiętuję, bo te same daty wracają tysiące razy
-const DI = {}, dayI = d => DI[d] ??= Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 864e5, dayN = (a, b) => dayI(b) - dayI(a), dd = (a, b) => Math.abs(dayN(a, b));
 // operacje odłożone na później leżą w danych, więc widać je na każdym urządzeniu
 // doładowania ZEN z księgi, które nie mają jeszcze swojego przelewu z innego banku; bank podpisuje taki przelew operatorem płatności, np. Autopay
 const TOPN = /^(Autopay|PayU|PayPro|Przelewy ?24|Tpay|Blue Media)/i, isTop = o => /^Doładowanie ZEN/.test(o.n || '');
@@ -1499,87 +1405,21 @@ function lostIn(ops) {
   return new Set(ops.filter(o => (o.kind === 'friend' || o.kind === 'in') && R0.has(o.id) && !sure.has(o.id) && !isMe(o.nm) && incSug(o.nm) !== 'own' && (o.ret || o.kind === 'friend' || shopIn(o.nm) || person(o.nm))).filter(o => { const q = !person(o.nm) && out.find(q => !used.has(q.id) && (q.key === o.key || zNear({ shop: inName(q.nm) }, inName(o.nm))) && Math.abs(q.amt - o.amt) < .005 && q.d <= o.d && dd(q.d, o.d) <= 120); if (q) used.add(q.id); return !q; }).map(o => o.id));
 }
 // ---------- zgodność z bankiem ----------
-// Księga konta: { n: nazwa, cur, per: okresy, pe i pf: okresy z banku i z plików, pts: salda na koniec dnia, o: [{ id, x: drugi numer, d, a, n, t: własny przelew }] }.
-// To samo konto z pliku i z banku bywa pod dwoma kluczami, a ta sama operacja ma w nich dwa numery; łączę je w jedną księgę.
-const ebId = i => /^eb/.test(i || '');
-const perM = L => { const O = []; for (const p of [...L].sort((p, q) => p[0] < q[0] ? -1 : 1)) { const l = O.at(-1); if (l && p[0] <= addD(l[1], 1)) { if (p[1] > l[1]) l[1] = p[1]; } else O.push([...p]); } return O; }, perIn = (L, d) => L.some(p => d >= p[0] && d <= p[1]);
-// które dni zna bank (e = 1), a które pliki; w starszych księgach poznaję to po samych operacjach
-const perOf = (K, e) => { if (K[e ? 'pe' : 'pf']) return K[e ? 'pe' : 'pf']; const L = K.o.filter(o => ebId(o.id) === !!e || o.x && ebId(o.x) === !!e); return L.length ? perM([[L[0].d, L.at(-1).d], ...(L.length === K.o.length ? K.per : [])]) : []; };
-const kontOf = (K, e) => K.o.filter(o => ebId(o.id) === !!e && !o.x);
-const kontGen = n => /^(Przelew (na telefon|bez odbiorcy|wychodz|przychodz)|Płatność w internecie)/.test(n || '');
-const opNear = (a, b) => !!a.n && !!b.n && (zNear({ shop: a.n }, b.n) || zNear({ shop: b.n }, a.n)), opGap = (a, b) => dd(a.d, b.d);
-// bank i plik potrafią inaczej nazwać tę samą płatność: wystarczy ogólna nazwa po jednej stronie albo ten sam dzień i kwota z groszami
-const opSame = (a, b) => opNear(a, b) || kontGen(a.n) || kontGen(b.n) || opGap(a, b) === 0 && Math.abs(a.a % 1) > .004;
-function kontPair(A, B) {
-  const free = [...B], P = new Map();
-  for (const [n, name] of [[0, 1], [1, 1], [3, 1], [0, 0], [1, 0], [3, 0]]) for (const o of A) if (!P.has(o)) { const i = free.findIndex(q => Math.abs(q.a - o.a) < .005 && opGap(o, q) <= n && (!name || opNear(o, q))); if (i >= 0) P.set(o, free.splice(i, 1)[0]); }
-  return P;
-}
-// pary plik → bank z dni, które mają oba źródła, i ile ich najwyżej mogło być; na skraju okresu data bywa przesunięta o dzień czy dwa, więc samotnej operacji szukam pary też tuż za nim
-function kontTw(F0, B) {
-  const f = perOf(F0, 0), e = perOf(B, 1), inW = o => perIn(f, o.d) && perIn(e, o.d), A1 = kontOf(F0, 0), B1 = kontOf(B, 1), a = A1.filter(inW), b = B1.filter(inW), P = kontPair(a, b), used = new Set(P.values());
-  const more = (L, M1, put) => { const free = M1.filter(o => !inW(o)); for (const o of L) { const i = free.findIndex(q => Math.abs(q.a - o.a) < .005 && opGap(o, q) <= 3 && (opSame(o, q) || Math.abs(o.a % 1) > .004)); if (i >= 0) put(o, free.splice(i, 1)[0]); } };
-  const m = Math.max(a.length, b.length); more(a.filter(o => !P.has(o)), B1, (o, q) => P.set(o, q)); more(b.filter(o => !used.has(o)), A1, (o, q) => P.set(q, o)); return { P, m };
-}
-// gdy znam operację pod jednym numerem, znam ją też pod drugim: ponowne pobranie nie zrobi z niej nowego wpisu
-const kontAl = (seen, K0 = S.kont) => { for (const K of Object.values(K0 || {})) for (const o of K.o) if (o.x) { if (seen.has(o.id)) seen.add(o.x); else if (seen.has(o.x)) seen.add(o.id); } return seen; };
-// salda konta po dniach; takie, które nie pasuje do sąsiednich, choć one pasują do siebie, stoi pod złą datą
-function kontPts(K) {
-  const df = (a, b) => { const x = sum(K.o.filter(o => o.d > a && o.d <= b), o => o.a); return K.pts[b].flatMap(p => K.pts[a].map(q => R.r2(p - q - x))).sort((p, q) => Math.abs(p) - Math.abs(q))[0]; }, fit = (a, b) => Math.abs(df(a, b)) < .005;
-  const L = Object.keys(K.pts || {}).sort(), bad = L.filter((d, i) => i && i < L.length - 1 && !fit(L[i - 1], d) && !fit(d, L[i + 1]) && fit(L[i - 1], L[i + 1])), P = L.filter(d => !bad.includes(d));
-  return { df, P, bad, ok: P.slice(1).flatMap((b, i) => fit(P[i], b) ? [[P[i], b]] : []) };
-}
-// operacja zostaje na liście raz, z oboma numerami; wygrywa pierwsza, bo ma datę księgowania z nowszego pobrania
-const kontUniq = L => {
-  const by = new Map(), one = []; for (const o of L) { const q = by.get(o.id) || o.x && by.get(o.x); if (!q) { one.push(o); by.set(o.id, o); if (o.x) by.set(o.x, o); continue; } const y = [o.id, o.x].find(i => i && i !== q.id && i !== q.x); if (y && !q.x) { q.x = y; by.set(y, q); } if (o.t) q.t = 1; } return one.sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0);
-};
-// w jednej księdze łączę operację z pliku z tą samą z banku; pary przyjmuję tylko wtedy, gdy salda nie zaczną się przez to rozjeżdżać
-function kontSelf(K) {
-  const one = kontUniq(K.o), n = K.o.length - one.length; K.o = one; const { P } = kontTw(K, K); if (!P.size) return n; const left = K.o.filter(o => !P.has(o)), miss = o => { const q = kontPts({ ...K, o }); return q.P.length - 1 - q.ok.length; }; if (miss(left) > miss(K.o)) return n;
-  for (const [f, o] of P) { o.x = f.id; if (f.t) o.t = 1; if (f.n && (!o.n || kontGen(o.n))) o.n = f.n; } K.o = left; return n + P.size;
-}
-const kontBank = K => K.n.split(',')[0] + '|' + (K.cur || '');
-function kontJoin(s, keep = '') {
-  const K = s.kont || {}; let n = 0;
-  // XXX to u banku „bez waluty”, czyli złotówki; konto bez operacji i sald nic nie wnosi
-  for (const i of Object.keys(K)) { if (/^(PLN|XXX)$/.test(K[i].cur || '')) { delete K[i].cur; n++; } if (i !== keep && !K[i].o.length && !Object.keys(K[i].pts || {}).length) { delete K[i]; n++; } }
-  for (const i in K) n += kontSelf(K[i]);
-  for (const i of Object.keys(K)) for (const j of Object.keys(K)) {
-    const a = K[i], b = K[j]; if (i === j || i === keep || !a?.o.length || !b?.o.length || kontBank(a) !== kontBank(b) || j !== keep && a.o.length > b.o.length) continue; // mniejsza trafia do większej
-    // to samo konto: wspólny numer albo prawie wszystkie operacje z tych samych dni w parach
-    const ids = new Set(b.o.flatMap(o => [o.id, o.x])); if (!a.o.some(o => ids.has(o.id) || o.x && ids.has(o.x))) { const T = [kontTw(a, b), kontTw(b, a)], c = T[0].P.size + T[1].P.size, m = T[0].m + T[1].m; if (!(c >= 5 && c >= .7 * m || c > 1 && c === m && T.every(t => [...t.P].every(([p, q]) => opSame(p, q))))) continue; }
-    b.pe = perM([...perOf(a, 1), ...perOf(b, 1)]); b.pf = perM([...perOf(a, 0), ...perOf(b, 0)]); b.per = perM([...a.per, ...b.per]); b.pts ||= {}; for (const d in a.pts || {}) b.pts[d] = [...new Set([...(b.pts[d] || []), ...a.pts[d]])].slice(0, 6); b.o = kontUniq([...b.o, ...a.o]); if (a.n.length > b.n.length) b.n = a.n; kontSelf(b); delete K[i]; n++;
-  }
-  for (const i in K) for (const d of kontPts(K[i]).bad) { delete K[i].pts[d]; n++; }
-  return n;
-}
-// jedna operacja z dwoma numerami zapisana w dwóch miejscach to pewny dubel: zostaje wpis z paragonem, zwrotem albo podziałem
-function kontDup(s) {
-  const W = {}, put = (i, t, x) => { if (i) (W[i] ||= []).push([t, x]); }, del = new Set(), out = [], G = {};
-  for (const m in s.tx) for (const x of s.tx[m]) { (G[gKey(x)] ||= []).push(x); for (const i of [x.bid, ...(x.bx || [])]) put(i, 'w', x); for (const i of x.rb || []) put(i, 'o', x); for (const q of x.zs?.b || []) put(q[0], 'z', x); }
-  for (const m in s.inc) for (const x of s.inc[m]) put(x.bid, 'p', x); for (const o of s.firm.ops) put(o.id, 'f', o); for (const q of s.todo.mv || []) put(q.id, 'r', q);
-  const rich = k => G[k].some(x => x.it?.length || x.rid || x.zs || x.full != null || x.note) ? 2 : G[k].some(x => x.u) ? 1 : 0;
-  for (const K of Object.values(s.kont || {})) for (const o of K.o) {
-    const A1 = W[o.id], B1 = o.x && W[o.x]; if (!A1 || !B1) continue; const [ta, a] = A1[0], [tb, b] = B1[0]; if (a === b) continue;
-    if (ta === 'w' && tb === 'w') { const ka = gKey(a), kb = gKey(b); if (ka === kb) continue; const na = a.shop || '', nb = b.shop || ''; if (na && nb && !zNear({ shop: na }, nb) && !zNear({ shop: nb }, na)) continue; const ra = rich(ka), rb = rich(kb), k = ra === rb ? (ebId(o.id) ? ka : kb) : ra > rb ? kb : ka; if (rich(k) === 2 && ra === rb || G[k].length > 1 || [G[k][0].bid, ...(G[k][0].bx || [])].filter(Boolean).length > 1) continue; del.add(G[k][0]); out.push(G[k][0]); }
-    else if (ta === 'r' || tb === 'r') { const q = ta === 'r' && tb === 'r' ? (!a.ok === !b.ok ? (ebId(a.id) ? a : b) : a.ok ? b : a) : ta === 'r' ? a : b; del.add(q); out.push(q); }
-    else if (ta === 'p' && tb === 'p' || ta === 'f' && tb === 'f') { const q = ebId(o.id) ? a : b; del.add(q); out.push(q); }
-  }
-  if (del.size) { for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => !del.has(x)); for (const m in s.inc) s.inc[m] = s.inc[m].filter(x => !del.has(x)); s.firm.ops = s.firm.ops.filter(x => !del.has(x)); s.todo.mv = (s.todo.mv || []).filter(x => !del.has(x)); }
-  return out;
-}
+const kontAl = (seen, K0 = S.kont) => Ledger.kontAl(seen, K0);
+const kontPut = (s, leds) => Ledger.kontPut(s, leds, today());
 function kontTidy() {
   if (!S?.settings?.start || ui.dlg || !Object.keys(S.kont || {}).length) return 0; const t = clone(S), n = kontJoin(t), D = kontDup(t); if (!n && !D.length) return 0;
   if (n) quiet(s => { kontJoin(s); }); if (!D.length) return 0; const w = D.filter(x => x.amt != null), z = sum(w, x => x.amt);
   edit(s => { kontDup(s); }, `Usunięte duble z dwóch źródeł banku: ${D.length}${z > .5 ? `, razem ${nf2.format(z)} zł` : ''}.`); return D.length;
 }
-// S.kont[konto] = { n, cur, per: [[od, do]], pts: { dzień: [saldo na koniec dnia] }, o: [{ id, d, a, n, t: własny przelew, x: numer z innego źródła }] }
-function kontPut(s, leds) {
-  s.kont ||= {}; const lim = M.add(today(), -24) + '-01'; for (const L of leds) {
-    if (!L?.k || !Array.isArray(L.o) || !L.per || !s.kont[L.k] && !L.o.length) continue; const K = s.kont[L.k] ||= { n: L.n, per: [], pts: {}, o: [] }, e = L.e || L.o.some(o => ebId(o.id)) ? 1 : 0, pe = perOf(K, 1), pf = perOf(K, 0); K.n = L.n; if (L.cur) K.cur = L.cur;
-    const by = new Map(); for (const o of K.o) { if (o.x) by.set(o.x, null); by.set(o.id, o); } for (const o of L.o) if (by.has(o.id)) { const q = by.get(o.id); if (q) q.d = o.d; } else if (o.d >= lim) K.o.push({ id: o.id, d: o.d, a: o.a, n: o.n, ...(o.t ? { t: 1 } : {}) }); K.o = K.o.filter(o => o.d >= lim).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
-    for (const d in L.pts) if (d >= addD(lim, -1)) K.pts[d] = L.pts[d]; K.per = perM([...K.per, L.per]); K.pe = e ? perM([...pe, L.per]) : pe; K.pf = e ? pf : perM([...pf, L.per]); kontJoin(s, L.k);
-  }
+// przeprowadzka ze starego pojedynczego dokumentu fin/kont na osobne dokumenty kont_<id>; stary czyścimy dopiero, gdy wszystkie nowe są już zapisane
+function kontMigrate() {
+  if (!ready || empty || !last || !Object.keys(last.kont || {}).length) return 0;
+  const docs = Object.keys(S.kont || {}).map(kontDoc), miss = docs.filter(d => !(d in last));
+  if (miss.length) { miss.forEach(d => { pend[d] = 1; flush(d); }); return miss.length; }
+  if (docs.some(d => pend[d] || busy[d] || fails[d])) return 0;
+  if (!clearLegacyKont) { clearLegacyKont = true; pend.kont = 1; flush('kont'); return 1; }
+  return 0;
 }
 const KP1 = { w: 'Wydatki', z: 'Zwroty ze sklepów', o: 'Oddane przez bliskich', p: 'Przychody', f: 'Firma', r: 'Rozliczenia i gotówka', t: 'Między Twoimi kontami', n: 'Zakup i jego pełny zwrot', s: 'Pominięte przez Ciebie', c: 'Czeka na Twoją decyzję' };
 let kzC = {}; function kontChk() {
@@ -1625,8 +1465,6 @@ function kontPanel() {
   const V = Object.keys(S.kont || {}).length ? kontChk() : null, ms = V ? Object.keys(V.m).sort().reverse() : [], all = ui.kontA ? ms : ms.slice(0, 6);
   return `<section class="panel" id="zgodnosc"><h2>Zgodność z bankiem</h2>${V ? `<p>${kontNo() + V.bad.length ? 'Coś jeszcze trzeba wyjaśnić.' : 'Każda operacja z banku ma swoje miejsce.'} <span class="mut">Sprawdzone operacje: ${n0(V.n)}.</span></p><div class="list">${all.map(m => { const [c, t] = kontSt(V.m[m]); return `<button type="button" class="li kz" data-a="kontm" data-v="${m}"><span>${cap(mn(m))}<small class="${c === 'ok' ? 'mut' : c}">${t}</small></span><span class="mut">${c === 'ok' ? '✓' : '!'}</span></button>`; }).join('')}</div>${ms.length > 6 ? act('konta', ui.kontA ? 'Pokaż mniej' : `Pokaż wszystkie: ${ms.length}`, {}, 'gh') : ''}${V.bad.length ? `<p><b>Inna kwota niż w banku: ${V.bad.length}</b></p>${act('dlg', 'Pokaż', { 'data-v': 'kont' })}` : ''}<div>${act('dlg', 'Konta z banku', { 'data-v': 'konty' }, 'gh')}</div>` : '<p class="mut">Po następnym pobraniu z banku albo wczytaniu wyciągu sprawdzę, czy salda się zgadzają i czy żadna operacja nie zginęła.</p>'}</section>`;
 }
-// plik zapisany przez tę aplikację: wydatki albo plan
-const ownCsv = t => { const h = Insights.fold(t.replace(/^\ufeff/, '').split(/\r?\n/, 1)[0].replace(/[";,\t]+/g, ' ')); return /^data pozycja kwota sklep\b/.test(h) || /^miesiac\b.*\bfaktyczne saldo\b/.test(h); };
 async function bkRead(files, api, old) {
   const B = { files: [], ops: [], fx: 0, open: null, busy: true }, seen = new Set(S.rules.filter(q => q.n[0] === '#').map(q => q.n.slice(1)));
   for (const m in S.tx) for (const x of S.tx[m]) { if (x.bid) seen.add(x.bid); (x.rb || []).forEach(i => seen.add(i)); (x.bx || []).forEach(i => seen.add(i)); (x.zs?.b || []).forEach(q => seen.add(q[0])); }
@@ -1817,7 +1655,7 @@ const RV = 1, ruleSync = () => {
 // po poprawkach w słowniku rodzaje z zakupów internetowych liczę raz od nowa; kategorie i kwoty zostają
 const KV = 1, kindUp = () => { if (!S?.settings?.start || ui.dlg || S.settings.kv === KV) return 0; let n = 0; const L = new Set(); quiet(s => { for (const m in s.tx) for (const x of s.tx[m]) if (isWeb(x) || isMail(x)) for (const l of x.it || []) { const k = l.a > 0 && !l.rest && !ownOf(l.n, x.shop) && Slownik.net(l.n); if (k && k !== l.k) { l.k = k; L.add(x.id + l.n); } } s.settings.kv = KV; }); n = L.size; return n; };
 const UIV = 1, uiFix = () => { if (!S?.settings?.start || ui.dlg || S.settings.uiv === UIV) return 0; quiet(s => { if (!s.settings.skin || s.settings.skin === 'blekit') s.settings.skin = 'auto'; s.settings.uiv = UIV; }); return 1; };
-const tidyUp = () => { uiFix(); kontTidy(); lateTop(); zwFix(); bankIntFix(); kindUp(); ruleSync(); fxStart(); minusFix(); jarFix(); jarCatFix(); orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
+const tidyUp = () => { uiFix(); kontMigrate(); kontTidy(); lateTop(); zwFix(); bankIntFix(); kindUp(); ruleSync(); fxStart(); minusFix(); jarFix(); jarCatFix(); orphFix(); bizFix(); twinFix(); frzFix(); autoSort(); };
 function autoSort() {
   if (!S?.settings?.start || ui.dlg || !rcCats().length) return 0; const done = new Set(LS('fin-au') || []), P = new Map(), no = new Set();
   for (const x of allTx()) {
@@ -2315,16 +2153,8 @@ function hoursPanel() {
 const newFrom = () => { const K = S.contracts; return S.firm.ops.some(o => o.t === 'inv') ? bookNow().who.filter((n, i, L) => !K.some(k => Firm.same(k.name, n)) && L.findIndex(q => Firm.same(q, n)) === i) : []; };
 const addK = () => `<div class="row">${newFrom().map(n => act('fromfv', `Umowa: ${esc(n)}`, { 'data-v': n })).join('')}${ai && FIN ? pick('umowa', ui.reading === 'umowa' ? 'Czytam umowę…' : 'Wczytaj umowę (PDF, zdjęcie)') : ''}</div>${ai && FIN ? '<p class="sm mut">Umowa trafia w całości do Google Gemini. Jeśli obowiązuje Cię poufność, wpisz warunki ręcznie.</p>' : ''}`;
 const ctxt = k => { const s = (k.steps || []).filter(q => !q.from || q.from <= today()).at(-1) || k.steps?.[0]; return `${nfi.format(s?.amt || 0)} zł ${{ mies: 'na miesiąc', godz: 'za godzinę', dzien: 'za dzień' }[k.mode]}, od: ${ms(k.from)}${k.to ? ', do: ' + ms(k.to) : ''}`; };
-// ile miało zostać na koniec miesiąca: od stanu z zamknięcia poprzedniego, bo dzisiejsze salda mają już w sobie wydatki
-const planEnd = c => { const h = S.history[M.add(c.start, -1)]?.now, r = c.rows[0]; return h == null ? null : h + r.in - r.out - r.ret; };
 const usedSay = r => r.used > .5 ? `<p class="mut">Z tego planu ${zl(r.used)} wydałeś, zanim wpisałeś stan kont ${dg(S.settings.accD)}, więc saldo nie odejmuje tego drugi raz.</p>` : '';
 const payName = () => payAccs().map(q => q[0].name).join(', ');
-// przy zamykaniu miesiąca: konto na pieniądze, które za ten miesiąc dopiero przyjdą
-function payNext(c) {
-  const m = c.start, P = S.accounts.filter(Engine.isPay); if (!P.length || !lkB2b() || P.some(a => +a.amt > .5 && Engine.payMonth(a, m) === m)) return null;
-  const def = Math.max(0, Math.floor(sum(S.contracts.filter(k => payRev(k, m) > 0 && !payGot(k, m) && !payOps(k, m).length), k => payNet(k, m)) / 10) * 10), t = String(ui.cpay ?? '');
-  return { name: 'Wypłata ' + mn(m).toLowerCase(), old: P.find(a => !(+a.amt > .5))?.id || '', def, v: t.trim() ? Math.max(0, num(t) || 0) : def };
-}
 function describe(x) {
   if (x.link === 'jar') return 'z zakładki Skarbonki';
   if (x.link === 'b2b') { const m = calc().payM; return `z zakładki Firma${m ? ', na rękę po ZUS i podatku' : ''}`; }
@@ -2671,30 +2501,9 @@ const D = {
     <div class="figs">${fig('Obecnie', zl(c.nowEnd + add), S.jars.length ? 'z kont, bez skarbonek' : 'z kont')}${e == null ? '' : fig('Miało być', zl(e), 'według planu') + fig('Różnica', sg(d), '', d < 0)}${txs(c.start).length ? fig('Wydane', zl(sum(txs(c.start), x => x.amt)), 'w planie ' + zl(r.out + r.ret - jarIn(r))) : ''}</div>${w === 2 ? `<p class="bad">${cap(mn(c.start))} jeszcze się nie zaczął. Zamkniesz go, gdy minie.</p>` : `${w ? `<p class="bad">${cap(mn(c.start))} jeszcze trwa. Po zamknięciu plan ruszy od następnego miesiąca.</p>` : ''}${act('closeMonth', w && ui.clok ? 'Tak, zamknij przed końcem miesiąca' : 'Zamknij i przejdź do: ' + mn(M.add(c.start, 1)), {}, 'pri')}`}`;
   }
 };
-// 2: miesiąc jeszcze się nie zaczął, 1: trwa, 0: można zamykać (także w jego ostatnim dniu)
-const closeEarly = m => m > today() ? 2 : m === today() && iso() < lastOf(m) ? 1 : 0;
+const closeEarly = m => Ledger.closeEarly(m, iso(), today());
 function open(d) { if (ui.dlg?.t !== d.t) ui.clok = 0, ui.kdel = '', ui.cpay = null; if (d.t === 'paid') ui.paid = null; ui.sprb = d.t !== 'spr' && (ui.dlg?.t === 'spr' || !!ui.dlg && ui.sprb); const same = ui.dlg?.t === d.t; ui.dlg = d; render(); if (!same) $('dlg').scrollTop = 0; }
 
-// ---------- rysowanie: poprawiamy istniejące elementy, żeby nie gubić kursora ani kliknięć ----------
-function morph(a, b) {
-  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && name !== 'open') a.removeAttribute(name);
-  for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-  if (a.hasAttribute('data-skip')) return;
-  const A = [...a.childNodes], B = [...b.childNodes];
-  B.forEach((y, i) => {
-    const x = A[i];
-    if (!x) a.append(y);
-    else if (x.nodeType !== y.nodeType || x.nodeName !== y.nodeName || (x.id || '') !== (y.id || '') || x.type !== y.type) x.replaceWith(y);
-    else if (x.nodeType === 3) { if (x.data !== y.data) x.data = y.data; }
-    else morph(x, y);
-  });
-  A.slice(B.length).forEach(x => x.remove());
-  if (a.nodeName === 'INPUT') {
-    if (a.type === 'checkbox') a.checked = b.hasAttribute('checked');
-    else if (a.type !== 'file' && (a !== document.activeElement || a._done)) { const v = b.getAttribute('value') ?? ''; if (a.value !== v) a.value = v; a._done = false; }
-  } else if (a.nodeName === 'SELECT' && a.dataset.v != null) a.value = a.dataset.v;
-}
-function fill(el, html) { const t = el.cloneNode(false); t.innerHTML = html; morph(el, t); }
 let hidden = false; try { hidden = localStorage.getItem('fin-hide') === '1'; } catch (e) {}
 function top() {
   const eye = hidden ? 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M4 4l16 16' : 'M4 12c4-6 12-6 16 0-4 6-12 6-16 0M12 10v4M10 12h4', st = status();
@@ -2716,8 +2525,7 @@ const MU = {}, muteSet = () => {
 };
 function render() {
   if (!ready) return; rcStash(); muteSet();
-  const sk = skinOf(), lt = LIGHT.includes(sk); document.body.dataset.skin = sk; document.documentElement.style.colorScheme = lt ? 'light' : 'dark'; document.querySelectorAll('meta[name=theme-color]').forEach(m => m.setAttribute('content', SKINS.find(q => q[0] === sk)[4])); document.body.dataset.fs = S.settings.fs; document.body.dataset.den = S.settings.den;
-  const ac = S.settings.accent, acOk = /^#[0-9a-f]{6}$/i.test(ac) && (parseInt(ac.slice(1, 3), 16) * .3 + parseInt(ac.slice(3, 5), 16) * .59 + parseInt(ac.slice(5), 16) * .11 < 130 === lt); document.body.style.cssText = acOk ? `--acc:${ac};--on:${lt ? '#ffffff' : '#081226'}` : '';
+  Ui.applySkin(S.settings, DARK.matches, true);
   document.body.classList.toggle('hid', hidden);
   document.body.classList.toggle('help', help);
   const v = view(), g = navOf(v), link = (k, on) => `<a href="#${k}"${on ? ' aria-current="page"' : ''}>${ico(k)}<span>${VIEWS[k]}</span></a>`;
@@ -2755,14 +2563,6 @@ function setCell(id, m, val) {
   });
 }
 const split = k => [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-const csvq = t => { t = String(t); if (/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/.test(t) && !/^[+-][\d\s.,%]*$/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-// usuwa wpisy; cofa też datę zakupu, jeśli wpis pochodził z odhaczenia „Kup”
-function dropTx(s, m, f) {
-  const out = (s.tx[m] || []).filter(f); for (const x of out) if (x.chk?.startsWith('sup:')) { const u = s.supplements.find(q => q.id === x.chk.slice(4)); if (u) { if (x.prev) u.bought = x.prev; else delete u.bought; if (x.prevE) u.end = x.prevE; else delete u.end; if (x.prevL) u.log = x.prevL; } }
-  s.tx[m] = (s.tx[m] || []).filter(x => !out.includes(x));
-  // zwrot zapisany przy usuniętej części przechodzi na resztę zakupu
-  for (const k of new Set(out.map(gKey))) { const Z = out.find(x => gKey(x) === k && x.zs), P = zParts(s, k); if (!P.length) { zDrop(s, k, out.find(x => gKey(x) === k).shop); continue; } if (Z && !P.some(x => x.zs)) P[0].zs = Z.zs; if (P.some(x => x.zs)) zApply(s, k); }
-}
 const NEW = {
   zd: s => { (s.settings.zd ||= []).push({ id: uid(), t: '', n: 14 }); },
   own: s => { (s.settings.own ||= []).push({ id: uid(), t: '', k: '', c: '' }); },
@@ -2886,7 +2686,7 @@ const A = {
     edit(s => { for (const m in s.tx) s.tx[m] = s.tx[m].filter(x => { const q = I.get(x.id); if (!q) return true; const n = q.n?.trim(); if (MVN[q.c]) { putMv(s, { id: x.bid || x.id, d: x.d, nm: n || MVN[q.c], note: x.note }, gross(x), q.c); return false; } if (n) x.shop = n; if (q.c === 'gift') x.pr = 1; x.cat = q.c ? q.c === 'poza' || q.c === 'gift' ? '' : q.c : bkSug(n) || x.cat; x.u = x.nn = 1; return true; }); }, `Uzupełnione: ${L.length}.`);
   },
   ppl: () => open({ t: 'ppl' }), mvo: d => { ui.mv = ui.mv === d.v ? null : d.v; render(); },
-  ppladd: () => { const e = document.getElementById('ppl-in'), L = pplRead(e?.value || '').filter(p => !(S.settings.ppl || []).some(q => Bank.fold(q.n) === Bank.fold(p.n))); if (!L.length) return toast('Wpisz imię i nazwisko.'); if (L.some(p => p.n.split(' ').length < 2)) return toast('Podaj imię i nazwisko, żebym nie pomylił osób.'); e.value = ''; edit(s => { (s.settings.ppl ||= []).push(...L); }, `Dodane osoby: ${L.length}.`); },
+  ppladd: () => { const e = document.getElementById('ppl-in'), L = pplRead(e?.value || '').filter(p => !(S.settings.ppl || []).some(q => Bank.fold(q.n) === Bank.fold(p.n))); if (!L.length) return toast('Wpisz imię i nazwisko.'); if (L.some(p => p.n.split(' ').length < 2)) return toast('Podaj imię i nazwisko, żebym nie pomylił osób.'); e.value = ''; e._dirty = false; edit(s => { (s.settings.ppl ||= []).push(...L); }, `Dodane osoby: ${L.length}.`); },
   pplsug: d => edit(s => { (s.settings.ppl ||= []).push({ n: d.v, r: '' }); }, 'Dodane.'), ppldel: d => edit(s => { s.settings.ppl.splice(+d.v, 1); }, 'Usunięte z listy osób.'),
   mvzw: d => {
     const q = (S.todo.mv || []).find(z => z.id === d.v), x0 = d.k && allTx().find(z => z.id === d.k), k = d.g || x0 && gKey(x0); if (!q || !k) return; let left = -q.a;
@@ -3337,6 +3137,7 @@ const stamp = () => { const d = new Date(); return `${today()}-${String(d.getDat
 async function save(filename, data) { try { await dl.save({ filename, data }); } catch (e) { toast('Plik nie został zapisany.'); } }
 
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-reload]')) { location.reload(); return; }
   const b = e.target.closest('[data-a]');
   if (!b) { if (e.target === $('dlg')) A.close(); return; }
   if (e.target.closest('input,select') && b.nodeName === 'TR' || b.nodeName === 'INPUT') return;
@@ -3348,7 +3149,7 @@ document.addEventListener('change', e => {
   if (t.tagName === 'SELECT' && t.value.startsWith('new:')) { const n = t.value.slice(4), id = mkBud(n); if (![...t.options].some(o => o.value === id)) t.add(new Option(n, id)); t.value = id; }
   if (d.a === 'who') { const n = t.value.trim(); if (!n) t.value = d.v; else edit(s => s.supplements.forEach(x => { if (x.who === d.v) x.who = n; })); return; }
   if (d.a) return A[d.a](d);
-  if (d.jmon) { const v = num(t.value); if (v == null) { toast('Nie rozumiem tej kwoty.'); return render(); } return edit(s => jarMonSet(s, d.jmon, v)); }
+  if (d.jmon) { t._done = true; const v = num(t.value); if (v == null) { toast('Nie rozumiem tej kwoty.'); return render(); } return edit(s => jarMonSet(s, d.jmon, v)); }
   if (d.jm === 'o') { ui.jm.o = t.value; return; }
   if (d.rc) {
     const all = [...t.files]; t.value = ''; return take(all);
@@ -3450,7 +3251,6 @@ function take(files) {
   for (const f of fs) { const id = uid(); RF[id] = f; ui.rc.push({ id, name: f.name || 'Zdjęcie', st: 'wait' }); }
   open({ t: 'rc' }); rcRead();
 }
-const lastOf = m => `${m}-${D2(dim(m))}`;
 async function hrRead(src) {
   if (ui.reading || !(src.text || src.images)) return; const m = ui.dlg?.m; ui.reading = 'hrs'; render();
   try { const L = Ai.worked(await aiDo(Ai.hours(src.text || '', m), src.images ? { images: src.images } : { modelTier: 'quick' }), m); if (L.length) ui.hrs = L; else toast(`Nie widzę godzin z miesiąca ${mn(m)}.`); } catch (e) { toast(aiErr(e)); }
@@ -3566,11 +3366,11 @@ async function kopAuto() {
 }
 setInterval(kopAuto, 6e5); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(kopAuto, 4000); });
 async function kopLoad() { if (KP.busy) return; KP.busy = true; try { KP.list = await FIN.copies.list(); KP.err = KP.err === 'net' ? '' : KP.err; } catch (e) { KP.err = 'net'; } KP.busy = false; if (view() === 'ustawienia') render(); }
-const KOPS = { settings: 'ustawienia', accounts: 'konta', receivables: 'należności', streams: 'plan', groups: 'grupy budżetu', loans: 'kredyt', goals: 'cele', supplements: 'suplementy', lista: 'lista zakupów', jars: 'skarbonki', contracts: 'umowy', firm: 'firma', retirement: 'emerytura', oki: 'OKI', gwar: 'gwarancje', actuals: 'faktyczne salda', prod: 'opisy produktów', rules: 'zapamiętane kategorie', subs: 'stałe opłaty', banks: 'wyciągi', scenarios: 'warianty „co jeśli”', inc: 'wpływy', incm: 'przychody', history: 'zamknięte miesiące', todo: 'zadania', same: 'połączone produkty' };
+const KOPS = { settings: 'ustawienia', accounts: 'konta', receivables: 'należności', streams: 'plan', groups: 'grupy budżetu', loans: 'kredyt', goals: 'cele', supplements: 'suplementy', lista: 'lista zakupów', jars: 'skarbonki', contracts: 'umowy', firm: 'firma', retirement: 'emerytura', oki: 'OKI', gwar: 'gwarancje', actuals: 'faktyczne salda', prod: 'opisy produktów', rules: 'zapamiętane kategorie', subs: 'stałe opłaty', banks: 'wyciągi', kont: 'zgodność z bankiem', scenarios: 'warianty „co jeśli”', inc: 'wpływy', incm: 'przychody', history: 'zamknięte miesiące', todo: 'zadania', same: 'połączone produkty' };
 // co się zmieni po powrocie: wydatki po numerach, reszta po nazwach działów
 function kopDiff(o) {
-  const A = new Map(allTx().map(x => [x.id, x])), B = new Map(Object.values(o.tx).flat().map(x => [x.id, x])), f = q => ({ n: q.length, a: sum(q, x => x.amt) }), a = flat(S), b = flat(o);
-  return { back: f([...B.values()].filter(x => !A.has(x.id))), gone: f([...A.values()].filter(x => !B.has(x.id))), chg: [...B.values()].filter(x => A.has(x.id) && Engine.diff(A.get(x.id), x)).length, sec: Object.keys(KOPS).filter(k => Engine.diff(a[k], b[k])) };
+  const A = new Map(allTx().map(x => [x.id, x])), B = new Map(Object.values(o.tx).flat().map(x => [x.id, x])), f = q => ({ n: q.length, a: sum(q, x => x.amt) });
+  return { back: f([...B.values()].filter(x => !A.has(x.id))), gone: f([...A.values()].filter(x => !B.has(x.id))), chg: [...B.values()].filter(x => A.has(x.id) && Engine.diff(A.get(x.id), x)).length, sec: Object.keys(KOPS).filter(k => Engine.diff(S[k], o[k])) };
 }
 function kopPanel() {
   if (!FIN?.copies) return ''; if (!KP.list && !KP.err && !KP.busy) setTimeout(kopLoad, 0);
@@ -3632,7 +3432,7 @@ function jump(v, id) { if (view() === v) { render(); $(id)?.scrollIntoView({ blo
 let rz; const ro = new ResizeObserver(() => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { for (const id in charts) draw(id); }); }); ro.observe($('main'));
 
 // ---------- start ----------
-function msg(t) { if (!ready) { $('main').innerHTML = `<div class="load"><p>${esc(t)}</p><p style="margin-top:14px"><button type="button" onclick="location.reload()">Spróbuj ponownie</button></p></div>`; } }
+function msg(t) { if (!ready) { $('main').innerHTML = `<div class="load"><p>${esc(t)}</p><p style="margin-top:14px"><button type="button" data-reload="1">Spróbuj ponownie</button></p></div>`; } }
 async function boot(d) {
   Object.assign(ui, d?.ui || {}); ui.rc = (ui.rc || []).filter(q => q.st === 'ok');
   window.claude?.hot?.snapshot?.(() => ({ ui: clone(ui) }));
@@ -3644,9 +3444,9 @@ async function boot(d) {
   db.collection('fin').onSnapshot(q => {
     if (q.metadata?.fromCache && !ready) return;
     clearTimeout(timer);
-    const raw = {}; q.docs.forEach(x => raw[x.id] = clone(x.data()).v);
-    last = raw; lastN++; const first = !ready; if (!recv(raw)) return;
-    empty = !S.settings.start; if (first) { setTimeout(kopAuto, 5000); setTimeout(tidyUp, 8000); setTimeout(aiRest, 9000); document.addEventListener('visibilitychange', () => setTimeout(aiRest, 3000)); } if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN?.mail?.back()) (async () => { for (let i = 0; !ai && i < 20; i++) await new Promise(r => setTimeout(r, 200)); A.mail(); })(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
+    const raw = {}; q.docs.forEach(x => { raw[x.id] = x.data().v; });
+    last = raw; lastN++; const first = !ready; if (!recv(raw)) { if (!empty) kontMigrate(); return; }
+    empty = !S.settings.start; if (first) { setTimeout(kopAuto, 5000); setTimeout(tidyUp, 8000); setTimeout(aiRest, 9000); document.addEventListener('visibilitychange', () => setTimeout(aiRest, 3000)); } else if (!empty) kontMigrate(); if (first && !empty && FIN) setTimeout(() => (LS('fin-rec') || []).forEach(q => { if (Array.isArray(q?.recs)) takeRec(q.recs, q.key); }), 1500); if (first && !empty && FIN?.mail?.back()) (async () => { for (let i = 0; !ai && i < 20; i++) await new Promise(r => setTimeout(r, 200)); A.mail(); })(); if (first && !empty && FIN) FIN.started({ take, add: () => A.tx({}) });
   }, () => { clearTimeout(timer); msg('Nie udało się wczytać danych.'); });
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
