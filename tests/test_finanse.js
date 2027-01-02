@@ -1037,3 +1037,42 @@ test('Bezpieczeństwo CSP, brak inline onclick oraz wczesny start motywu i workf
   const ci = fs.readFileSync(path.join(ROOT, '.github/workflows/test.yml'), 'utf8');
   assert.ok(ci.includes('python3 build.py') && ci.includes('git diff --exit-code docs/') && ci.includes('node --test tests/test_finanse.js'));
 });
+
+test('Engine.perMonth i nextDate: kwota i „co ile” dają miesięczną część i następny termin', () => {
+  assert.equal(Engine.perMonth(100, 6, 'w'), 73);
+  assert.equal(Engine.perMonth(280, 1, 'm'), 280);
+  assert.equal(Engine.perMonth(600, 6, 'm'), 100);
+  assert.equal(Engine.perMonth(100, 3, 'm'), 34);
+  for (const q of [[0, 6, 'w'], [100, 0, 'w'], [null, 1, 'm'], [100, 'x', 'm']]) assert.equal(Engine.perMonth(...q), 0);
+  assert.equal(Engine.nextDate('2026-12-21', 6, 'w'), '2027-02-01');
+  assert.equal(Engine.nextDate('2027-01-31', 1, 'm'), '2027-02-28');
+  assert.equal(Engine.nextDate('2026-11-30', 3, 'm'), '2027-02-28');
+  assert.equal(Engine.nextDate('2027-03-28', 1, 'w'), '2027-04-04');
+});
+
+test('Engine.rhythm: średnia z pełnych miesięcy, bez bieżącego, i propozycja zgodna ze średnią', () => {
+  const rzadko = Engine.rhythm([{ d: '2026-09-04', amt: 90 }, { d: '2026-12-17', amt: 60 }, { d: '2026-12-21', amt: 160 }, { d: '2027-01-02', amt: 999 }], '2027-01-02');
+  assert.deepEqual([rzadko.avg, rzadko.cost, rzadko.ev, rzadko.un, rzadko.lo, rzadko.hi, rzadko.uneven], [77.5, 90, 5, 'w', 0, 220, true]);
+  assert.ok(Math.abs(Engine.perMonth(rzadko.cost, rzadko.ev, rzadko.un) - rzadko.avg) < 10);
+  const czesto = Engine.rhythm([321, 235, 78, 220, 244, 134, 8, 174, 434, 50, 763, 404].flatMap((v, i) => [5, 20].map(d => ({ d: `2026-${String(i + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, amt: v / 2 }))), '2027-01-02');
+  assert.deepEqual([czesto.cost, czesto.ev, czesto.un, czesto.n, czesto.uneven], [260, 1, 'm', 12, true]);
+  const rowno = Engine.rhythm(Array.from({ length: 6 }, (_, i) => ({ d: `2026-0${i + 4}-10`, amt: 50 })), '2026-10-05');
+  assert.equal(rowno.uneven, false);
+  assert.equal(Engine.rhythm([{ d: '2027-01-02', amt: 5 }], '2027-01-02'), null);
+});
+
+test('Skarbonka co jakiś czas: niewydane przechodzi dalej, a plan nie liczy kategorii drugi raz', () => {
+  const s = Engine.normalize({
+    settings: { start: '2027-01', now: 5000 }, groups: [{ id: 'g', name: 'Życie', type: 'out' }],
+    supplements: [{ id: 'u', name: 'Omega', price: 426, pack: 30, dose: 1 }],
+    streams: [{ id: 'sup', name: 'Suplementy', grp: 'g', link: 'supl', steps: [{ from: '', amt: 0 }], jar: 'j', jf: '2027-01' }],
+    jars: [{ id: 'j', name: 'Suplementy', typ: 'rep', cost: 280, ev: 1, un: 'm', amt: 0, goal: null, stop: true, steps: [{ from: '2027-01', amt: 280 }], log: [] }],
+    tx: { '2027-02': [{ id: 't', d: '2027-02-10', amt: 700, cat: 'sup' }] }
+  });
+  assert.deepEqual([s.jars[0].cost, s.jars[0].ev, s.jars[0].un, s.jars[0].typ], [280, 1, 'm', 'rep']);
+  assert.equal(Engine.jarFlow(s, s.jars[0], '2027-01').bal, 280);
+  assert.equal(Engine.jarFlow(s, s.jars[0], '2027-02').bal, -140);
+  assert.equal(Engine.jarFlow(s, s.jars[0], '2027-03').bal, 140);
+  const r = Engine.compute(s).byM['2027-03'];
+  assert.equal(r.v.sup, 0); assert.equal(r.v['jar:j'], 280);
+});

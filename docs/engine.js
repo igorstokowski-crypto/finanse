@@ -154,6 +154,23 @@ const Engine = (() => {
   // ile odjąć od kont przed miesiącem m: wpłaty i wydatki od m w górę rozlicza już plan
   const jarHeld = (s, m) => sum(s.jars, j => { const a = j.acc && s.accounts.find(q => q.id === j.acc); return a && !a.now ? 0 : jarFlow(s, j, M.add(m, -1)).bal + sum((j.log || []).filter(q => q.d.slice(0, 7) >= m), q => q.amt); });
 
+  // ---------- wydatki co jakiś czas: kwota i „co ile” jako stała miesięczna część ----------
+  const WPM = 365.25 / 84; // tygodni w miesiącu
+  const perMonth = (cost, n, un) => { n = Math.round(+n); return +cost > 0 && n > 0 ? Math.ceil(fix(un === 'w' ? cost * WPM / n : cost / n)) : 0; };
+  // dzień następnego razu; 31 stycznia i miesiąc później to koniec lutego
+  function nextDate(d, n, un) {
+    const [y, k, t] = d.split('-').map(Number); if (un === 'w') return new Date(Date.UTC(y, k - 1, t + 7 * n)).toISOString().slice(0, 10);
+    const m = M.add(d.slice(0, 7), n), z = new Date(Date.UTC(M.year(m), M.mon(m), 0)).getUTCDate(); return `${m}-${String(Math.min(t, z)).padStart(2, '0')}`;
+  }
+  // z prawdziwych zakupów: średnia z pełnych miesięcy (do 12), zwykła kwota i co ile; miesięczna część zawsze wychodzi blisko średniej
+  function rhythm(L, now) {
+    const cur = now.slice(0, 7), X = L.filter(x => x.amt > 0 && x.d.slice(0, 7) >= M.add(cur, -12) && x.d.slice(0, 7) < cur); if (!X.length) return null;
+    const first = X.reduce((a, x) => x.d < a ? x.d : a, '9').slice(0, 7), n = M.diff(first, cur), V = Array(n).fill(0), D = {}; for (const x of X) { V[M.diff(first, x.d.slice(0, 7))] += x.amt; D[x.d] = (D[x.d] || 0) + x.amt; }
+    const avg = sum(V, v => v) / n, S = Object.values(D).sort((a, b) => a - b), k = S.length >> 1, typ = S.length % 2 ? S[k] : (S[k - 1] + S[k]) / 2, up = v => Math.ceil(fix(v / 10)) * 10, w = Math.round(typ / avg * WPM);
+    const r = w >= 26 ? { cost: up(typ), ev: Math.round(typ / avg), un: 'm' } : w >= 5 ? { cost: up(typ), ev: w, un: 'w' } : { cost: up(avg), ev: 1, un: 'm' };
+    return { ...r, avg: r2(avg), lo: r2(Math.min(...V)), hi: r2(Math.max(...V)), n, times: S.length, uneven: n >= 3 && S.length >= 3 && Math.sqrt(sum(V, v => (v - avg) ** 2) / n) > avg * .5 };
+  }
+
   function schedule(L, sim, noOver) {
     const rows = [], n = +L.term || 0;
     let D = +L.amount || 0, rate = null, pay = 0;
@@ -262,6 +279,6 @@ const Engine = (() => {
     if (v != null && k === 'ikze' && s.settings.ikzeFirm) return IKZE_FIRM[ly] && Math.abs(v - IKZE_FIRM[ly]) < .05 ? v : r2(v * 1.5);
     return v;
   }
-  return { jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, normRules, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, isPay, payMonth, rule };
+  return { perMonth, nextDate, rhythm, jarFlow, jarLoan, jarGoal, loanEff, M, sum, normalize, normRules, diff, patch, KEYS, compute, limit, dayCost, suplMonth, accAmt, payAcc, isPay, payMonth, rule };
 })();
 if (typeof module !== 'undefined') module.exports = Engine;
